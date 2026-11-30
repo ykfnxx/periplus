@@ -1,0 +1,8 @@
+[Unit]
+Description=Check for a verified Periplus beta release
+
+[Timer]
+OnCalendar=minutely
+
+[Install]
+WantedBy=timers.target

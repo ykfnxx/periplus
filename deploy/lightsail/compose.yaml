@@ -1,0 +1,8 @@
+services:
+  web:
+    image: ${PERIPLUS_IMAGE:?Set the verified image digest}
+    pull_policy: never
+    env_file: web.env
+    ports:
+      - "127.0.0.1:${PERIPLUS_HOST_PORT:?Set the loopback port}:3001"
+    restart: unless-stopped
