@@ -9,9 +9,10 @@ import type {
   EventWeather,
 } from "@/modules/data-model/contracts/index"
 import { weatherInput } from "../model/weather-input"
+import { formatShortUploadError } from "../model/upload-error"
 import { RecordingApiError, type RecordingApi } from "../ports"
 import type { ReceiptExtraction } from "@/modules/data-model/contracts/receipts"
-import type { UploadTask } from "../contracts"
+import type { UploadProgress, UploadTask } from "../contracts"
 
 type PendingUpload = UploadTask
 type CommandInput =
@@ -44,7 +45,11 @@ interface RecordingState {
   retryUpload: (id: string) => void
   discardUpload: (id: string) => void
   dispose: () => void
-  uploadReceipt: (file: File, uploadId: string) => Promise<string>
+  uploadReceipt: (
+    file: File,
+    uploadId: string,
+    onProgress?: (progress: UploadProgress) => void
+  ) => Promise<string>
   recognizeReceipt: (assetId: string) => Promise<ReceiptExtraction>
   collaboration: Pick<
     RecordingApi,
@@ -97,8 +102,8 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
     conflict: false,
     uploads: [],
     collaboration: api,
-    uploadReceipt: async (file, uploadId) => {
-      const asset = await api.upload(file, uploadId)
+    uploadReceipt: async (file, uploadId, onProgress) => {
+      const asset = await api.upload(file, uploadId, onProgress)
       return asset.id
     },
     recognizeReceipt: (assetId) => api.extractReceipt(assetId),
@@ -188,6 +193,8 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
         file,
         name: file.name,
         status: "uploading",
+        phase: "queued",
+        progress: 0,
       }))
       set({ uploads: [...get().uploads, ...entries] })
       entries.forEach((entry) => queueUpload(entry.id))
@@ -196,7 +203,13 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
       set({
         uploads: get().uploads.map((upload) =>
           upload.id === id
-            ? { ...upload, status: "uploading", error: undefined }
+            ? {
+                ...upload,
+                status: "uploading",
+                phase: upload.assetId ? "saving" : "queued",
+                progress: upload.assetId ? 100 : 0,
+                error: undefined,
+              }
             : upload
         ),
       })
@@ -258,12 +271,37 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
       const upload = store.getState().uploads.find((item) => item.id === id)
       if (!upload || disposed) return
       try {
+        store.setState((state) => ({
+          uploads: state.uploads.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  phase: item.assetId ? "saving" : "uploading",
+                  progress: item.assetId ? 100 : 0,
+                }
+              : item
+          ),
+        }))
         const assetId =
-          upload.assetId || (await api.upload(upload.file, upload.id)).id
+          upload.assetId ||
+          (
+            await api.upload(upload.file, upload.id, ({ percent }) => {
+              if (disposed) return
+              store.setState((state) => ({
+                uploads: state.uploads.map((item) =>
+                  item.id === id
+                    ? { ...item, phase: "uploading", progress: percent }
+                    : item
+                ),
+              }))
+            })
+          ).id
         if (disposed) return
         store.setState((state) => ({
           uploads: state.uploads.map((item) =>
-            item.id === id ? { ...item, assetId } : item
+            item.id === id
+              ? { ...item, assetId, phase: "saving", progress: 100 }
+              : item
           ),
         }))
         await store.getState().mutate((journey) => {
@@ -298,10 +336,8 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
               ? {
                   ...item,
                   status: "failed",
-                  error:
-                    cause instanceof Error
-                      ? cause.message
-                      : "上传失败，请重试。",
+                  phase: undefined,
+                  error: formatShortUploadError(cause),
                 }
               : item
           ),

@@ -7,7 +7,7 @@ import { Button } from "@/components/kumo/components/button/button"
 import { Input } from "@/components/kumo/components/input/input"
 import { InputArea } from "@/components/kumo/components/input/input-area"
 import type { EventPhoto } from "@/modules/data-model/contracts/index"
-import type { RecordUpload } from "../../contracts"
+import type { DraftPhotoProgress, RecordUpload } from "../../contracts"
 import {
   eventLocalDateTime,
   eventTimeInstant,
@@ -28,12 +28,17 @@ const TRANSPORT_MODES = [
 export default function EventComposer({
   draft,
   files,
+  fileIds,
   photos,
   uploads,
+  uploadProgress,
+  photoErrors,
   busy,
   filesBusy = busy,
   onChange,
   onFiles,
+  onRetryUpload,
+  onDiscardUpload,
   onPickLocation,
   onPickTransitLocation,
   onManagePhotos,
@@ -41,12 +46,17 @@ export default function EventComposer({
 }: {
   draft: EventDraft
   files: File[]
+  fileIds?: string[]
   photos: EventPhoto[]
   uploads: RecordUpload[]
+  uploadProgress?: DraftPhotoProgress | null
+  photoErrors?: Record<string, string>
   busy: boolean
   filesBusy?: boolean
   onChange: (draft: EventDraft) => void
   onFiles: (files: File[]) => void
+  onRetryUpload?: (id: string) => void
+  onDiscardUpload?: (id: string) => void
   onPickLocation: () => void
   onPickTransitLocation?: (which: "from" | "to") => void
   onManagePhotos?: () => void
@@ -399,64 +409,202 @@ export default function EventComposer({
                 )}
               </button>
             ))}
-            {uploads.map((upload) => (
-              <div
-                key={upload.id}
-                className="relative aspect-square overflow-hidden rounded-xl border border-journal-line"
-              >
-                <FilePreview
-                  file={upload.file}
-                  className="h-full w-full object-cover opacity-60"
-                />
-                <button
-                  type="button"
-                  className="absolute inset-x-0 bottom-0 bg-ink-70 p-1 text-xs text-white"
-                  onClick={onManagePhotos}
+            {uploads.map((upload) => {
+              const percent = Math.max(0, Math.min(100, upload.progress ?? 0))
+              const progressLabel =
+                upload.phase === "queued"
+                  ? "等待中"
+                  : upload.phase === "saving"
+                    ? "保存中"
+                    : `${percent}%`
+              return (
+                <div
+                  key={upload.id}
+                  className={`relative aspect-square overflow-hidden rounded-xl border ${
+                    upload.status === "failed"
+                      ? "border-coral"
+                      : "border-journal-line"
+                  }`}
                 >
-                  {upload.status === "failed"
-                    ? "上传失败，点击重试"
-                    : "上传中…"}
-                </button>
-              </div>
-            ))}
-            {files.map((file, index) => (
-              <div
-                key={`${file.name}-${file.lastModified}-${index}`}
-                draggable={!filesBusy && files.length > 1}
-                onDragStart={() => setDragIndex(index)}
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  if (dragIndex !== null && dragIndex !== index)
-                    reorderFiles(dragIndex, index)
-                }}
-                onDragEnd={() => setDragIndex(null)}
-                className={`relative aspect-square overflow-hidden rounded-xl border border-journal-line ${
-                  !filesBusy && files.length > 1
-                    ? "cursor-grab active:cursor-grabbing"
-                    : ""
-                }`}
-              >
-                <FilePreview file={file} />
-                {photos.length === 0 && index === 0 && (
-                  <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-ink-70 px-1.5 py-0.5 text-xs text-white">
-                    封面
-                  </span>
-                )}
-                <Button
-                  aria-label={`移除待上传照片 ${file.name}`}
-                  variant="secondary"
-                  shape="circle"
-                  size="xs"
-                  disabled={filesBusy}
-                  className="absolute top-1 right-1"
-                  onClick={() => onFiles(files.filter((_, i) => i !== index))}
+                  <FilePreview
+                    file={upload.file}
+                    className="h-full w-full object-cover opacity-60"
+                  />
+                  {upload.status === "failed" ? (
+                    <button
+                      type="button"
+                      className="absolute inset-x-0 bottom-0 bg-coral/90 px-1.5 py-1 text-center text-xs font-medium text-white"
+                      onClick={() =>
+                        onRetryUpload
+                          ? onRetryUpload(upload.id)
+                          : onManagePhotos?.()
+                      }
+                    >
+                      上传失败
+                    </button>
+                  ) : (
+                    <div className="absolute inset-x-0 bottom-0 bg-ink-70 px-1.5 py-1 text-white">
+                      <div className="text-center text-xs tabular-nums">
+                        {progressLabel}
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-label={`上传 ${upload.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={percent}
+                        className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/30"
+                      >
+                        <div
+                          className="h-full rounded-full bg-white transition-[width] duration-150"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+            {files.map((file, index) => {
+              const photoId = fileIds?.[index]
+              const activeProgress =
+                photoId && uploadProgress?.photoId === photoId
+                  ? uploadProgress
+                  : null
+              const fileError = photoId ? photoErrors?.[photoId] : undefined
+              return (
+                <div
+                  key={`${photoId || file.name}-${file.lastModified}-${index}`}
+                  draggable={!filesBusy && files.length > 1}
+                  onDragStart={() => setDragIndex(index)}
+                  onDragOver={(event) => {
+                    event.preventDefault()
+                    if (dragIndex !== null && dragIndex !== index)
+                      reorderFiles(dragIndex, index)
+                  }}
+                  onDragEnd={() => setDragIndex(null)}
+                  className={`relative aspect-square overflow-hidden rounded-xl border ${
+                    fileError ? "border-coral" : "border-journal-line"
+                  } ${
+                    !filesBusy && files.length > 1
+                      ? "cursor-grab active:cursor-grabbing"
+                      : ""
+                  }`}
                 >
-                  <X size={14} />
-                </Button>
-              </div>
-            ))}
+                  <FilePreview
+                    file={file}
+                    className={
+                      activeProgress || fileError
+                        ? "h-full w-full object-cover opacity-65"
+                        : undefined
+                    }
+                  />
+                  {photos.length === 0 && index === 0 && !activeProgress && !fileError && (
+                    <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-ink-70 px-1.5 py-0.5 text-xs text-white">
+                      封面
+                    </span>
+                  )}
+                  {activeProgress && (
+                    <div className="absolute inset-x-0 bottom-0 bg-ink-70 px-1.5 py-1 text-white">
+                      <div className="text-center text-xs tabular-nums">
+                        {activeProgress.phase === "saving"
+                          ? "保存中"
+                          : `${activeProgress.percent}%`}
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-label={`上传 ${file.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={activeProgress.percent}
+                        className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/30"
+                      >
+                        <div
+                          className="h-full rounded-full bg-white transition-[width] duration-150"
+                          style={{ width: `${activeProgress.percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {!activeProgress && fileError && (
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-coral/90 px-1.5 py-1 text-center text-xs font-medium text-white">
+                      上传失败
+                    </div>
+                  )}
+                  <Button
+                    aria-label={`移除待上传照片 ${file.name}`}
+                    variant="secondary"
+                    shape="circle"
+                    size="xs"
+                    disabled={filesBusy}
+                    className="absolute top-1 right-1"
+                    onClick={() => onFiles(files.filter((_, i) => i !== index))}
+                  >
+                    <X size={14} />
+                  </Button>
+                </div>
+              )
+            })}
           </div>
         )}
+        {uploads.some((upload) => upload.status === "failed") && (
+          <ul role="alert" className="mb-2.5 space-y-1.5 text-xs text-coral">
+            {uploads
+              .filter((upload) => upload.status === "failed")
+              .map((upload) => (
+                <li
+                  key={upload.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-coral/8 px-2.5 py-1.5"
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    {upload.name}：{upload.error || "上传失败，请重试"}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {(onRetryUpload || onManagePhotos) && (
+                      <button
+                        type="button"
+                        className="font-medium underline underline-offset-2"
+                        onClick={() =>
+                          onRetryUpload
+                            ? onRetryUpload(upload.id)
+                            : onManagePhotos?.()
+                        }
+                      >
+                        重试
+                      </button>
+                    )}
+                    {onDiscardUpload && (
+                      <button
+                        type="button"
+                        className="text-journal-muted hover:text-journal-ink"
+                        onClick={() => onDiscardUpload(upload.id)}
+                      >
+                        移除
+                      </button>
+                    )}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        )}
+        {photoErrors &&
+          fileIds &&
+          files.some((_, index) => Boolean(photoErrors[fileIds[index]])) && (
+            <ul role="alert" className="mb-2.5 space-y-1 text-xs text-coral">
+              {files.map((file, index) => {
+                const reason = photoErrors[fileIds[index]]
+                if (!reason) return null
+                return (
+                  <li
+                    key={fileIds[index]}
+                    className="truncate rounded-xl bg-coral/8 px-2.5 py-1.5"
+                  >
+                    {file.name}：{reason}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         <Button
           variant="ghost"
           disabled={filesBusy}

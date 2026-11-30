@@ -22,7 +22,9 @@ import { createRecordingStore } from "@/modules/travelogue/application/recording
 import RecordingEditor from "@/modules/travelogue/react/RecordingController"
 import {
   MOBILE_COLLAPSED_SHEET_HEIGHT,
+  MOBILE_PARTIAL_SHEET_RATIO,
   mobileSheetHeight,
+  snapMobileSheetRatio,
 } from "@/modules/travelogue/ui/workbench/ResizableMapPanel"
 
 const now = "2026-10-28T08:00:00Z"
@@ -400,10 +402,33 @@ describe("workbench UI/UX iteration", () => {
     })
   })
 
-  it("snaps mobile continuous drawer to pure 34px handle bar when collapsed", () => {
-    expect(mobileSheetHeight(800, 0.65)).toBe(520)
-    expect(mobileSheetHeight(800, 1)).toBe(800)
+  it("snaps mobile drawer to fixed collapsed, partial, and full stops", () => {
     expect(mobileSheetHeight(800, 0)).toBe(MOBILE_COLLAPSED_SHEET_HEIGHT)
-    expect(MOBILE_COLLAPSED_SHEET_HEIGHT).toBe(34)
+    expect(mobileSheetHeight(800, MOBILE_PARTIAL_SHEET_RATIO)).toBe(440)
+    expect(mobileSheetHeight(800, 1)).toBe(800)
+    expect(
+      snapMobileSheetRatio({
+        currentHeight: 620,
+        viewportHeight: 800,
+        startRatio: MOBILE_PARTIAL_SHEET_RATIO,
+        deltaY: 180,
+      })
+    ).toBe(1)
+    expect(
+      snapMobileSheetRatio({
+        currentHeight: 360,
+        viewportHeight: 800,
+        startRatio: MOBILE_PARTIAL_SHEET_RATIO,
+        deltaY: -80,
+      })
+    ).toBe(0)
+    expect(
+      snapMobileSheetRatio({
+        currentHeight: 455,
+        viewportHeight: 800,
+        startRatio: MOBILE_PARTIAL_SHEET_RATIO,
+        deltaY: 15,
+      })
+    ).toBe(MOBILE_PARTIAL_SHEET_RATIO)
   })
 })

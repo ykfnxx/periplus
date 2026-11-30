@@ -18,6 +18,7 @@ export default function ReceiptImport({
   file,
   review,
   busy,
+  uploadProgress,
   error,
   onChoose,
   onRecognize,
@@ -32,7 +33,8 @@ export default function ReceiptImport({
   events: { id: string; title: string }[]
   file: File | null
   review: ReceiptReview | null
-  busy: "recognizing" | "saving" | null
+  busy: "uploading" | "recognizing" | "saving" | null
+  uploadProgress?: number | null
   error: string | null
   onChoose: (file: File) => void
   onRecognize: () => Promise<void>
@@ -137,13 +139,32 @@ export default function ReceiptImport({
               </p>
             )}
             {busy && (
-              <p role="status" className="text-sm text-journal-muted">
-                {busy === "recognizing"
-                  ? manual
-                    ? "正在上传账单…"
-                    : "正在识别账单…"
-                  : "正在加入记录…"}
-              </p>
+              <div className="space-y-1.5">
+                <p role="status" className="text-sm text-journal-muted tabular-nums">
+                  {busy === "uploading"
+                    ? `正在上传账单 ${uploadProgress ?? 0}%`
+                    : busy === "recognizing"
+                      ? manual
+                        ? "正在上传账单…"
+                        : "正在识别账单…"
+                      : "正在加入记录…"}
+                </p>
+                {busy === "uploading" && (
+                  <div
+                    role="progressbar"
+                    aria-label="上传账单图片"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={uploadProgress ?? 0}
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-journal-soft"
+                  >
+                    <div
+                      className="h-full rounded-full bg-journal-amber transition-[width] duration-150"
+                      style={{ width: `${uploadProgress ?? 0}%` }}
+                    />
+                  </div>
+                )}
+              </div>
             )}
             {file ? (
               <FilePreview

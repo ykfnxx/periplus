@@ -77,14 +77,6 @@ export default function ReceiptDetails({
               账单详情
             </h2>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => void attemptClose()}
-          >
-            关闭
-          </Button>
         </header>
 
         <div className="journal-subpage-body">

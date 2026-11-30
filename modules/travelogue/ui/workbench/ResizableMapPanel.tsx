@@ -4,23 +4,88 @@ import { useRef, useState, type ReactNode } from "react"
 import { Group, Panel, Separator } from "react-resizable-panels"
 import useRecordingViewport from "./useRecordingViewport"
 
-export const MOBILE_COLLAPSED_SHEET_HEIGHT = 34
-const MOBILE_COLLAPSE_THRESHOLD = 64
+export type MobileSheetSnap = "collapsed" | "partial" | "full"
+
+export const MOBILE_COLLAPSED_SHEET_HEIGHT = 36
+export const MOBILE_PARTIAL_SHEET_RATIO = 0.55
+export const MOBILE_SHEET_SNAP_RATIOS: Record<MobileSheetSnap, number> = {
+  collapsed: 0,
+  partial: MOBILE_PARTIAL_SHEET_RATIO,
+  full: 1,
+}
+
+const ORDERED_SNAPS: MobileSheetSnap[] = ["collapsed", "partial", "full"]
+const ORDERED_RATIOS = ORDERED_SNAPS.map(
+  (snap) => MOBILE_SHEET_SNAP_RATIOS[snap]
+)
+const TOP_OBSCURE_THRESHOLD = 120
+
+export function resolveMobileSheetSnap(sheetRatio: number): MobileSheetSnap {
+  if (sheetRatio <= 0.15) return "collapsed"
+  if (sheetRatio >= 0.8) return "full"
+  return "partial"
+}
 
 export function mobileSheetHeight(viewportHeight: number, sheetRatio: number) {
-  if (sheetRatio <= 0) return MOBILE_COLLAPSED_SHEET_HEIGHT
+  const snap = resolveMobileSheetSnap(sheetRatio)
+  if (snap === "collapsed") return MOBILE_COLLAPSED_SHEET_HEIGHT
+  if (snap === "full") return viewportHeight
   return Math.max(
-    MOBILE_COLLAPSE_THRESHOLD,
-    Math.min(viewportHeight, Math.round(viewportHeight * sheetRatio))
+    MOBILE_COLLAPSED_SHEET_HEIGHT,
+    Math.min(viewportHeight, Math.round(viewportHeight * MOBILE_PARTIAL_SHEET_RATIO))
   )
+}
+
+export function snapMobileSheetRatio({
+  currentHeight,
+  viewportHeight,
+  startRatio,
+  deltaY,
+  velocityY = 0,
+}: {
+  currentHeight: number
+  viewportHeight: number
+  startRatio: number
+  deltaY: number
+  velocityY?: number
+}) {
+  const startSnap = resolveMobileSheetSnap(startRatio)
+  const startIndex = ORDERED_SNAPS.indexOf(startSnap)
+
+  // Tap on the drag bar toggles cleanly without requiring a full swipe.
+  if (Math.abs(deltaY) < 6 && Math.abs(velocityY) < 0.2) {
+    if (startIndex === 0) return MOBILE_SHEET_SNAP_RATIOS.partial
+    if (startIndex === 2) return MOBILE_SHEET_SNAP_RATIOS.partial
+    return MOBILE_SHEET_SNAP_RATIOS.collapsed
+  }
+
+  const stops = ORDERED_RATIOS.map((ratio) =>
+    mobileSheetHeight(viewportHeight, ratio)
+  )
+  let next = stops.reduce(
+    (closest, stop, index) =>
+      Math.abs(stop - currentHeight) < Math.abs(stops[closest] - currentHeight)
+        ? index
+        : closest,
+    0
+  )
+
+  if (deltaY >= 48 || velocityY <= -0.35) {
+    next = Math.max(next, Math.min(2, startIndex + 1))
+  } else if (deltaY <= -48 || velocityY >= 0.35) {
+    next = Math.min(next, Math.max(0, startIndex - 1))
+  }
+
+  return ORDERED_RATIOS[next]
 }
 
 export default function ResizableMapPanel({
   children,
   width = 428,
   onWidth,
-  sheetRatio = 0.65,
+  sheetRatio = MOBILE_PARTIAL_SHEET_RATIO,
   onSheetRatio,
+  onObscuringTopChange,
   recording = false,
   picking = false,
 }: {
@@ -31,17 +96,62 @@ export default function ResizableMapPanel({
   onWidth?: (width: number) => void
   sheetRatio?: number
   onSheetRatio?: (ratio: number) => void
+  onObscuringTopChange?: (obscuring: boolean) => void
 }) {
   const { desktop, height } = useRecordingViewport()
   const [measuredWidth, setMeasuredWidth] = useState(width)
   const [liveHeight, setLiveHeight] = useState<number | null>(null)
-  const dragOrigin = useRef<{ startY: number; startHeight: number } | null>(
-    null
-  )
+  const liveHeightRef = useRef<number | null>(null)
+  const dragOrigin = useRef<{
+    pointerId: number
+    startY: number
+    startHeight: number
+    startRatio: number
+    lastY: number
+    lastTime: number
+    velocityY: number
+  } | null>(null)
 
+  const snap = resolveMobileSheetSnap(sheetRatio)
   const settledHeight = mobileSheetHeight(height, sheetRatio)
   const currentHeight = liveHeight ?? settledHeight
-  const collapsed = currentHeight < MOBILE_COLLAPSE_THRESHOLD
+  const collapsed =
+    liveHeight !== null
+      ? liveHeight <= MOBILE_COLLAPSED_SHEET_HEIGHT + 16
+      : snap === "collapsed"
+  const isFull =
+    liveHeight !== null ? liveHeight >= height - 4 : snap === "full"
+
+  const mobileHeightStyle =
+    liveHeight !== null
+      ? `${liveHeight}px`
+      : snap === "collapsed"
+        ? `calc(${MOBILE_COLLAPSED_SHEET_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
+        : snap === "full"
+          ? "100%"
+          : `${Math.round(MOBILE_PARTIAL_SHEET_RATIO * 100)}%`
+
+  const clearDrag = () => {
+    dragOrigin.current = null
+    liveHeightRef.current = null
+    setLiveHeight(null)
+    onObscuringTopChange?.(false)
+  }
+
+  const commitSnap = (deltaY: number, velocityY: number) => {
+    const origin = dragOrigin.current
+    if (!origin) return
+    const finalHeight = liveHeightRef.current ?? origin.startHeight
+    clearDrag()
+    const nextRatio = snapMobileSheetRatio({
+      currentHeight: finalHeight,
+      viewportHeight: height,
+      startRatio: origin.startRatio,
+      deltaY,
+      velocityY,
+    })
+    onSheetRatio?.(nextRatio)
+  }
 
   return (
     <>
@@ -72,15 +182,17 @@ export default function ResizableMapPanel({
       )}
       <section
         aria-label="旅程面板"
+        data-sheet-snap={desktop ? undefined : snap}
+        data-sheet-dragging={liveHeight !== null || undefined}
         style={{
-          height: desktop ? undefined : `${currentHeight}px`,
+          height: desktop ? undefined : mobileHeightStyle,
           width: desktop ? `${measuredWidth}px` : undefined,
           transition:
             liveHeight !== null
               ? "none"
-              : "height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+              : "height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease",
         }}
-        className={`journal-panel absolute z-20 flex flex-col overflow-hidden ${desktop ? (recording ? "inset-y-6 left-5" : "inset-y-5 left-5") : `journal-sheet inset-x-0 bottom-0 ${currentHeight >= height - 4 ? "pt-[env(safe-area-inset-top)]" : ""}`}`}
+        className={`journal-panel absolute z-20 flex flex-col overflow-hidden ${desktop ? (recording ? "inset-y-6 left-5" : "inset-y-5 left-5") : `journal-sheet inset-x-0 bottom-0 ${isFull ? "pt-[env(safe-area-inset-top)]" : ""}`}`}
       >
         <div
           role="separator"
@@ -90,57 +202,72 @@ export default function ResizableMapPanel({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={
-            collapsed ? 0 : Math.round((currentHeight / height) * 100)
+            collapsed ? 0 : isFull ? 100 : Math.round((currentHeight / height) * 100)
           }
-          className={`${desktop ? "hidden" : "flex"} h-[34px] w-full shrink-0 cursor-ns-resize touch-none items-center justify-center outline-none select-none focus-visible:bg-journal-canvas-recess`}
+          className={`${desktop ? "hidden" : "flex"} h-9 w-full shrink-0 cursor-ns-resize touch-none items-center justify-center outline-none select-none focus-visible:bg-journal-canvas-recess`}
           onPointerDown={(event) => {
+            if (event.button !== 0 || dragOrigin.current) return
             event.currentTarget.setPointerCapture(event.pointerId)
+            const now = performance.now()
             dragOrigin.current = {
+              pointerId: event.pointerId,
               startY: event.clientY,
               startHeight: settledHeight,
+              startRatio: sheetRatio,
+              lastY: event.clientY,
+              lastTime: now,
+              velocityY: 0,
             }
+            liveHeightRef.current = settledHeight
             setLiveHeight(settledHeight)
           }}
           onPointerMove={(event) => {
-            if (!dragOrigin.current) return
-            const deltaY = dragOrigin.current.startY - event.clientY
+            const origin = dragOrigin.current
+            if (!origin || origin.pointerId !== event.pointerId) return
+            const now = performance.now()
+            const dt = now - origin.lastTime
+            if (dt > 0) {
+              origin.velocityY = (event.clientY - origin.lastY) / dt
+              origin.lastY = event.clientY
+              origin.lastTime = now
+            }
+            const deltaY = origin.startY - event.clientY
             const next = Math.max(
               MOBILE_COLLAPSED_SHEET_HEIGHT,
-              Math.min(
-                height,
-                Math.round(dragOrigin.current.startHeight + deltaY)
-              )
+              Math.min(height, Math.round(origin.startHeight + deltaY))
             )
+            liveHeightRef.current = next
             setLiveHeight(next)
-            onSheetRatio?.(next < MOBILE_COLLAPSE_THRESHOLD ? 0 : next / height)
+            onObscuringTopChange?.(height - next < TOP_OBSCURE_THRESHOLD)
           }}
           onPointerUp={(event) => {
-            if (!dragOrigin.current) return
+            const origin = dragOrigin.current
+            if (!origin || origin.pointerId !== event.pointerId) return
             if (event.currentTarget.hasPointerCapture(event.pointerId))
               event.currentTarget.releasePointerCapture(event.pointerId)
-            const finalHeight = liveHeight ?? settledHeight
-            dragOrigin.current = null
-            setLiveHeight(null)
-            onSheetRatio?.(
-              finalHeight < MOBILE_COLLAPSE_THRESHOLD
-                ? 0
-                : Math.min(1, finalHeight / height)
-            )
+            const deltaY = origin.startY - event.clientY
+            commitSnap(deltaY, origin.velocityY)
           }}
-          onPointerCancel={() => {
-            dragOrigin.current = null
-            setLiveHeight(null)
+          onPointerCancel={(event) => {
+            if (dragOrigin.current?.pointerId === event.pointerId) clearDrag()
+          }}
+          onLostPointerCapture={(event) => {
+            if (dragOrigin.current?.pointerId === event.pointerId) clearDrag()
           }}
           onKeyDown={(event) => {
+            const index = ORDERED_SNAPS.indexOf(snap)
             if (event.key === "ArrowUp") {
               event.preventDefault()
-              onSheetRatio?.(
-                Math.min(1, (collapsed ? 0.35 : sheetRatio) + 0.15)
-              )
+              onSheetRatio?.(ORDERED_RATIOS[Math.min(2, index + 1)])
             } else if (event.key === "ArrowDown") {
               event.preventDefault()
-              const next = sheetRatio - 0.15
-              onSheetRatio?.(next < 0.15 ? 0 : next)
+              onSheetRatio?.(ORDERED_RATIOS[Math.max(0, index - 1)])
+            } else if (event.key === "Home") {
+              event.preventDefault()
+              onSheetRatio?.(MOBILE_SHEET_SNAP_RATIOS.collapsed)
+            } else if (event.key === "End") {
+              event.preventDefault()
+              onSheetRatio?.(MOBILE_SHEET_SNAP_RATIOS.full)
             }
           }}
         >

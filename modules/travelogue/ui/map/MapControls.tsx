@@ -4,12 +4,16 @@ import type { RecordMapRequest } from "./RecordMap"
 export default function MapControls({
   onRequest,
   canFit = true,
+  hidden = false,
 }: {
   canFit?: boolean
+  hidden?: boolean
   onRequest: (type: RecordMapRequest["type"]) => void
 }) {
   return (
     <div
+      inert={hidden || undefined}
+      data-hidden={hidden || undefined}
       className="journal-map-controls absolute top-5 right-5 z-10 flex flex-col gap-2"
       aria-label="地图控制"
     >

@@ -123,6 +123,8 @@ function ExistingEventEditor({
       onClose={onClose}
       onChange={editor.change}
       onFiles={editor.files}
+      onRetryUpload={(id) => store.getState().retryUpload(id)}
+      onDiscardUpload={(id) => store.getState().discardUpload(id)}
       onSave={async () => {
         const id = await editor.save()
         if (id && mounted.current) onSaved(id)

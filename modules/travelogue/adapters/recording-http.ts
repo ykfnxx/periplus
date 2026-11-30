@@ -20,30 +20,125 @@ import type {
   JourneyInvitationPreview,
 } from "@/modules/data-model/contracts/collaboration"
 
+import type { UploadProgress } from "../contracts"
 import { RecordingApiError, type RecordingApi } from "../ports"
 export { RecordingApiError, type RecordingApi } from "../ports"
+
+const ALLOWED_PHOTO_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+])
+
+const UPLOAD_TIMEOUT_MS = 120_000
+
+function apiError(
+  status: number,
+  body: { error?: string; code?: string } | null,
+  context: "default" | "upload" = "default"
+) {
+  const codeMessages: Record<string, string> = {
+    OCR_UNAVAILABLE: "账单识别暂时不可用，请稍后重试。",
+    OCR_FAILED: "未能识别这张账单，可重试或换一张清晰图片。",
+    STORAGE_UNAVAILABLE: "图片暂时无法保存，请重试。",
+    INVALID_MULTIPART: "图片传输中断，请重试。",
+  }
+  const byCode = body?.code ? codeMessages[body.code] : undefined
+  const fallback =
+    status === 401
+      ? "登录已失效，请重新登录。"
+      : status === 403
+        ? "没有操作权限。"
+        : status === 413
+          ? "上传内容过大，请减少文件大小后重试。"
+          : status === 429
+            ? "请求过于频繁，请稍后重试。"
+            : status === 502
+              ? "服务连接中断（HTTP 502），请稍后重试。"
+              : context === "upload" && (status === 503 || status === 504)
+                ? "图片服务暂不可用，请稍后重试。"
+                : context === "upload" && status >= 500
+                  ? "服务器异常，请重试。"
+                  : "请求失败，请重试。"
+  return new RecordingApiError(
+    byCode || body?.error || fallback,
+    status,
+    body?.code
+  )
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init })
   if (response.ok) return response.json()
   const body = await response.json().catch(() => null)
-  throw new RecordingApiError(
-    (
-      {
-        OCR_UNAVAILABLE: "账单识别暂时不可用，请稍后重试。",
-        OCR_FAILED: "未能识别这张账单，可重试或换一张清晰图片。",
-        STORAGE_UNAVAILABLE: "图片暂时无法保存，请重试。",
-      } as Record<string, string>
-    )[body?.code] ||
-      body?.error ||
-      (response.status === 413
-        ? "上传内容过大，请减少文件大小后重试。"
-        : response.status === 502
-          ? "服务连接中断（HTTP 502），请稍后重试。"
-          : "请求失败，请重试。"),
-    response.status,
-    body?.code
-  )
+  throw apiError(response.status, body)
+}
+
+function uploadWithXhr(
+  body: FormData,
+  fileSize: number,
+  onProgress?: (progress: UploadProgress) => void
+): Promise<PhotoDto> {
+  return new Promise<PhotoDto>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open("POST", "/api/photos")
+    xhr.timeout = UPLOAD_TIMEOUT_MS
+    xhr.upload.onprogress = (event) => {
+      if (!onProgress) return
+      const total = event.lengthComputable && event.total > 0 ? event.total : fileSize
+      if (total <= 0) return
+      const percent = Math.min(99, Math.max(0, Math.round((event.loaded / total) * 100)))
+      onProgress({ loaded: event.loaded, total, percent })
+    }
+    xhr.upload.onload = () => {
+      onProgress?.({ loaded: fileSize, total: fileSize, percent: 100 })
+    }
+    xhr.onload = () => {
+      let parsed: unknown = null
+      try {
+        parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null
+      } catch {
+        parsed = null
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (parsed && typeof parsed === "object") {
+          onProgress?.({ loaded: fileSize, total: fileSize, percent: 100 })
+          resolve(parsed as PhotoDto)
+          return
+        }
+        reject(new SyntaxError("Invalid JSON response"))
+        return
+      }
+      reject(
+        apiError(
+          xhr.status,
+          parsed && typeof parsed === "object"
+            ? (parsed as { error?: string; code?: string })
+            : null,
+          "upload"
+        )
+      )
+    }
+    xhr.onerror = () => {
+      const offline =
+        typeof navigator !== "undefined" && navigator.onLine === false
+      reject(
+        new RecordingApiError(
+          offline ? "当前无网络，请联网后重试。" : "网络中断，请重试。",
+          0,
+          offline ? "OFFLINE" : "NETWORK_ERROR"
+        )
+      )
+    }
+    xhr.ontimeout = () => {
+      reject(new RecordingApiError("上传超时，请重试。", 0, "TIMEOUT"))
+    }
+    xhr.onabort = () => {
+      reject(new RecordingApiError("上传已取消。", 0, "ABORTED"))
+    }
+    xhr.send(body)
+  })
 }
 
 export const recordingApi: RecordingApi = {
@@ -92,7 +187,11 @@ export const recordingApi: RecordingApi = {
         body: JSON.stringify(mutation),
       }
     ),
-  upload: async (file: File, uploadId: string) => {
+  upload: async (
+    file: File,
+    uploadId: string,
+    onProgress?: (progress: UploadProgress) => void
+  ) => {
     if (file.size > PHOTO_MAX_BYTES)
       throw new RecordingApiError(PHOTO_SIZE_ERROR, 413, "FILE_TOO_LARGE")
     if (file.size === 0)
@@ -101,10 +200,29 @@ export const recordingApi: RecordingApi = {
         400,
         "INVALID_INPUT"
       )
+    if (file.type && !ALLOWED_PHOTO_TYPES.has(file.type.toLowerCase()))
+      throw new RecordingApiError(
+        "格式不支持（仅支持 JPG/PNG/WebP/GIF）。",
+        400,
+        "UNSUPPORTED_MEDIA_TYPE"
+      )
     const body = new FormData()
     body.set("file", file)
     body.set("uploadId", uploadId)
-    return request<PhotoDto>("/api/photos", { method: "POST", body })
+    if (typeof XMLHttpRequest !== "undefined") {
+      return uploadWithXhr(body, file.size, onProgress)
+    }
+    const response = await fetch("/api/photos", {
+      cache: "no-store",
+      method: "POST",
+      body,
+    })
+    if (response.ok) {
+      onProgress?.({ loaded: file.size, total: file.size, percent: 100 })
+      return response.json() as Promise<PhotoDto>
+    }
+    const parsed = await response.json().catch(() => null)
+    throw apiError(response.status, parsed, "upload")
   },
   extractReceipt: (assetId: string) =>
     request<ReceiptExtraction>("/api/receipts/extract", {

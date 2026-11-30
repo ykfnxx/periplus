@@ -61,7 +61,9 @@ import { useConfirmation } from "@/components/ui/Modal"
 import PhotoViewer from "../photos/PhotoViewer"
 import RecordingMenu from "../workbench/RecordingMenu"
 import ResizableMapPanel, {
+  MOBILE_PARTIAL_SHEET_RATIO,
   mobileSheetHeight,
+  resolveMobileSheetSnap,
 } from "../workbench/ResizableMapPanel"
 
 import type { RecordingSnapshot, RecordingActions } from "../../contracts"
@@ -297,6 +299,7 @@ export default function RecordingEditor({
   const [photoDirty, setPhotoDirty] = useState(false)
   const [directory, setDirectory] = useState(false)
   const [sortReset, setSortReset] = useState(0)
+  const [sheetObscuringTop, setSheetObscuringTop] = useState(false)
   const initialApplied = useRef(false)
   const { ask, confirmation } = useConfirmation()
   const [mapRequest, setMapRequest] = useState<RecordMapRequest | null>(null)
@@ -331,12 +334,11 @@ export default function RecordingEditor({
   )
   const cancelPick = useCallback(() => finishPick(undefined), [finishPick])
   function pickLocation(location: EventLocation | null) {
-    // 移动端进入地图选点时自动下沉抽屉至约 32% 高度露出大片底图，完成后恢复原比例
+    // 移动端进入地图选点时自动收起抽屉露出大片底图，完成后恢复原档位
     ui.setState((current) => ({
       picking: { location },
       savedSheetRatio: current.sheetRatio,
-      sheetRatio:
-        !desktop && current.sheetRatio > 0.34 ? 0.32 : current.sheetRatio,
+      sheetRatio: !desktop ? 0 : current.sheetRatio,
     }))
     return new Promise<EventLocation | null | undefined>((resolve) => {
       pickResult.current = resolve
@@ -446,12 +448,20 @@ export default function RecordingEditor({
     if (list.current) savedScrollTop.current = list.current.scrollTop
   }
 
+  const ensureSheetOpen = () => {
+    if (!desktop && resolveMobileSheetSnap(ui.getState().sheetRatio) === "collapsed") {
+      ui.setState({ sheetRatio: MOBILE_PARTIAL_SHEET_RATIO })
+    }
+  }
+
   function select(id: string, fromMap = false) {
     ui.setState((current) => ({
       selected: id,
       focusId: current.focusId + (fromMap ? 0 : 1),
       sheetRatio:
-        fromMap && current.sheetRatio < 0.35 ? 0.55 : current.sheetRatio,
+        fromMap && resolveMobileSheetSnap(current.sheetRatio) === "collapsed"
+          ? MOBILE_PARTIAL_SHEET_RATIO
+          : current.sheetRatio,
     }))
     if (showTimeline && detailsId) {
       ui.setState({ detailsId: id })
@@ -470,6 +480,7 @@ export default function RecordingEditor({
           ?.canEdit === true)
     ) {
       rememberScroll()
+      ensureSheetOpen()
       ui.setState({ dialog: request })
     }
   }
@@ -701,10 +712,12 @@ export default function RecordingEditor({
           }
           onReceipt={() => {
             rememberScroll()
+            ensureSheetOpen()
             ui.setState({ receiptImport: { eventId: null } })
           }}
           onMembers={() => {
             rememberScroll()
+            ensureSheetOpen()
             ui.setState({ members: true })
           }}
           shareDisabled={loading || saving > 0 || uploads.length > 0}
@@ -725,6 +738,7 @@ export default function RecordingEditor({
             isOwner
               ? () => {
                   rememberScroll()
+                  ensureSheetOpen()
                   ui.setState({ metadata: true })
                 }
               : undefined
@@ -749,6 +763,20 @@ export default function RecordingEditor({
   )
 
   const events = journey?.events || []
+  const sheetSnap = resolveMobileSheetSnap(sheetRatio)
+  const mobileSheetCoversTop =
+    !desktop && !showTimeline && (sheetSnap === "full" || sheetObscuringTop)
+  const hideViewSwitch = Boolean(
+    picking ||
+    photoViewer ||
+    hasManagementSubpage ||
+    (!showTimeline && events.length === 0) ||
+    (!desktop && !showTimeline && (hasDetails || mobileSheetCoversTop)) ||
+    (!desktop && showTimeline && hasDetails)
+  )
+  const hideMapControls = Boolean(photoViewer || mobileSheetCoversTop)
+  const failedUploads = uploads.filter((upload) => upload.status === "failed")
+  const activeUpload = uploads.find((upload) => upload.status === "uploading")
 
   const leftPanelContent =
     activeReceipt && receiptEvent ? (
@@ -944,6 +972,49 @@ export default function RecordingEditor({
             <p className="my-2.5 text-xs leading-5 text-walnut">
               旅程已有其他修改。重新读取后再继续，未保存输入保留在编辑窗中。
             </p>
+          )}
+          {uploads.length > 0 && (
+            <div
+              role={failedUploads.length > 0 ? "alert" : "status"}
+              className={`my-2 rounded-2xl border px-3 py-2 text-xs ${
+                failedUploads.length > 0
+                  ? "border-coral/30 bg-journal-card text-coral"
+                  : "border-journal-line bg-journal-card text-journal-muted"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate">
+                  {failedUploads.length > 0
+                    ? `${failedUploads.length} 张照片上传失败：${failedUploads[0]?.error || "请重试"}`
+                    : activeUpload?.phase === "saving"
+                      ? `正在保存照片（共 ${uploads.length} 张）…`
+                      : `正在上传照片 ${activeUpload?.progress ?? 0}%${uploads.length > 1 ? ` · 共 ${uploads.length} 张` : ""}`}
+                </span>
+                {canEdit && (failedUploads[0] || activeUpload) && (
+                  <button
+                    type="button"
+                    className="shrink-0 font-medium text-journal-amber underline-offset-2 hover:underline"
+                    onClick={() => {
+                      const target = failedUploads[0] || activeUpload
+                      if (!target) return
+                      rememberScroll()
+                      setPhotoDirty(false)
+                      ui.setState({ photoPanelId: target.eventId })
+                    }}
+                  >
+                    查看
+                  </button>
+                )}
+              </div>
+              {failedUploads.length === 0 && activeUpload && (
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-journal-soft">
+                  <div
+                    className="h-full rounded-full bg-journal-amber transition-[width] duration-150"
+                    style={{ width: `${activeUpload.progress ?? 0}%` }}
+                  />
+                </div>
+              )}
+            </div>
           )}
 
           {events.length === 0 && !loading ? (
@@ -1180,6 +1251,7 @@ export default function RecordingEditor({
 
       <MapControls
         canFit={points.length > 0 || mapPhotos.length > 0 || hasRoutes}
+        hidden={hideMapControls}
         onRequest={(type) =>
           setMapRequest((current) => ({ id: (current?.id || 0) + 1, type }))
         }
@@ -1188,10 +1260,9 @@ export default function RecordingEditor({
       <div>
         {developerMode && <p className="sr-only">共用调试数据</p>}
         <div
-          inert={!!picking || undefined}
-          className={`journal-view-switch ${
-            picking ? "pointer-events-none opacity-0" : ""
-          }`}
+          inert={hideViewSwitch || undefined}
+          data-hidden={hideViewSwitch || undefined}
+          className="journal-view-switch"
           role="group"
           aria-label="游记展示方式"
         >
@@ -1336,6 +1407,7 @@ export default function RecordingEditor({
             onWidth={(panelWidth) => ui.setState({ panelWidth })}
             sheetRatio={sheetRatio}
             onSheetRatio={(sheetRatio) => ui.setState({ sheetRatio })}
+            onObscuringTopChange={setSheetObscuringTop}
           >
             {leftPanelContent}
           </ResizableMapPanel>

@@ -19,6 +19,7 @@ import type {
   JourneyInvitationPreview,
 } from "@/modules/data-model/contracts/collaboration"
 import type { PhotoDto } from "@/types/photo"
+import type { UploadProgress } from "./contracts"
 import type { DraftContext, LocalDraft } from "./model/local-draft"
 
 export class RecordingApiError extends Error {
@@ -40,7 +41,11 @@ export interface RecordingApi {
   weather(id: string): Promise<JourneyWeatherResult>
   create(input: JourneyCreate): Promise<JourneyMutationResult>
   command(id: string, mutation: JourneyMutation): Promise<JourneyMutationResult>
-  upload(file: File, uploadId: string): Promise<PhotoDto>
+  upload(
+    file: File,
+    uploadId: string,
+    onProgress?: (progress: UploadProgress) => void
+  ): Promise<PhotoDto>
   extractReceipt(assetId: string): Promise<ReceiptExtraction>
   shareStatus(id: string): Promise<ShareStatus>
   sharePreview(

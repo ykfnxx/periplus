@@ -135,14 +135,7 @@ export default function JourneySettings({
                 已保存
               </p>
             )}
-            <div className="flex justify-end gap-2 pt-1">
-              <Button
-                variant="secondary"
-                disabled={saving}
-                onClick={() => void attemptClose()}
-              >
-                关闭
-              </Button>
+            <div className="flex justify-end pt-1">
               <Button variant="primary" type="submit" loading={saving}>
                 保存信息
               </Button>

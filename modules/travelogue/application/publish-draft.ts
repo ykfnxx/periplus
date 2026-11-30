@@ -1,8 +1,10 @@
+import type { DraftPhotoProgress } from "../contracts"
 import {
   RecordingApiError,
   type RecordingApi,
   type DraftStorage,
 } from "../ports"
+import { formatShortUploadError } from "../model/upload-error"
 import { operationId } from "./operation-id"
 import type { LocalDraft } from "../model/local-draft"
 
@@ -10,7 +12,8 @@ export async function publishDraft(
   id: string,
   userId: string,
   api: RecordingApi,
-  storage: DraftStorage
+  storage: DraftStorage,
+  onPhotoProgress?: (progress: DraftPhotoProgress) => void
 ) {
   const account = await api.account()
   if (account.userId !== userId)
@@ -77,10 +80,50 @@ export async function publishDraft(
     await persist()
     await send()
   }
+  const pendingPhotos = draft.photos.filter((photo) => !photo.assetId)
+  let uploadedCount = 0
   for (const photo of draft.photos) {
     if (photo.assetId) continue
-    photo.assetId = (await api.upload(photo.file, photo.id)).id
-    await persist()
+    uploadedCount += 1
+    const index = uploadedCount
+    const total = pendingPhotos.length
+    onPhotoProgress?.({
+      photoId: photo.id,
+      index,
+      total,
+      percent: 0,
+      phase: "uploading",
+    })
+    try {
+      const uploaded = await api.upload(photo.file, photo.id, ({ percent }) => {
+        onPhotoProgress?.({
+          photoId: photo.id,
+          index,
+          total,
+          percent,
+          phase: "uploading",
+        })
+      })
+      photo.assetId = uploaded.id
+      onPhotoProgress?.({
+        photoId: photo.id,
+        index,
+        total,
+        percent: 100,
+        phase: "saving",
+      })
+      await persist()
+    } catch (cause) {
+      onPhotoProgress?.({
+        photoId: photo.id,
+        index,
+        total,
+        percent: 0,
+        phase: "failed",
+        error: formatShortUploadError(cause),
+      })
+      throw cause
+    }
   }
   if (draft.photos.length) {
     const journey = await api.get(draft.journey.id)
@@ -115,7 +158,9 @@ export async function publishDraft(
 }
 
 export function draftError(cause: unknown) {
-  return cause instanceof Error ? cause.message : "草稿操作失败，请重试。"
+  return cause instanceof Error
+    ? formatShortUploadError(cause)
+    : "草稿操作失败，请重试。"
 }
 
 export function draftInputError(draft: LocalDraft) {

@@ -20,7 +20,9 @@ import MapControls from "../map/MapControls"
 import { useConfirmation } from "../../../../components/ui/Modal"
 import PhotoViewer from "../photos/PhotoViewer"
 import ResizableMapPanel, {
+  MOBILE_PARTIAL_SHEET_RATIO,
   mobileSheetHeight,
+  resolveMobileSheetSnap,
 } from "../workbench/ResizableMapPanel"
 
 const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
@@ -67,7 +69,8 @@ export default function JourneyLibrary({
 }) {
   const { desktop, height, width } = useRecordingViewport()
   const [panelWidth, setPanelWidth] = useState(428)
-  const [sheetRatio, setSheetRatio] = useState(0.62)
+  const [sheetRatio, setSheetRatio] = useState(MOBILE_PARTIAL_SHEET_RATIO)
+  const [sheetObscuringTop, setSheetObscuringTop] = useState(false)
   const [initialViewport] = useState(() => atlasViewStore.getState().viewport)
   const [destination, setDestination] = useState<JourneyOpenRequest | null>(
     null
@@ -171,7 +174,8 @@ export default function JourneyLibrary({
                   else if (journeys.length === 1) onOpen(journeys[0].id, req)
                   else {
                     setDestination(req)
-                    if (!desktop && sheetRatio <= 0) setSheetRatio(0.56)
+                    if (!desktop && resolveMobileSheetSnap(sheetRatio) === "collapsed")
+                      setSheetRatio(MOBILE_PARTIAL_SHEET_RATIO)
                   }
                 }
               : undefined
@@ -181,6 +185,10 @@ export default function JourneyLibrary({
 
       <MapControls
         canFit={mapPhotos.length > 0}
+        hidden={
+          !desktop &&
+          (resolveMobileSheetSnap(sheetRatio) === "full" || sheetObscuringTop)
+        }
         onRequest={(type) =>
           setMapRequest((current) => ({ id: (current?.id || 0) + 1, type }))
         }
@@ -191,6 +199,7 @@ export default function JourneyLibrary({
         onWidth={setPanelWidth}
         sheetRatio={sheetRatio}
         onSheetRatio={setSheetRatio}
+        onObscuringTopChange={setSheetObscuringTop}
       >
         {form ? (
           <div className="journal-subpage">
@@ -251,14 +260,7 @@ export default function JourneyLibrary({
                     {formError}
                   </p>
                 )}
-                <div className="flex justify-end gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() => void closeForm()}
-                    disabled={saving}
-                  >
-                    取消
-                  </Button>
+                <div className="flex justify-end">
                   <Button variant="primary" type="submit" loading={saving}>
                     {form.id ? "保存" : "开始记录"}
                   </Button>

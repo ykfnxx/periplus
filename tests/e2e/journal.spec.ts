@@ -165,9 +165,9 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   await expect(selected).toHaveAttribute("id", `timeline-${event.id}`)
   await selected.click()
   if (isMobile) {
-    await page
-      .getByRole("button", { name: "全屏阅读事件", exact: true })
-      .click()
+    const handle = page.locator(".journal-curtain-handle")
+    await handle.focus()
+    await page.keyboard.press("ArrowUp")
     await expect(page.locator(".journal-mobile-curtain")).toHaveAttribute(
       "data-fullscreen",
       "true"

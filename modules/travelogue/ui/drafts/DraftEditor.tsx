@@ -4,6 +4,7 @@ import { Button } from "@/components/kumo/components/button/button"
 import { Modal, useConfirmation } from "@/components/ui/Modal"
 import EventComposer from "../events/EventComposer"
 import EditorShell from "../events/EditorShell"
+import type { DraftPhotoProgress } from "../../contracts"
 import type { DraftJourney, LocalDraft } from "../../model/local-draft"
 export default function DraftEditor({
   draft,
@@ -11,6 +12,8 @@ export default function DraftEditor({
   error,
   status,
   busy,
+  uploadProgress,
+  photoErrors,
   picking,
   inline,
   onClose,
@@ -28,6 +31,8 @@ export default function DraftEditor({
   error: string | null
   status: string
   busy: boolean
+  uploadProgress?: DraftPhotoProgress | null
+  photoErrors?: Record<string, string>
   picking: boolean
   inline: boolean
   onClose: () => void
@@ -42,6 +47,12 @@ export default function DraftEditor({
 }) {
   const { ask, confirmation } = useConfirmation()
   const committed = Boolean(draft.eventId || draft.pending)
+  const needsLoginLink = Boolean(error && /登录|账号/.test(error))
+  const busyStatus = uploadProgress
+    ? uploadProgress.phase === "saving"
+      ? "正在保存照片…"
+      : `上传照片 ${uploadProgress.index}/${uploadProgress.total} · ${uploadProgress.percent}%`
+    : "正在提交…"
   const content = (
     <EditorShell
       label="添加记录"
@@ -57,8 +68,8 @@ export default function DraftEditor({
             返回
           </Button>
           <div className="flex items-center gap-2">
-            <span role="status" className="text-xs text-journal-muted">
-              {busy ? "正在提交…" : status || "草稿"}
+            <span role="status" className="text-xs text-journal-muted tabular-nums">
+              {busy ? busyStatus : status || "草稿"}
             </span>
             <Button
               variant="primary"
@@ -126,11 +137,16 @@ export default function DraftEditor({
           )}
           {error && (
             <p role="alert" className="text-sm text-coral">
-              {error}{" "}
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Full navigation rechecks authentication outside the offline shell. */}
-              <a href="/" className="underline">
-                登录
-              </a>
+              {error}
+              {needsLoginLink && (
+                <>
+                  {" "}
+                  {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Full navigation rechecks authentication outside the offline shell. */}
+                  <a href="/" className="underline">
+                    登录
+                  </a>
+                </>
+              )}
             </p>
           )}
         </div>
@@ -138,8 +154,11 @@ export default function DraftEditor({
       <EventComposer
         draft={draft.content}
         files={draft.photos.map((photo) => photo.file)}
+        fileIds={draft.photos.map((photo) => photo.id)}
         photos={[]}
         uploads={[]}
+        uploadProgress={uploadProgress}
+        photoErrors={photoErrors}
         busy={busy || committed}
         filesBusy={busy || Boolean(draft.pending)}
         canPickLocation={canPick}

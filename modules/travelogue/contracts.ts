@@ -3,6 +3,14 @@ import type {
   JourneySnapshot,
   EventWeather,
 } from "@/modules/data-model/contracts"
+export type UploadPhase = "queued" | "uploading" | "saving"
+
+export interface UploadProgress {
+  loaded: number
+  total: number
+  percent: number
+}
+
 export interface UploadTask {
   id: string
   eventId: string
@@ -10,6 +18,17 @@ export interface UploadTask {
   assetId?: string
   name: string
   status: "uploading" | "failed"
+  phase?: UploadPhase
+  progress?: number
+  error?: string
+}
+
+export interface DraftPhotoProgress {
+  photoId: string
+  index: number
+  total: number
+  percent: number
+  phase: "uploading" | "saving" | "failed"
   error?: string
 }
 

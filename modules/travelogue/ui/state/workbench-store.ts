@@ -27,7 +27,7 @@ export const createWorkbenchStore = () =>
     receiptImport: null as { eventId: string | null } | null,
     receiptDetails: null as { eventId: string; assetId: string } | null,
     photoPanelId: null as string | null,
-    sheetRatio: 0.65,
+    sheetRatio: 0.55,
     savedSheetRatio: null as number | null,
     panelWidth: 428,
   }))
