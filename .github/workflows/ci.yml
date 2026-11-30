@@ -31,7 +31,6 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CI_IMAGE_SHA: ${{ github.sha }}
-      RELEASE_MANUAL_RECEIPTS: "true"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -44,13 +43,8 @@ jobs:
       - run: npm ci
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run typecheck && npm run lint && npm run test:unit -- --run
-      - name: Build deployment image
-        run: |
-          docker build \
-            --build-arg "PERIPLUS_RELEASE_SHA=$CI_IMAGE_SHA" \
-            --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=https://beta.periplus.cc \
-            --build-arg "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
-            -t "periplus:$CI_IMAGE_SHA" .
+      - name: Build beta image
+        run: bash scripts/build-beta-image.sh "$CI_IMAGE_SHA"
       - name: Reject missing production authentication configuration
         run: |
           set +e
@@ -60,7 +54,7 @@ jobs:
           test "$status" -ne 0
           test "$status" -ne 124
           grep -q "BETTER_AUTH_SECRET is required in production" missing-auth.log
-      - name: Start the same image used for deployment
+      - name: Start image for browser tests
         run: |
           docker run -d --name periplus-ci --network host --env-file .env.local -v /app/uploads "periplus:$CI_IMAGE_SHA"
       - name: Real-page content, files, collaboration and mobile checks
@@ -73,22 +67,9 @@ jobs:
           playwright_version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
           docker run --rm --init --network host --ipc=host \
             -e PLAYWRIGHT_EXTERNAL_SERVER -e CI=true \
-            -e "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
+            -e NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=true \
             -v "$GITHUB_WORKSPACE:/work" -w /work \
             "mcr.microsoft.com/playwright:v$playwright_version-noble" npm run test:e2e
-      - name: Package verified image
-        if: github.event_name != 'pull_request'
-        run: |
-          mkdir release
-          docker save "periplus:$CI_IMAGE_SHA" | gzip > release/image.tar.gz
-          (cd release && sha256sum image.tar.gz > SHA256SUMS)
-          node -e 'require("fs").writeFileSync("release/release.json",JSON.stringify({sha:process.env.CI_IMAGE_SHA,image:"periplus:"+process.env.CI_IMAGE_SHA,runId:process.env.GITHUB_RUN_ID}))'
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.event_name != 'pull_request'
-        with:
-          name: verified-image
-          path: release/
-          retention-days: 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
@@ -101,24 +82,3 @@ jobs:
       - name: Stop isolated image
         if: always()
         run: docker rm -fv periplus-ci periplus-ci-missing-auth 2>/dev/null || true
-
-  publish:
-    name: Publish beta image
-    needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
-        with:
-          name: verified-image
-          path: release/
-      - name: Publish immutable beta build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.sha }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release create "beta-$SOURCE_SHA" release/* --target "$SOURCE_SHA" --prerelease --title "Beta $SOURCE_SHA" --notes "Production image verified by CI run $GITHUB_RUN_ID."
