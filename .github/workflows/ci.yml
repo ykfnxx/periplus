@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_image:
+        description: Publish the verified candidate to private GHCR
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +36,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CI_IMAGE_SHA: ${{ github.sha }}
+      RELEASE_MANUAL_RECEIPTS: "true"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -44,7 +50,12 @@ jobs:
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run typecheck && npm run lint && npm run test:unit -- --run
       - name: Build beta image
-        run: bash scripts/build-beta-image.sh "$CI_IMAGE_SHA"
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg "PERIPLUS_RELEASE_SHA=$CI_IMAGE_SHA" \
+            --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=https://beta.periplus.cc \
+            --build-arg "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
+            -t "periplus:$CI_IMAGE_SHA" .
       - name: Reject missing production authentication configuration
         run: |
           set +e
@@ -67,9 +78,32 @@ jobs:
           playwright_version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
           docker run --rm --init --network host --ipc=host \
             -e PLAYWRIGHT_EXTERNAL_SERVER -e CI=true \
-            -e NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=true \
+            -e "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
             -v "$GITHUB_WORKSPACE:/work" -w /work \
             "mcr.microsoft.com/playwright:v$playwright_version-noble" npm run test:e2e
+      - name: Publish verified image to private GHCR
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_image)
+        env:
+          GHCR_USERNAME: ${{ github.repository_owner }}
+          GHCR_PUBLISH_TOKEN: ${{ secrets.GHCR_PUBLISH_TOKEN }}
+          GHCR_IMAGE: ghcr.io/${{ github.repository }}-beta
+        run: |
+          : "${GHCR_PUBLISH_TOKEN:?Set the GHCR_PUBLISH_TOKEN Actions secret}"
+          package_name="${GHCR_IMAGE##*/}"
+          visibility=$(GH_TOKEN="$GHCR_PUBLISH_TOKEN" gh api --paginate 'user/packages?package_type=container&per_page=100' \
+            --jq ".[] | select(.name == \"$package_name\") | .visibility")
+          if [ -n "$visibility" ] && [ "$visibility" != private ]; then
+            echo "::error::GHCR package $package_name must be private"
+            exit 1
+          fi
+          printf '%s' "$GHCR_PUBLISH_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          image="$GHCR_IMAGE:$CI_IMAGE_SHA"
+          docker tag "periplus:$CI_IMAGE_SHA" "$image"
+          docker push "$image"
+          test "$(GH_TOKEN="$GHCR_PUBLISH_TOKEN" gh api "user/packages/container/$package_name" --jq .visibility)" = private
+          digest_ref=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
+          printf 'Private beta image: `%s`\n' "$digest_ref" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
