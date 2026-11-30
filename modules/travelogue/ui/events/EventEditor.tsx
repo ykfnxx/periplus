@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowLeft, ChevronLeft } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import type { JourneyEvent } from "@/modules/data-model/contracts/index"
 import type { EventDraft } from "../../model/event-draft"
@@ -24,6 +24,8 @@ export default function EventEditor({
   saving,
   onChange,
   onFiles,
+  onRetryUpload,
+  onDiscardUpload,
   onSave,
   revisionNotice,
   renderPhotos,
@@ -43,6 +45,8 @@ export default function EventEditor({
   saving: number
   onChange: (draft: EventDraft) => void
   onFiles: (files: File[]) => void
+  onRetryUpload?: (id: string) => void
+  onDiscardUpload?: (id: string) => void
   onSave: () => Promise<void>
   revisionNotice: ReactNode
   renderPhotos: (props: {
@@ -122,11 +126,7 @@ export default function EventEditor({
                 : () => void switchView("edit")
             }
           >
-            {view !== "edit" ? (
-              <ChevronLeft size={16} />
-            ) : (
-              <ArrowLeft size={16} />
-            )}
+            {view !== "edit" && <ArrowLeft size={16} />}
             {view === "edit" ? "取消" : "返回"}
           </Button>
           <div className="flex items-center gap-2">
@@ -162,13 +162,25 @@ export default function EventEditor({
             busy={busy || pendingSave}
             onChange={onChange}
             onFiles={onFiles}
+            onRetryUpload={onRetryUpload}
+            onDiscardUpload={onDiscardUpload}
             onPickLocation={() => void onPickLocation()}
             onPickTransitLocation={(which) => void onPickTransitLocation(which)}
             onManagePhotos={entry ? () => setView("photos") : undefined}
           />
           {(status || pending.length > 0) && (
             <p role="status" className="px-4 pb-6 text-xs text-journal-muted">
-              {pending.length ? `${pending.length} 张照片待保存` : status}
+              {(() => {
+                const uploading = pending.find((u) => u.status === "uploading")
+                const failed = pending.filter((u) => u.status === "failed")
+                if (uploading)
+                  return uploading.phase === "saving"
+                    ? `正在保存照片（共 ${pending.length} 张）…`
+                    : `正在上传照片 ${uploading.progress ?? 0}%${pending.length > 1 ? ` · 共 ${pending.length} 张` : ""}`
+                if (failed.length > 0)
+                  return `${failed.length} 张照片上传失败：${failed[0]?.error || "请重试"}`
+                return status
+              })()}
             </p>
           )}
         </>

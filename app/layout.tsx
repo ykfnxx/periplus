@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import { ThemeProvider } from "next-themes"
 import "./globals.css"
@@ -19,6 +19,12 @@ const noto = localFont({
 export const metadata: Metadata = {
   title: "我的旅程",
   description: "用文字和照片，记下走过的旅程",
+}
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 }
 
 export default function RootLayout({

@@ -8,7 +8,6 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react"
-import { Maximize2, Minimize2 } from "lucide-react"
 import {
   animate,
   motion,
@@ -16,11 +15,10 @@ import {
   useMotionValueEvent,
   useReducedMotion,
 } from "motion/react"
-import { Button } from "@/components/kumo/components/button/button"
 
-export const collapsedCurtainHeight = 194
+export const collapsedCurtainHeight = 168
 export const expandedCurtainHeight = (height: number) =>
-  Math.round(height * 0.64)
+  Math.round(height * 0.62)
 
 export default function MobileTimelineCurtain({
   open,
@@ -50,25 +48,31 @@ export default function MobileTimelineCurtain({
   const [raised, setRaised] = useState(open)
   const [reading, setReading] = useState(false)
   const dragged = useRef(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const pointer = useRef<{
     id: number
     x: number
     y: number
     height: number
+    lastY: number
+    lastTime: number
+    velocityY: number
     axis: "x" | "y" | null
+    fromBody: boolean
   } | null>(null)
+
   // Keep the opaque body until the closing animation reaches its resting height.
   useMotionValueEvent(height, "change", (value) => {
-    setRaised(value > collapsedCurtainHeight)
+    setRaised(value > collapsedCurtainHeight + 1)
     setReading(value > expandedHeight + 1)
-    if (value <= collapsedCurtainHeight) setFull(false)
+    if (value <= collapsedCurtainHeight + 1) setFull(false)
   })
   useEffect(() => {
     if (dragging) return
     const animation = animate(
       height,
       open ? (full ? viewportHeight : expandedHeight) : collapsedCurtainHeight,
-      { duration: reduced ? 0 : 0.24, ease: [0.2, 0.8, 0.2, 1] }
+      { duration: reduced ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }
     )
     return () => animation.stop()
   }, [open, full, viewportHeight, expandedHeight, dragging, reduced, height])
@@ -79,26 +83,40 @@ export default function MobileTimelineCurtain({
       if (
         event.button !== 0 ||
         !canOpen ||
+        pointer.current ||
         !event.currentTarget.contains(event.target as Node)
       )
         return
       dragged.current = false
+      const now = performance.now()
       pointer.current = {
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
         height: height.get(),
+        lastY: event.clientY,
+        lastTime: now,
+        velocityY: 0,
         axis: null,
+        fromBody: event.currentTarget.dataset.curtainBody === "true",
       }
     },
     onPointerMoveCapture(event: PointerEvent<HTMLDivElement>) {
       const start = pointer.current
       if (!start || start.id !== event.pointerId) return
-      const dx = event.clientX - start.x,
-        dy = event.clientY - start.y
+      const dx = event.clientX - start.x
+      const dy = event.clientY - start.y
       // Sideways browses events. Vertical movement raises the same curtain
       // through its preview and full-screen stops without resizing the map.
       if (!start.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+        if (
+          start.fromBody &&
+          full &&
+          (dy < 0 || (bodyRef.current?.scrollTop ?? 0) > 0)
+        ) {
+          pointer.current = null
+          return
+        }
         start.axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x"
         if (start.axis === "y") {
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -107,6 +125,13 @@ export default function MobileTimelineCurtain({
         }
       }
       if (start.axis !== "y") return
+      const now = performance.now()
+      const dt = now - start.lastTime
+      if (dt > 0) {
+        start.velocityY = (event.clientY - start.lastY) / dt
+        start.lastY = event.clientY
+        start.lastTime = now
+      }
       event.preventDefault()
       event.stopPropagation()
       height.set(
@@ -118,11 +143,19 @@ export default function MobileTimelineCurtain({
     },
     onPointerUpCapture(event: PointerEvent<HTMLDivElement>) {
       const start = pointer.current
+      if (!start || start.id !== event.pointerId) return
       pointer.current = null
-      if (start?.axis !== "y") return
+      if (start.axis !== "y") return
       event.stopPropagation()
       const dy = event.clientY - start.y
       const stops = [collapsedCurtainHeight, expandedHeight, viewportHeight]
+      const startIndex = stops.reduce(
+        (closest, stop, i) =>
+          Math.abs(stop - start.height) < Math.abs(stops[closest] - start.height)
+            ? i
+            : closest,
+        0
+      )
       let next = stops.reduce(
         (closest, stop, i) =>
           Math.abs(stop - height.get()) <
@@ -131,16 +164,23 @@ export default function MobileTimelineCurtain({
             : closest,
         0
       )
-      if (dy < -50)
-        next = Math.max(next, start.height < expandedHeight - 1 ? 1 : 2)
-      if (dy > 50)
-        next = Math.min(next, start.height > expandedHeight + 1 ? 1 : 0)
+      if (dy < -48 || start.velocityY < -0.35)
+        next = Math.max(next, Math.min(2, startIndex + 1))
+      if (dy > 48 || start.velocityY > 0.35)
+        next = Math.min(next, Math.max(0, startIndex - 1))
       setFull(next === 2)
       setDragging(false)
       if (next > 0) onOpen()
       else onClose()
     },
-    onPointerCancel() {
+    onPointerCancel(event: PointerEvent<HTMLDivElement>) {
+      if (pointer.current?.id !== event.pointerId) return
+      pointer.current = null
+      dragged.current = false
+      setDragging(false)
+    },
+    onLostPointerCapture(event: PointerEvent<HTMLDivElement>) {
+      if (pointer.current?.id !== event.pointerId) return
       pointer.current = null
       dragged.current = false
       setDragging(false)
@@ -156,6 +196,8 @@ export default function MobileTimelineCurtain({
     },
   }
 
+  const snap = !open ? "collapsed" : full ? "full" : "partial"
+
   return (
     <motion.section
       className="journal-mobile-curtain"
@@ -163,6 +205,7 @@ export default function MobileTimelineCurtain({
       data-expanded={open}
       data-fullscreen={full}
       data-reading={reading}
+      data-snap={snap}
       style={{ height }}
       onKeyDown={(event) => {
         if (
@@ -172,6 +215,7 @@ export default function MobileTimelineCurtain({
           event.currentTarget.contains(event.target as Node)
         ) {
           event.stopPropagation()
+          setFull(false)
           onClose()
         }
       }}
@@ -179,31 +223,51 @@ export default function MobileTimelineCurtain({
       <div className="journal-curtain-dial" {...dragHandlers}>
         {timeline}
         {canOpen && (
-          <Button
-            variant="ghost"
+          <button
+            type="button"
             className="journal-curtain-handle"
             aria-label={open ? "收起事件卡片" : "展开事件卡片"}
             aria-expanded={open}
-            onClick={() => (open ? onClose() : onOpen())}
+            onClick={() => {
+              if (!open) {
+                onOpen()
+              } else if (full) {
+                setFull(false)
+              } else {
+                onClose()
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowUp") {
+                event.preventDefault()
+                if (!open) onOpen()
+                else setFull(true)
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault()
+                if (full) setFull(false)
+                else if (open) onClose()
+              } else if (event.key === "Home") {
+                event.preventDefault()
+                setFull(false)
+                onClose()
+              } else if (event.key === "End") {
+                event.preventDefault()
+                onOpen()
+                setFull(true)
+              }
+            }}
           >
             <span />
-          </Button>
-        )}
-        {open && canOpen && (
-          <Button
-            variant="ghost"
-            shape="square"
-            className="journal-curtain-resize"
-            aria-label={full ? "退出全屏阅读" : "全屏阅读事件"}
-            title={full ? "退出全屏阅读" : "全屏阅读事件"}
-            onClick={() => setFull(!full)}
-          >
-            {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </Button>
+          </button>
         )}
       </div>
       {(open || dragging || raised) && (
-        <div className="journal-curtain-body" {...(!full ? dragHandlers : {})}>
+        <div
+          ref={bodyRef}
+          data-curtain-body="true"
+          className="journal-curtain-body"
+          {...dragHandlers}
+        >
           {children}
         </div>
       )}

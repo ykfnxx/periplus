@@ -1,3 +1,4 @@
+import type { UploadProgress } from "../contracts"
 import type { RecordingStore } from "./recording-session"
 import type { ReceiptFormValues } from "../model/receipt-draft"
 import {
@@ -6,8 +7,11 @@ import {
 } from "../model/receipt-draft"
 export function createReceiptActions(store: RecordingStore) {
   return {
-    upload: (file: File, uploadId: string) =>
-      store.getState().uploadReceipt(file, uploadId),
+    upload: (
+      file: File,
+      uploadId: string,
+      onProgress?: (progress: UploadProgress) => void
+    ) => store.getState().uploadReceipt(file, uploadId, onProgress),
     recognize: async (assetId: string) =>
       receiptFormValues(
         (await store.getState().recognizeReceipt(assetId)).fields

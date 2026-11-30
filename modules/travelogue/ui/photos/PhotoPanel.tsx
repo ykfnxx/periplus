@@ -186,6 +186,91 @@ export default function PhotoPanel({
       )}
       {revisionNotice}
 
+      {uploads
+        .filter((upload) => upload.eventId === eventId)
+        .map((upload) => {
+          const percent = Math.max(0, Math.min(100, upload.progress ?? 0))
+          const uploadingHeading =
+            upload.phase === "queued"
+              ? "等待上传…"
+              : upload.phase === "saving"
+                ? "正在保存…"
+                : "正在上传"
+          const uploadingStatus =
+            upload.phase === "queued"
+              ? "等待上传…"
+              : upload.phase === "saving"
+                ? "正在保存…"
+                : `正在上传 ${percent}%`
+          return (
+            <section
+              key={upload.id}
+              className={`space-y-2.5 rounded-2xl border bg-journal-card p-3 ${
+                upload.status === "failed"
+                  ? "border-coral/40"
+                  : "border-dashed border-journal-line"
+              }`}
+            >
+              <div className="relative overflow-hidden rounded-xl">
+                <FilePreview
+                  file={upload.file}
+                  className="h-24 w-full rounded-xl object-cover opacity-70"
+                />
+                {upload.status === "uploading" && (
+                  <div className="absolute inset-x-0 bottom-0 bg-ink-70 px-2.5 py-1.5 text-white">
+                    <div className="flex items-center justify-between text-xs tabular-nums">
+                      <span>{uploadingHeading}</span>
+                      {upload.phase !== "queued" && <span>{percent}%</span>}
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label={`上传 ${upload.name}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={percent}
+                      className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/25"
+                    >
+                      <div
+                        className="h-full rounded-full bg-white transition-[width] duration-150"
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+              {upload.status === "uploading" ? (
+                <p role="status" className="truncate text-xs text-journal-muted">
+                  {upload.name} · {uploadingStatus}
+                </p>
+              ) : (
+                <p role="alert" className="text-xs font-medium text-coral">
+                  上传失败：{upload.error || "请重试"}
+                </p>
+              )}
+              {upload.status === "failed" && (
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => actions.retry(upload.id)}
+                  >
+                    <RefreshCw size={14} />
+                    重试
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => actions.discard(upload.id)}
+                  >
+                    <X size={14} />
+                    移除
+                  </Button>
+                </div>
+              )}
+            </section>
+          )
+        })}
+
       <DragDropProvider
         sensors={photoSensors}
         onDragEnd={(event) => {
@@ -311,60 +396,12 @@ export default function PhotoPanel({
         </div>
       </DragDropProvider>
 
-      {uploads
-        .filter((upload) => upload.eventId === eventId)
-        .map((upload) => (
-          <section
-            key={upload.id}
-            className="space-y-2.5 rounded-2xl border border-dashed border-journal-line bg-journal-card p-3"
-          >
-            <FilePreview
-              file={upload.file}
-              className="h-24 w-full rounded-xl object-cover opacity-70"
-            />
-            <p role="status" className="text-xs text-journal-muted">
-              {upload.status === "uploading" ? "正在上传…" : "这张照片尚未保存"}
-            </p>
-            {upload.error && (
-              <p className="text-xs text-coral">{upload.error}</p>
-            )}
-            {upload.status === "failed" && (
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => actions.retry(upload.id)}
-                >
-                  <RefreshCw size={14} />
-                  重试
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => actions.discard(upload.id)}
-                >
-                  <X size={14} />
-                  取消这张
-                </Button>
-              </div>
-            )}
-          </section>
-        ))}
-
       {!entry.photos.length &&
         !uploads.some((upload) => upload.eventId === eventId) && (
           <div className="rounded-2xl border border-journal-line bg-journal-card py-8 text-center text-sm text-journal-muted">
             还没有照片
           </div>
         )}
-
-      {!subpage && (
-        <div className="flex justify-end">
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
-            完成
-          </Button>
-        </div>
-      )}
       {confirmation}
     </div>
   )
@@ -387,9 +424,6 @@ export default function PhotoPanel({
             整理照片
           </h2>
         </div>
-        <Button variant="secondary" size="sm" disabled={busy} onClick={onClose}>
-          完成
-        </Button>
       </header>
       <div className="journal-subpage-body">{body}</div>
     </section>

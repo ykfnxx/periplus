@@ -1,4 +1,5 @@
 import { createStore } from "zustand/vanilla"
+import type { DraftPhotoProgress } from "../contracts"
 import type { LocalDraft } from "../model/local-draft"
 import type { DraftStorage, RecordingApi } from "../ports"
 import { draftError, draftInputError, publishDraft } from "./publish-draft"
@@ -14,6 +15,8 @@ export function createDraftSession(
     status: "",
     error: null as string | null,
     busy: false,
+    uploadProgress: null as DraftPhotoProgress | null,
+    photoErrors: {} as Record<string, string>,
   }))
   let writes: Promise<unknown> = Promise.resolve()
 
@@ -42,15 +45,23 @@ export function createDraftSession(
     update,
     changeFiles(files: File[]) {
       const draft = state.getState().draft
+      const photos = files.map(
+        (file) =>
+          draft.photos.find((photo) => photo.file === file) || {
+            id: operationId(),
+            file,
+          }
+      )
+      const validIds = new Set(photos.map((photo) => photo.id))
+      const photoErrors = Object.fromEntries(
+        Object.entries(state.getState().photoErrors).filter(([id]) =>
+          validIds.has(id)
+        )
+      )
+      state.setState({ photoErrors })
       update({
         ...draft,
-        photos: files.map(
-          (file) =>
-            draft.photos.find((photo) => photo.file === file) || {
-              id: operationId(),
-              file,
-            }
-        ),
+        photos,
       })
     },
     async beforeClose() {
@@ -73,13 +84,36 @@ export function createDraftSession(
         state.setState({ error: invalid })
         return
       }
-      state.setState({ busy: true, error: null })
+      state.setState({
+        busy: true,
+        error: null,
+        uploadProgress: null,
+        photoErrors: {},
+      })
       let persisted = false
       try {
         await writes.catch(() => {})
         await storage.put(state.getState().draft)
         persisted = true
-        return await publishDraft(draft.id, draft.userId, api, storage)
+        return await publishDraft(
+          draft.id,
+          draft.userId,
+          api,
+          storage,
+          (progress) => {
+            if (progress.phase === "failed") {
+              state.setState((current) => ({
+                uploadProgress: null,
+                photoErrors: {
+                  ...current.photoErrors,
+                  [progress.photoId]: progress.error || "上传失败，请重试",
+                },
+              }))
+              return
+            }
+            state.setState({ uploadProgress: progress })
+          }
+        )
       } catch (cause) {
         const stored =
           persisted && (await storage.get(draft.id).catch(() => undefined))
@@ -88,7 +122,7 @@ export function createDraftSession(
           error: draftError(cause),
         })
       } finally {
-        state.setState({ busy: false })
+        state.setState({ busy: false, uploadProgress: null })
       }
     },
   }

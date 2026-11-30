@@ -66,17 +66,16 @@ export default function PhotoLocationEditor({
               跟随记录
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={saving}
-            onClick={() => {
-              if (open) void close()
-              else setOpen(true)
-            }}
-          >
-            {open ? "收起" : "位置"}
-          </Button>
+          {!open && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={() => setOpen(true)}
+            >
+              位置
+            </Button>
+          )}
         </div>
       </div>
       {open && (

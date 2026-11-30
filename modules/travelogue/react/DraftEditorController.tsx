@@ -32,11 +32,12 @@ export default function DraftEditor({
   const [session] = useState(() =>
     createDraftSession(initial, draftStorage, recordingApi)
   )
-  const { draft, status, error, busy } = useSyncExternalStore(
-    session.subscribe,
-    session.getState,
-    session.getState
-  )
+  const { draft, status, error, busy, uploadProgress, photoErrors } =
+    useSyncExternalStore(
+      session.subscribe,
+      session.getState,
+      session.getState
+    )
   const [picking, setPicking] = useState(false)
   const update = session.update
   const beforeClose = session.beforeClose
@@ -112,6 +113,8 @@ export default function DraftEditor({
       error={error}
       status={status}
       busy={busy}
+      uploadProgress={uploadProgress}
+      photoErrors={photoErrors}
       picking={picking}
       inline={inline}
       onClose={onClose}

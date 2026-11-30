@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import RecordingWorkbench from "@/modules/travelogue/ui/workbench/RecordingWorkbench.preview"
 import EventEditor from "@/modules/travelogue/ui/events/EventEditor.preview"
 import DraftEditor from "@/modules/travelogue/ui/drafts/DraftEditor.preview"
 import PhotoPanel from "@/modules/travelogue/ui/photos/PhotoPanel.preview"
@@ -14,6 +15,7 @@ import AuthorizeForm from "@/modules/agent/ui/AuthorizeForm.preview"
 import GrantList from "@/modules/agent/ui/GrantList.preview"
 import type { PreviewVariant } from "@/modules/travelogue/ui/workbench/fixtures.preview"
 const scenes = {
+  工作台: RecordingWorkbench,
   事件编辑: EventEditor,
   本机草稿: DraftEditor,
   照片: PhotoPanel,
