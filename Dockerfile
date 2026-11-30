@@ -10,6 +10,8 @@ RUN npm ci
 COPY . .
 ARG NEXT_PUBLIC_PERIPLUS_APP_URL
 ARG NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS
+ARG PERIPLUS_RELEASE_SHA
+ENV NEXT_DEPLOYMENT_ID=$PERIPLUS_RELEASE_SHA
 RUN node scripts/ci-env.mjs && npx prisma generate && npm run build && npm prune --omit=dev
 
 FROM base AS runtime

@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 20 * * *' # 04:17 Singapore time
   workflow_dispatch:
     inputs:
       publish_image:
@@ -82,13 +84,19 @@ jobs:
             -v "$GITHUB_WORKSPACE:/work" -w /work \
             "mcr.microsoft.com/playwright:v$playwright_version-noble" npm run test:e2e
       - name: Publish verified image to private GHCR
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_image)
+        if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_image)
         env:
+          GH_TOKEN: ${{ github.token }}
           GHCR_USERNAME: ${{ github.repository_owner }}
           GHCR_PUBLISH_TOKEN: ${{ secrets.GHCR_PUBLISH_TOKEN }}
           GHCR_IMAGE: ghcr.io/${{ github.repository }}-beta
         run: |
           : "${GHCR_PUBLISH_TOKEN:?Set the GHCR_PUBLISH_TOKEN Actions secret}"
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && \
+            curl --fail --silent --max-time 5 https://beta.periplus.cc/api/health \
+            | jq -e --arg sha "$CI_IMAGE_SHA" '.status == "ready" and .version == $sha' >/dev/null; then
+            exit 0
+          fi
           package_name="${GHCR_IMAGE##*/}"
           visibility=$(GH_TOKEN="$GHCR_PUBLISH_TOKEN" gh api --paginate 'user/packages?package_type=container&per_page=100' \
             --jq ".[] | select(.name == \"$package_name\") | .visibility")
@@ -104,6 +112,29 @@ jobs:
           test "$(GH_TOKEN="$GHCR_PUBLISH_TOKEN" gh api "user/packages/container/$package_name" --jq .visibility)" = private
           digest_ref=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
           printf 'Private beta image: `%s`\n' "$digest_ref" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [ "$main_sha" != "$CI_IMAGE_SHA" ]; then
+              echo '::error::main advanced during verification. The deployment tag was not updated.'
+              exit 1
+            fi
+            docker tag "$digest_ref" "$GHCR_IMAGE:beta-ready"
+            docker push "$GHCR_IMAGE:beta-ready"
+          fi
+      - name: Confirm deployed beta version
+        if: github.event_name == 'schedule'
+        run: |
+          deadline=$((SECONDS + 600))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if curl --fail --silent --max-time 5 https://beta.periplus.cc/api/health \
+              | jq -e --arg sha "$CI_IMAGE_SHA" '.status == "ready" and .version == $sha' >/dev/null; then
+              printf 'Public beta is ready at `%s`.\n' "$CI_IMAGE_SHA" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Public beta did not become ready at $CI_IMAGE_SHA"
+          exit 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
