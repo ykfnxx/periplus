@@ -16,7 +16,8 @@ FROM base AS runtime
 ENV NODE_ENV=production PORT=3001 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 ARG PERIPLUS_RELEASE_SHA=development
 ENV PERIPLUS_RELEASE_SHA=$PERIPLUS_RELEASE_SHA
-LABEL org.opencontainers.image.source="https://github.com/ykfnxx/periplus" org.opencontainers.image.revision=$PERIPLUS_RELEASE_SHA
+# Keep the private GHCR package independent of the public source repository.
+LABEL org.opencontainers.image.revision=$PERIPLUS_RELEASE_SHA
 COPY --from=build --chown=node:node /app/package.json /app/package-lock.json /app/next.config.ts /app/prisma.config.ts /app/tsconfig.json ./
 COPY --from=build --chown=node:node /app/config ./config
 COPY --from=build --chown=node:node /app/scripts/create-invite.ts ./scripts/create-invite.ts
