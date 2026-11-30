@@ -1,12 +1,32 @@
 name: Beta rollout rehearsal
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      check_live_connectivity:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  connectivity:
+    if: inputs.check_live_connectivity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check existing beta endpoints from a separate network
+        shell: bash
+        run: |
+          if timeout 8s bash -c '</dev/tcp/beta.periplus.cc/22'; then
+            printf '%s\n' 'SSH TCP reachable'
+          else
+            printf '%s\n' 'SSH TCP unreachable'
+          fi
+          curl -4 -fsS --connect-timeout 8 --max-time 12 https://beta.periplus.cc/api/health | jq '{status,version}'
   rehearsal:
+    if: ${{ !inputs.check_live_connectivity }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
