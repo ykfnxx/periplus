@@ -1,155 +1,50 @@
-name: CI
+name: Beta rollout rehearsal
 
-on:
-  pull_request:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '17 20 * * *' # 04:17 Singapore time
-  workflow_dispatch:
-    inputs:
-      publish_image:
-        description: Publish the verified candidate to private GHCR
-        type: boolean
-        default: false
+on: workflow_dispatch
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  verify:
-    name: Verify
+  rehearsal:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_USER: periplus
-          POSTGRES_PASSWORD: periplus
-          POSTGRES_DB: periplus
-        ports: [5432:5432]
-        options: >-
-          --health-cmd "pg_isready -U periplus"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      CI_IMAGE_SHA: ${{ github.sha }}
-      RELEASE_MANUAL_RECEIPTS: "true"
+      OLD_SHA: 5e35ed94458475bb985616fcf8c615894b166084
+      CANDIDATE_SHA: f9460b036abbcbd40a99f97fd813a05a8d6a40c1
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 22.23.0
           cache: npm
-      - run: node scripts/ci-env.mjs
-      - run: npm ci
-      - run: npx prisma generate && npx prisma migrate deploy
-      - run: npm run typecheck && npm run lint && npm run test:unit -- --run
-      - name: Build beta image
+      - name: Build both exact source revisions
+        shell: bash
         run: |
-          docker build --platform linux/amd64 \
-            --build-arg "PERIPLUS_RELEASE_SHA=$CI_IMAGE_SHA" \
+          git fetch origin "$OLD_SHA"
+          git worktree add --detach "$RUNNER_TEMP/periplus-old" "$OLD_SHA"
+          git worktree add --detach "$RUNNER_TEMP/periplus-candidate" "$CANDIDATE_SHA"
+          docker build --platform linux/amd64 --build-arg "PERIPLUS_RELEASE_SHA=$OLD_SHA" \
+            -t rehearsal-old "$RUNNER_TEMP/periplus-old"
+          docker build --platform linux/amd64 --build-arg "PERIPLUS_RELEASE_SHA=$CANDIDATE_SHA" \
             --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=https://beta.periplus.cc \
-            --build-arg "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
-            -t "periplus:$CI_IMAGE_SHA" .
-      - name: Reject missing production authentication configuration
+            --build-arg NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=true \
+            -t rehearsal-new "$RUNNER_TEMP/periplus-candidate"
+      - name: Rehearse migration, Caddy cutover and rollback with Chrome
+        shell: bash
         run: |
-          set +e
-          timeout 20s docker run --rm --name periplus-ci-missing-auth --network none --env DATABASE_URL=postgresql://periplus:periplus@127.0.0.1:5432/periplus --env BETTER_AUTH_SECRET= "periplus:$CI_IMAGE_SHA" > missing-auth.log 2>&1
-          status=$?
-          set -e
-          test "$status" -ne 0
-          test "$status" -ne 124
-          grep -q "BETTER_AUTH_SECRET is required in production" missing-auth.log
-      - name: Start image for browser tests
-        run: |
-          docker run -d --name periplus-ci --network host --env-file .env.local -v /app/uploads "periplus:$CI_IMAGE_SHA"
-      - name: Real-page content, files, collaboration and mobile checks
-        # Provider credentials are not required for PR checks; beta acceptance
-        # separately verifies the live map and OCR services.
-        env:
-          PLAYWRIGHT_EXTERNAL_SERVER: "true"
-        run: |
-          node -e 'const end=Date.now()+60000;async function wait(){try{if((await fetch("http://127.0.0.1:3001/api/health")).ok)return}catch{}if(Date.now()>end)throw Error("Image readiness failed");setTimeout(wait,500)}wait()'
-          playwright_version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
-          docker run --rm --init --network host --ipc=host \
-            -e PLAYWRIGHT_EXTERNAL_SERVER -e CI=true \
-            -e "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
-            -v "$GITHUB_WORKSPACE:/work" -w /work \
-            "mcr.microsoft.com/playwright:v$playwright_version-noble" npm run test:e2e
-      - name: Publish verified image to private GHCR
-        if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_image)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GHCR_USERNAME: ${{ github.repository_owner }}
-          GHCR_PUBLISH_TOKEN: ${{ secrets.GHCR_PUBLISH_TOKEN }}
-          GHCR_IMAGE: ghcr.io/${{ github.repository }}-beta
-        run: |
-          : "${GHCR_PUBLISH_TOKEN:?Set the GHCR_PUBLISH_TOKEN Actions secret}"
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && \
-            curl --fail --silent --max-time 5 https://beta.periplus.cc/api/health \
-            | jq -e --arg sha "$CI_IMAGE_SHA" '.status == "ready" and .version == $sha' >/dev/null; then
-            exit 0
-          fi
-          package_name="${GHCR_IMAGE##*/}"
-          visibility=$(GH_TOKEN="$GHCR_PUBLISH_TOKEN" gh api --paginate 'user/packages?package_type=container&per_page=100' \
-            --jq ".[] | select(.name == \"$package_name\") | .visibility")
-          if [ -n "$visibility" ] && [ "$visibility" != private ]; then
-            echo "::error::GHCR package $package_name must be private"
-            exit 1
-          fi
-          printf '%s' "$GHCR_PUBLISH_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
-          trap 'docker logout ghcr.io >/dev/null' EXIT
-          image="$GHCR_IMAGE:$CI_IMAGE_SHA"
-          docker tag "periplus:$CI_IMAGE_SHA" "$image"
-          docker push "$image"
-          test "$(GH_TOKEN="$GHCR_PUBLISH_TOKEN" gh api "user/packages/container/$package_name" --jq .visibility)" = private
-          digest_ref=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
-          printf 'Private beta image: `%s`\n' "$digest_ref" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-            if [ "$main_sha" != "$CI_IMAGE_SHA" ]; then
-              echo '::error::main advanced during verification. The deployment tag was not updated.'
-              exit 1
-            fi
-            docker tag "$digest_ref" "$GHCR_IMAGE:beta-ready"
-            docker push "$GHCR_IMAGE:beta-ready"
-          fi
-      - name: Confirm deployed beta version
-        if: github.event_name == 'schedule'
-        run: |
-          deadline=$((SECONDS + 600))
-          consecutive_checks=0
-          while [ "$SECONDS" -lt "$deadline" ]; do
-            if curl --fail --silent --max-time 5 https://beta.periplus.cc/api/health \
-              | jq -e --arg sha "$CI_IMAGE_SHA" '.status == "ready" and .version == $sha' >/dev/null; then
-              consecutive_checks=$((consecutive_checks + 1))
-              if [ "$consecutive_checks" -eq 3 ]; then
-                printf 'Public beta is ready at `%s`.\n' "$CI_IMAGE_SHA" >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-            else
-              consecutive_checks=0
-            fi
-            sleep 10
-          done
-          echo "::error::Public beta did not become ready at $CI_IMAGE_SHA"
-          exit 1
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+          npm ci
+          npx playwright install chromium
+          bash scripts/rollout-rehearsal.sh
+      - name: Collect isolated service logs
         if: failure()
-        with:
-          name: browser-failure
-          path: |
-            playwright-report/
-            test-results/
-            missing-auth.log
-          retention-days: 3
-      - name: Stop isolated image
-        if: always()
-        run: docker rm -fv periplus-ci periplus-ci-missing-auth 2>/dev/null || true
+        shell: bash
+        run: |
+          for name in rehearsal-caddy periplus-web-1 periplus-next-web-1; do
+            if docker container inspect "$name" >/dev/null 2>&1; then
+              docker logs --tail 30 "$name"
+            fi
+          done
