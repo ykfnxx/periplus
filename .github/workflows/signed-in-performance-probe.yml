@@ -37,6 +37,7 @@ jobs:
           npx --no-install playwright install --with-deps chromium
           if ! wait "$build"; then tail -n 60 build.log; exit 1; fi
       - name: Measure Chrome and PostgreSQL
+        shell: bash
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |

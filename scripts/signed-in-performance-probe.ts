@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { chromium, devices, request, type Page } from "playwright"
 import { prisma } from "../modules/data/db/prisma"
+import { createJourney } from "../modules/data/journeys/journey-repository"
 import { eventFixture, journeyFixture } from "../tests/fixtures/journey"
 import { registrationCode } from "../tests/fixtures/registration"
 
@@ -51,9 +52,17 @@ async function main() {
       title: `湖边的下午 ${event + 1}`,
       body: "阴天的湖面很平静。沿着岸边小路走到茶室。".repeat(8),
     }))
-    return { id, ownerId, title: journey.title, snapshotJson: JSON.stringify(journey) }
+    return journey
   })
-  await prisma.journey.createMany({ data: rows })
+  for (const journey of rows) {
+    await createJourney({ userId: ownerId, role: "user" }, {
+      journey,
+      operation: "journey.create",
+      idempotencyKey: journey.id,
+      patch: [],
+      inversePatch: [],
+    })
+  }
   for (const [path, start, end] of [
     ["/api/journeys/map", "SELECT 1 AS perf_probe_atlas_start", "SELECT 1 AS perf_probe_atlas_end"],
     ["/api/journeys", "SELECT 1 AS perf_probe_directory_start", "SELECT 1 AS perf_probe_directory_end"],
