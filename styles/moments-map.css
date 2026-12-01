@@ -75,6 +75,15 @@
   font-weight: 600;
   color: var(--color-journal-ink);
 }
+.moments-pick-confirm input:focus {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.moments-pick-confirm:has(input:focus-visible) {
+  outline: 2px solid var(--color-journal-accent);
+  outline-offset: 2px;
+}
 .moments-pick-confirm button {
   flex-shrink: 0;
   padding: 0 8px;

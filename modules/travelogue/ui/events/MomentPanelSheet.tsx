@@ -14,11 +14,16 @@ export default function MomentPanelSheet({
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const locatePanel = useCallback((anchor: HTMLSpanElement | null) => {
-    if (anchor)
-      setHost(
-        anchor.closest<HTMLElement>(".journal-subpage.journal-composer") ??
-          anchor.parentElement
-      )
+    if (!anchor) return
+    const opener = anchor.ownerDocument.activeElement
+    setHost(
+      anchor.closest<HTMLElement>(".journal-subpage.journal-composer") ??
+        anchor.parentElement
+    )
+    // Move focus before removal so the containing draft dialog does not reclaim it.
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+    }
   }, [])
 
   return (
@@ -33,7 +38,7 @@ export default function MomentPanelSheet({
           }}
         >
           <Dialog.Portal container={host} className="moments-sheet-layer">
-            <Dialog.Backdrop className="moments-sheet-backdrop" />
+            <Dialog.Backdrop forceRender className="moments-sheet-backdrop" />
             <Dialog.Popup
               className="moments-sheet-popup"
               aria-label={label}

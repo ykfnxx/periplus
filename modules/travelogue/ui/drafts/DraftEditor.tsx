@@ -204,7 +204,7 @@ export default function DraftEditor({
         hideClose
         onClose={onClose}
         beforeClose={beforeClose}
-        className={`journal-composer ${picking ? "moments-standalone-picking" : ""} flex max-h-[min(760px,calc(100dvh-48px))]! w-[540px]! max-w-[calc(100vw-32px)]! flex-col! overflow-hidden! p-0! max-sm:top-0! max-sm:left-0! max-sm:h-dvh! max-sm:max-h-dvh! max-sm:w-screen! max-sm:max-w-none! max-sm:translate-none! max-sm:transform-none! max-sm:rounded-none! max-sm:pt-[env(safe-area-inset-top)]! max-sm:pb-[env(safe-area-inset-bottom)]!`}
+        className={`journal-composer ${picking ? "moments-standalone-picking" : ""} flex max-h-[min(760px,calc(100dvh-48px))]! w-[540px]! max-w-[calc(100vw-32px)]! flex-col! overflow-hidden! p-0! max-sm:top-0! max-sm:left-0! max-sm:h-dvh! max-sm:max-h-dvh! max-sm:w-screen! max-sm:max-w-none! max-sm:translate-none! max-sm:transform-none! max-sm:rounded-none! max-sm:border-0! max-sm:pt-[env(safe-area-inset-top)]! max-sm:pb-[env(safe-area-inset-bottom)]!`}
         backdropClassName="bg-ink-20!"
       >
         {() => (

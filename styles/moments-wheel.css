@@ -34,6 +34,13 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Keep an exposed dismissal area when a draft has many destination journeys. */
+.moments-sheet-popup:has(.moments-choice-list) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 44px);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .moments-sheet-popup {
     animation: moments-sheet-rise 220ms ease-out;
@@ -58,11 +65,28 @@
 
 .moments-wheel-header,
 .moments-wheel-footer {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 6px 18px 12px;
+}
+
+.moments-wheel-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+}
+
+.moments-wheel-header > :first-child {
+  justify-self: start;
+}
+
+.moments-wheel-header > :last-child {
+  justify-self: end;
+}
+
+.moments-wheel-footer {
+  display: flex;
+  justify-content: space-between;
 }
 
 .moments-wheel-cancel,
