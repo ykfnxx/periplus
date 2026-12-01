@@ -15,7 +15,6 @@ async function observe(page: Page) {
   return page.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming
     const entries = performance.getEntriesByType("resource") as PerformanceResourceTiming[]
-    const time = (value: number) => Math.round(value)
     const fonts = entries.filter((entry) => new URL(entry.name).pathname.endsWith(".woff2"))
     const resources = entries.filter((entry) => {
       const url = new URL(entry.name)
@@ -23,12 +22,12 @@ async function observe(page: Page) {
         (url.pathname.startsWith("/api/") || url.searchParams.has("_rsc"))
     }).map((entry) => {
       const url = new URL(entry.name)
-      return { path: url.pathname + (url.searchParams.has("_rsc") ? " [RSC]" : ""), ms: time(entry.duration), bytes: entry.transferSize }
+      return { path: url.pathname + (url.searchParams.has("_rsc") ? " [RSC]" : ""), ms: Math.round(entry.duration), bytes: entry.transferSize }
     })
     return {
-      navigationMs: time(nav.responseStart),
-      fcpMs: time(performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0),
-      fonts: fonts.map((font) => ({ name: new URL(font.name).pathname.split("/").at(-1), bytes: font.transferSize, ms: time(font.duration) })),
+      navigationMs: Math.round(nav.responseStart),
+      fcpMs: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0),
+      fonts: fonts.map((font) => ({ name: new URL(font.name).pathname.split("/").at(-1), bytes: font.transferSize, ms: Math.round(font.duration) })),
       javascriptBytes: entries.filter((entry) => new URL(entry.name).pathname.endsWith(".js")).reduce((total, entry) => total + entry.transferSize, 0),
       resources,
     }
