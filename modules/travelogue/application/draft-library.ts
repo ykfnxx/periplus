@@ -16,6 +16,7 @@ export function createLocalDraft(
     userId,
     journey,
     content: eventContent(),
+    timeExplicit: false,
     photos: [],
     updatedAt: new Date().toISOString(),
   }

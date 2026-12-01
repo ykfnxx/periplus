@@ -51,7 +51,17 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   await form
     .getByRole("textbox", { name: "记录正文", exact: true })
     .fill("保存后刷新，文字和照片仍属于同一条记录。")
-  await form.getByLabel("开始时间", { exact: true }).fill("14:30")
+  await form.getByRole("button", { name: "时间", exact: true }).click()
+  const timeSheet = page.getByRole("dialog", { name: "选择时间" })
+  await timeSheet
+    .getByRole("listbox", { name: "小时" })
+    .getByRole("option", { name: "14", exact: true })
+    .click()
+  await timeSheet
+    .getByRole("listbox", { name: "分钟" })
+    .getByRole("option", { name: "30", exact: true })
+    .click()
+  await timeSheet.getByRole("button", { name: "完成" }).click()
   await form.locator('input[type="file"]').setInputFiles({
     name: "lake.png",
     mimeType: "image/png",

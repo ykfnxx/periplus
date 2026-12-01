@@ -74,7 +74,7 @@ export default function RecordMap({
   onOpenPhotos?: (ids: string[]) => void
   selectedEventId?: string | null
   onSelect?: (eventId: string) => void
-  onPick?: (coordinate: { lat: number; lng: number }) => void
+  onPick?: (coordinate: { lat: number; lng: number }, name?: string) => void
   picking?: boolean
   pickedLocation?: EventLocation | null
   onAddAtLocation?: (location: EventLocation) => void
@@ -84,6 +84,7 @@ export default function RecordMap({
 }) {
   const restoredViewport = useRef(initialViewport)
   const framed = useRef(false)
+  const handledRequest = useRef<number | null>(null)
   const viewportListener = useRef(onViewport)
   useEffect(() => {
     viewportListener.current = onViewport
@@ -180,10 +181,16 @@ export default function RecordMap({
       })
       current.on("click", (event) => {
         setContext(null)
-        latest.current.onPick?.({
-          lat: event.lngLat.lat,
-          lng: event.lngLat.wrap().lng,
-        })
+        if (latest.current.onPick) {
+          const label = current.queryRenderedFeatures(event.point).find(
+            (feature) =>
+              feature.layer.type === "symbol" && feature.properties.name
+          )
+          latest.current.onPick(
+            { lat: event.lngLat.lat, lng: event.lngLat.wrap().lng },
+            label?.properties.name
+          )
+        }
       })
       // Layers must be added only after the remote style has loaded.
       current.on("load", () => {
@@ -235,9 +242,13 @@ export default function RecordMap({
           .addTo(map)
         button.onclick = (event) => {
           event.stopPropagation()
-          if (latest.current.onPick)
-            latest.current.onPick({ lat: point.lat, lng: point.lng })
-          else latest.current.onSelect?.(point.eventId)
+          if (latest.current.onPick) {
+            const entry = latest.current.events.find((item) => item.id === point.eventId)
+            latest.current.onPick(
+              { lat: point.lat, lng: point.lng },
+              entry?.location?.name || point.title
+            )
+          } else latest.current.onSelect?.(point.eventId)
         }
         return marker
       })
@@ -276,14 +287,17 @@ export default function RecordMap({
     map.getCanvas().style.cursor = picking ? "crosshair" : ""
 
     // 只在进入选点时定位；之后平移、缩放和点击都保留当前镜头。
-    const coordinate = pickedLocation?.coordinates
-    if (picking && coordinate) {
-      const point = recordingCoordinateToMap(coordinate)
-      map.jumpTo({
+    if (!picking) return
+    const point = pickedLocation?.coordinates
+      ? recordingCoordinateToMap(pickedLocation.coordinates)
+      : null
+    map.jumpTo({
+      padding: { left: 0, right: 0, top: 0, bottom: 0 },
+      ...(point && {
         zoom: Math.max(14, map.getZoom()),
-        center: [point.lng, point.lat],
-      })
-    }
+        center: [point.lng, point.lat] as [number, number],
+      }),
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, picking])
   useEffect(() => {
@@ -324,7 +338,13 @@ export default function RecordMap({
   const photoPadding =
     map && map.getContainer().clientHeight - top - bottom < 160 ? 30 : 130
   useEffect(() => {
-    if (!map || picking || restoredViewport.current) return
+    // The style can finish loading after the editor has already entered picking.
+    // Frame that first view from the journey unless a chosen pin supplied the camera.
+    if (
+      !map ||
+      restoredViewport.current ||
+      (picking && (framed.current || pickedLocation?.coordinates))
+    ) return
     const { points, events, photos, selectedEventId } = latest.current
     const all = [
       ...points,
@@ -387,7 +407,8 @@ export default function RecordMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, positionKey, focusId, left, right, top, bottom, photoPadding])
   useEffect(() => {
-    if (!map || !request) return
+    if (!map || !request || handledRequest.current === request.id) return
+    handledRequest.current = request.id
     if (request.type === "zoom-in") map.zoomIn()
     else if (request.type === "zoom-out") map.zoomOut()
     else if (request.type === "fit-date") {

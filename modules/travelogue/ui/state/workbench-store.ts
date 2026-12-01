@@ -14,7 +14,6 @@ export type EventWindowRequest = {
 
 export const createWorkbenchStore = () =>
   createStore(() => ({
-    picking: null as { location: EventLocation | null } | null,
     selected: null as string | null,
     view: "list" as "list" | "timeline",
     focusId: 0,
@@ -28,6 +27,5 @@ export const createWorkbenchStore = () =>
     receiptDetails: null as { eventId: string; assetId: string } | null,
     photoPanelId: null as string | null,
     sheetRatio: 0.55,
-    savedSheetRatio: null as number | null,
     panelWidth: 428,
   }))

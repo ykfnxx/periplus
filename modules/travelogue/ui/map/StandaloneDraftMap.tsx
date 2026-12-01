@@ -1,0 +1,36 @@
+"use client"
+
+import dynamic from "next/dynamic"
+import { Dialog } from "@/components/kumo/components/dialog/dialog"
+import MapPickBar from "./MapPickBar"
+import type useMapPicker from "./useMapPicker"
+
+const RecordMap = dynamic(() => import("./RecordMap"), { ssr: false })
+const fullMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+export default function StandaloneDraftMap({
+  picker,
+}: {
+  picker: ReturnType<typeof useMapPicker>
+}) {
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) picker.finish(undefined)
+      }}
+    >
+      <Dialog className="moments-standalone-map">
+        <Dialog.Title className="sr-only">在地图上选择地点</Dialog.Title>
+        <RecordMap
+          points={[]}
+          insets={fullMapInsets}
+          picking
+          pickedLocation={picker.picking?.location}
+          onPick={picker.placePin}
+        />
+        <MapPickBar picker={picker} />
+      </Dialog>
+    </Dialog.Root>
+  )
+}

@@ -86,7 +86,7 @@ export default function RecordingWorkbenchPreview({
   )
 
   const panels: RecordingPanels = {
-    EventEditor: ({ request, onClose, onSaved }) => {
+    EventEditor: ({ request, onClose, onSaved, onPickLocation }) => {
       const entry = journey.events.find((e) => e.id === request.eventId)
       const [draft, setDraft] = useState(() => eventContent(entry))
       const [files, setFiles] = useState<File[]>([])
@@ -107,8 +107,24 @@ export default function RecordingWorkbenchPreview({
           onSave={async () => onSaved(entry?.id || previewEvent.id)}
           revisionNotice={null}
           onClose={onClose}
-          onPickLocation={async () => {}}
-          onPickTransitLocation={async () => {}}
+          onPickLocation={async () => {
+            const location = await onPickLocation(draft.location)
+            if (location !== undefined) setDraft((current) => ({ ...current, location }))
+          }}
+          onPickTransitLocation={async (which) => {
+            const locationKey = `${which}Location` as const
+            const nameKey = `${which}Name` as const
+            const location = await onPickLocation(draft.transit![locationKey] ?? null, which)
+            if (location === undefined) return
+            setDraft((current) => ({
+              ...current,
+              transit: {
+                ...current.transit!,
+                [locationKey]: location,
+                [nameKey]: current.transit![nameKey] || location?.name || "",
+              },
+            }))
+          }}
           renderPhotos={({ eventId, onDirtyChange, onClose: closePhotos }) => (
             <PhotoPanel
               journey={journey}
@@ -240,16 +256,19 @@ export default function RecordingWorkbenchPreview({
       ]}
       onOpenJourney={() => {}}
       onBack={() => {}}
-      mapPreview={
-        <div
-          aria-label="预览地图"
-          className="h-full w-full"
-          style={{
-            background:
-              "radial-gradient(circle at 38% 34%, #cbd8d2 0%, #dfe6e3 48%, #d2ddd8 100%)",
-          }}
-        />
-      }
+      mapPreview={({ picking, placePin }) => (
+        <div aria-label="预览地图" className="relative h-full w-full bg-map-land">
+          {picking && (
+            <button
+              type="button"
+              className="absolute left-[62%] top-1/3 -translate-x-1/2 rounded-full bg-journal-card px-3 py-1 text-sm text-journal-ink shadow-journal-card"
+              onClick={() => placePin({ lat: 30.2608, lng: 120.1503 }, "断桥残雪")}
+            >
+              断桥残雪
+            </button>
+          )}
+        </div>
+      )}
     />
   )
 }
