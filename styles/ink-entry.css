@@ -8,8 +8,10 @@
 }
 
 .ink-entry {
+  --font-sans: var(--font-inter), var(--font-ui-chinese), sans-serif;
   background: var(--color-journal-canvas);
   color: var(--color-journal-ink);
+  font-family: var(--font-sans);
   line-height: 1.65;
   [hidden] {
     display: none !important;
