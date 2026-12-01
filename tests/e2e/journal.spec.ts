@@ -10,6 +10,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   isMobile,
 }) => {
   const id = randomUUID()
+  const email = `owner-${id}@example.test`
   const password = `ci-${randomUUID()}`
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
@@ -30,9 +31,46 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   await page.getByLabel("名称", { exact: true }).fill("CI 作者")
   await page
     .getByLabel("邮箱", { exact: true })
-    .fill(`owner-${id}@example.test`)
+    .fill(email)
   await page.getByLabel("密码", { exact: true }).fill(password)
   await page.getByRole("button", { name: "完成注册", exact: true }).click()
+
+  await test.step("the signed-in layout matches the viewport before hydration", async () => {
+    await page.getByRole("button", { name: "账号设置", exact: true }).click()
+    await page.getByRole("button", { name: "退出登录", exact: true }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await page.goto("/login")
+    await page.getByLabel("邮箱", { exact: true }).fill(email)
+    await page.getByLabel("密码", { exact: true }).fill(password)
+    await page.getByRole("button", { name: "登录", exact: true }).click()
+    await expect(page).toHaveURL(/\/journeys$/)
+    await expect(page.getByRole("heading", { name: "我的旅程" })).toBeVisible()
+
+    const viewport = page.viewportSize()!
+    const firstRender = await browser.newContext({
+      baseURL,
+      viewport,
+      isMobile,
+      javaScriptEnabled: false,
+      storageState: await page.context().storageState(),
+    })
+    try {
+      const shell = await firstRender.newPage()
+      await shell.goto("/journeys")
+      const panel = shell.getByRole("region", { name: "旅程面板" })
+      await expect(panel).toBeVisible()
+      const box = (await panel.boundingBox())!
+      expect(box.x).toBe(isMobile ? 0 : 20)
+      expect(box.y).toBeCloseTo(isMobile ? viewport.height * 0.45 : 20, 0)
+      expect(box.width).toBe(isMobile ? viewport.width : 428)
+      const handle = panel.getByRole("separator", { name: "拖动调整面板高度" })
+      if (isMobile) await expect(handle).toBeVisible()
+      else await expect(handle).toBeHidden()
+    } finally {
+      await firstRender.close()
+    }
+  })
+
   await page.getByRole("button", { name: "新建游记", exact: true }).click()
   await page.getByLabel("旅程名称", { exact: true }).fill("CI 真实记录")
   await page.getByRole("button", { name: "开始记录", exact: true }).click()
