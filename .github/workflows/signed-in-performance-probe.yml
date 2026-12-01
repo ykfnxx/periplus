@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - label: Final candidate
-            revision: 03c6004dc0b3df9715ce0753c2c93f79deb6ac81
+            revision: 4f5534d32f4fbcb95e24bfe36fa688d4a2f09714
     defaults:
       run:
         working-directory: source

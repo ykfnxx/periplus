@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { setTimeout as delay } from "node:timers/promises"
 import { chromium, devices, request, type Page } from "playwright"
 import { prisma } from "../modules/data/db/prisma"
 import { createJourney } from "../modules/data/journeys/journey-repository"
@@ -79,6 +80,8 @@ async function main() {
   const browser = await chromium.launch()
   try {
     for (const mode of ["desktop", "mobile"]) {
+      // Keep the two batches outside Better Auth's three-attempt sign-in window.
+      if (mode === "mobile") await delay(11_000)
       for (let sample = 1; sample <= 3; sample++) {
         const context = await browser.newContext({
           ...(mode === "mobile" ? devices["iPhone 13"] : devices["Desktop Chrome"]),
@@ -106,7 +109,12 @@ async function main() {
 
           await page.evaluate(() => performance.clearResourceTimings())
           const signedIn = performance.now()
+          const signInResponse = page.waitForResponse((response) =>
+            new URL(response.url()).pathname === "/api/auth/sign-in/email"
+          )
           await page.getByRole("button", { name: "登录", exact: true }).click()
+          const login = await signInResponse
+          if (!login.ok()) throw new Error(`Sign-in returned ${login.status()}`)
           const journey = page.getByRole("button", { name: title, exact: true })
           await journey.waitFor({ timeout: 30000 })
           const library = await observe(page)
