@@ -24,6 +24,13 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   expect((await page.request.get("/api/journeys")).status()).toBe(401)
 
   await page.goto("/")
+  const interUrls = await page.evaluate(async () => {
+    await document.fonts.ready
+    return performance.getEntriesByType("resource")
+      .map((entry) => entry.name)
+      .filter((url) => /\/inter-[^/]+\.woff2$/.test(new URL(url).pathname))
+  })
+  expect(new Set(interUrls).size).toBe(1)
   await page.getByRole("link", { name: "受邀注册", exact: true }).click()
   await page
     .getByLabel("邀请码", { exact: true })
