@@ -16,10 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: Baseline
-            revision: 47b8ce26159c8227c94f58db5f4eb3fa2c5e41cb
-          - label: Candidate
-            revision: e8dacf7ca468cbc6d2452683f576c726388a5950
+          - label: Final candidate
+            revision: 03c6004dc0b3df9715ce0753c2c93f79deb6ac81
     defaults:
       run:
         working-directory: source
