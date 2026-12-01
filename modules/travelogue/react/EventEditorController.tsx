@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useStore } from "zustand"
-import type { EventLocation } from "@/modules/data-model/contracts"
+import type { PickLocation } from "../ui/map/useMapPicker"
 import type { EventWindowRequest } from "../ui/state/workbench-store"
 import type { RecordingStore } from "../application/recording-session"
 import { operationId } from "../application/operation-id"
@@ -18,9 +18,7 @@ type Props = {
   request: EventWindowRequest
   onClose: () => void
   onSaved: (id: string) => void
-  onPickLocation: (
-    location: EventLocation | null
-  ) => Promise<EventLocation | null | undefined>
+  onPickLocation: PickLocation
 }
 
 export default function EventEditorController(props: Props) {
@@ -58,6 +56,7 @@ function NewEventEditor({
       id: store.getState().journey!.id,
       title: store.getState().journey!.title,
     },
+    timeExplicit: Boolean(request.date),
     content: initialEventDraft(undefined, request),
     photos: [],
     afterEventId: request.afterEventId,
@@ -137,7 +136,8 @@ function ExistingEventEditor({
       onPickTransitLocation={async (which) => {
         const current = editor.getState().draft.transit!
         const location = await onPickLocation(
-          current[which === "from" ? "fromLocation" : "toLocation"] ?? null
+          current[which === "from" ? "fromLocation" : "toLocation"] ?? null,
+          which
         )
         if (!mounted.current || location === undefined) return
         const draft = editor.getState().draft

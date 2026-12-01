@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowLeft } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import type { JourneyEvent } from "@/modules/data-model/contracts/index"
 import type { EventDraft } from "../../model/event-draft"
@@ -117,6 +117,7 @@ export default function EventEditor({
       header={
         <>
           <Button
+            className="moments-back"
             variant="ghost"
             size="sm"
             disabled={busy}
@@ -126,12 +127,13 @@ export default function EventEditor({
                 : () => void switchView("edit")
             }
           >
-            {view !== "edit" && <ArrowLeft size={16} />}
+            {view !== "edit" && <ChevronLeft size={16} />}
             {view === "edit" ? "取消" : "返回"}
           </Button>
           <div className="flex items-center gap-2">
             {view === "edit" && (
               <Button
+                className="moments-submit"
                 variant="primary"
                 size="sm"
                 loading={busy}
@@ -144,7 +146,7 @@ export default function EventEditor({
         </>
       }
     >
-      <div className="px-4 pt-2">
+      <div className="px-4 empty:hidden">
         {revisionNotice}
         {error && (
           <p role="alert" className="mb-2 text-sm text-coral">
@@ -155,6 +157,7 @@ export default function EventEditor({
       {view === "edit" ? (
         <>
           <EventComposer
+            initialTimeExplicit={Boolean(entry)}
             draft={draft}
             files={files}
             photos={entry?.photos || []}

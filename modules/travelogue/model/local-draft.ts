@@ -8,6 +8,7 @@ export type LocalDraft = {
   id: string
   userId: string
   journey: DraftJourney
+  timeExplicit?: boolean
   content: EventDraft
   photos: DraftPhoto[]
   updatedAt: string

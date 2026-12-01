@@ -17,10 +17,10 @@ export default function DraftEditorPreview({
     userId: "preview-user",
     journey: previewJourney,
     content: eventContent(),
+    timeExplicit: false,
     photos: [],
     updatedAt: previewJourney.updatedAt,
   })
-  const [status, setStatus] = useState("已存本机")
   return (
     <div className="journal-workbench mx-auto h-dvh max-w-xl pt-16">
       <DraftEditor
@@ -29,12 +29,11 @@ export default function DraftEditorPreview({
         inline
         busy={variant === "busy"}
         picking={false}
-        status={status}
         error={variant === "error" ? "本机保存失败，输入已保留。" : null}
         onClose={() => {}}
         closeInline={async () => {}}
         beforeClose={async () => true}
-        publish={async () => setStatus("预览已确认")}
+        publish={async () => {}}
         update={update}
         onFiles={(files) =>
           update({

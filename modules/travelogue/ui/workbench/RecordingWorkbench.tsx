@@ -2,7 +2,6 @@
 
 import {
   Fragment,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -27,7 +26,6 @@ import { ArrowLeft, ChartNoAxesColumn, List, Plus, Route } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import type {
   EventContent,
-  EventLocation,
   JourneyEvent,
   JourneySummary,
 } from "@/modules/data-model/contracts/index"
@@ -53,6 +51,7 @@ import JourneyMenu from "../workbench/JourneyMenu"
 import JourneySettings from "../workbench/JourneySettings"
 import MapControls from "../map/MapControls"
 import MapPickBar from "../map/MapPickBar"
+import useMapPicker, { type PickLocation } from "../map/useMapPicker"
 import MobileTimelineCurtain, {
   collapsedCurtainHeight,
   expandedCurtainHeight,
@@ -71,9 +70,7 @@ import type { Receipt } from "@/modules/data-model/contracts/receipts"
 export interface RecordingPanels {
   EventEditor: ComponentType<{
     request: EventWindowRequest
-    onPickLocation: (
-      location: EventLocation | null
-    ) => Promise<EventLocation | null | undefined>
+    onPickLocation: PickLocation
     onClose: () => void
     onSaved: (id: string) => void
   }>
@@ -105,6 +102,8 @@ export interface RecordingPanels {
 }
 
 const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
+
+const fullMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 
 const cardSensors = [
   PointerSensor.configure({
@@ -236,7 +235,9 @@ export default function RecordingEditor({
   panels: RecordingPanels
   draftEntry: ReactNode
   onBack: () => void
-  mapPreview?: ReactNode
+  mapPreview?:
+    | ReactNode
+    | ((picker: ReturnType<typeof useMapPicker>) => ReactNode)
   developerMode?: boolean
   readOnly?: boolean
   journeys?: JourneySummary[]
@@ -254,7 +255,6 @@ export default function RecordingEditor({
   const isOwner = !readOnly && journey?.role === "OWNER"
   const [ui] = useState(createWorkbenchStore)
   const {
-    picking,
     selected,
     view,
     focusId,
@@ -317,33 +317,8 @@ export default function RecordingEditor({
     }
   }, [])
 
-  const pickResult = useRef<
-    ((location: EventLocation | null | undefined) => void) | null
-  >(null)
-  const finishPick = useCallback(
-    (location: EventLocation | null | undefined) => {
-      ui.setState((current) => ({
-        picking: null,
-        sheetRatio: current.savedSheetRatio ?? current.sheetRatio,
-        savedSheetRatio: null,
-      }))
-      pickResult.current?.(location)
-      pickResult.current = null
-    },
-    [ui]
-  )
-  const cancelPick = useCallback(() => finishPick(undefined), [finishPick])
-  function pickLocation(location: EventLocation | null) {
-    // 移动端进入地图选点时自动收起抽屉露出大片底图，完成后恢复原档位
-    ui.setState((current) => ({
-      picking: { location },
-      savedSheetRatio: current.sheetRatio,
-      sheetRatio: !desktop ? 0 : current.sheetRatio,
-    }))
-    return new Promise<EventLocation | null | undefined>((resolve) => {
-      pickResult.current = resolve
-    })
-  }
+  const picker = useMapPicker()
+  const { picking, pickLocation } = picker
 
   const days = useMemo(
     () =>
@@ -397,7 +372,9 @@ export default function RecordingEditor({
       return photo ? [photo] : []
     }) || []
 
-  const sheetHeight = mobileSheetHeight(height, sheetRatio)
+  const editorOpen = Boolean(dialog && canEdit)
+  const visibleSheetRatio = editorOpen ? 1 : sheetRatio
+  const sheetHeight = mobileSheetHeight(height, visibleSheetRatio)
   const insets = useMemo(
     () =>
       showTimeline
@@ -763,7 +740,7 @@ export default function RecordingEditor({
   )
 
   const events = journey?.events || []
-  const sheetSnap = resolveMobileSheetSnap(sheetRatio)
+  const sheetSnap = resolveMobileSheetSnap(visibleSheetRatio)
   const mobileSheetCoversTop =
     !desktop && !showTimeline && (sheetSnap === "full" || sheetObscuringTop)
   const hideViewSwitch = Boolean(
@@ -774,7 +751,7 @@ export default function RecordingEditor({
     (!desktop && !showTimeline && (hasDetails || mobileSheetCoversTop)) ||
     (!desktop && showTimeline && hasDetails)
   )
-  const hideMapControls = Boolean(photoViewer || mobileSheetCoversTop)
+  const hideMapControls = Boolean(picking || photoViewer || mobileSheetCoversTop)
   const failedUploads = uploads.filter((upload) => upload.status === "failed")
   const activeUpload = uploads.find((upload) => upload.status === "uploading")
 
@@ -1192,14 +1169,14 @@ export default function RecordingEditor({
       style={
         {
           "--journal-map-bottom":
-            !desktop && !showTimeline ? `${sheetHeight}px` : "0px",
+            !picking && !desktop && !showTimeline ? `${sheetHeight}px` : "0px",
           "--journal-map-left":
-            desktop && !showTimeline ? `${panelWidth + 36}px` : "4px",
+            !picking && desktop && !showTimeline ? `${panelWidth + 36}px` : "4px",
         } as CSSProperties
       }
     >
       <div className="absolute inset-0 z-0">
-        {mapPreview || (
+        {(typeof mapPreview === "function" ? mapPreview(picker) : mapPreview) || (
           <RecordMap
             events={journey?.events}
             points={points}
@@ -1208,29 +1185,13 @@ export default function RecordingEditor({
               ui.setState({ photoViewer: { ids, index: 0 } })
             }
             selectedEventId={showTimeline ? selectedEntry?.id : selected}
-            onSelect={(id) => select(id, true)}
-            insets={insets}
-            request={mapRequest}
+            onSelect={picking ? undefined : (id) => select(id, true)}
+            insets={picking ? fullMapInsets : insets}
+            request={picking ? null : mapRequest}
             focusId={focusId}
             picking={!!picking}
             pickedLocation={picking?.location}
-            onPick={
-              picking
-                ? (coordinate) =>
-                    ui.setState({
-                      picking: {
-                        location: {
-                          name: "所选位置",
-                          address: null,
-                          coordinates: {
-                            ...coordinate,
-                            coordinateSystem: "WGS84",
-                          },
-                        },
-                      },
-                    })
-                : undefined
-            }
+            onPick={picking ? picker.placePin : undefined}
             onAddAtLocation={
               canEdit && journey && !dialog && !picking
                 ? (location) => {
@@ -1405,7 +1366,8 @@ export default function RecordingEditor({
             picking={!!picking}
             width={panelWidth}
             onWidth={(panelWidth) => ui.setState({ panelWidth })}
-            sheetRatio={sheetRatio}
+            sheetRatio={visibleSheetRatio}
+            hideDragHandle={editorOpen}
             onSheetRatio={(sheetRatio) => ui.setState({ sheetRatio })}
             onObscuringTopChange={setSheetObscuringTop}
           >
@@ -1422,24 +1384,7 @@ export default function RecordingEditor({
         )}
       </div>
 
-      {picking && (
-        <MapPickBar
-          location={picking.location}
-          onChange={(location) => ui.setState({ picking: { location } })}
-          onCancel={cancelPick}
-          onConfirm={() =>
-            finishPick(
-              picking.location
-                ? {
-                    ...picking.location,
-                    name: picking.location.name.trim() || "所选位置",
-                  }
-                : null
-            )
-          }
-          onRemove={() => finishPick(null)}
-        />
-      )}
+      {picking && <MapPickBar picker={picker} />}
 
       {confirmation}
     </main>

@@ -1,77 +1,69 @@
 "use client"
+
 import { useEffect, useRef } from "react"
-import { MapPin } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
-import type { EventLocation } from "@/modules/data-model/contracts/index"
+import { ChevronLeft, MapPin } from "lucide-react"
+import type useMapPicker from "./useMapPicker"
 
 export default function MapPickBar({
-  location,
-  onChange,
-  onCancel,
-  onConfirm,
-  onRemove,
+  picker: { picking, finish, rename },
 }: {
-  location: EventLocation | null
-  onChange: (location: EventLocation | null) => void
-  onCancel: () => void
-  onRemove: () => void
-  onConfirm: () => void
+  picker: ReturnType<typeof useMapPicker>
 }) {
-  const cancel = useRef<HTMLButtonElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    cancel.current?.focus({ preventScroll: true })
+    back.current?.focus({ preventScroll: true })
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault()
-        onCancel()
+        event.stopPropagation()
+        finish(undefined)
       }
     }
-    window.addEventListener("keydown", escape)
-    return () => window.removeEventListener("keydown", escape)
-  }, [onCancel])
+    window.addEventListener("keydown", escape, true)
+    return () => window.removeEventListener("keydown", escape, true)
+  }, [finish])
+
+  if (!picking) return null
+  const { location, target, canRemove } = picking
   return (
-    <section
-      aria-label="地图选点"
-      className="absolute inset-x-0 top-0 z-30 border-b border-ink-10 bg-white px-5 py-4 shadow-periplus-soft md:px-8"
-    >
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p role="status" className="text-base font-semibold">
-            正在选点
-          </p>
-          <p className="mt-1 text-xs text-walnut">点击地图选择位置</p>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Button ref={cancel} variant="ghost" onClick={onCancel}>
-            取消
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!location?.coordinates}
-            onClick={onConfirm}
-          >
-            使用此位置
-          </Button>
-        </div>
-      </div>
+    <>
+      <section aria-label="地图选点" className="moments-pick-top">
+        <button ref={back} type="button" onClick={() => finish(undefined)}>
+          <ChevronLeft size={15} />
+          返回
+        </button>
+        {target !== "location" && (
+          <span>{target === "from" ? "出发地" : "目的地"}</span>
+        )}
+      </section>
       {location && (
-        <div className="mx-auto mt-3 flex max-w-5xl items-center gap-2 border-t border-ink-10 pt-3 text-sm text-walnut">
-          <MapPin size={16} className="shrink-0" />
+        <form
+          aria-label="确认所选地点"
+          className="moments-pick-confirm"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (location.coordinates)
+              finish({ ...location, name: location.name.trim() || "所选位置" })
+          }}
+        >
+          <MapPin size={17} className="shrink-0 text-journal-accent" />
           <input
             aria-label="地点名称"
-            placeholder="所选位置"
+            placeholder="地点名称"
             maxLength={300}
             value={location.name}
-            onChange={(event) =>
-              onChange({ ...location, name: event.target.value })
-            }
-            className="min-w-0 flex-1 bg-transparent outline-none"
+            onChange={(event) => rename(event.target.value)}
           />
-          <Button variant="ghost" size="sm" onClick={onRemove}>
-            移除地点
-          </Button>
-        </div>
+          {canRemove && (
+            <button type="button" onClick={() => finish(null)}>
+              移除
+            </button>
+          )}
+          <button type="submit" disabled={!location.coordinates}>
+            确认
+          </button>
+        </form>
       )}
-    </section>
+    </>
   )
 }

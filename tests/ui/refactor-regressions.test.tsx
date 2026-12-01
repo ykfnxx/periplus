@@ -1,7 +1,16 @@
 import { useState } from "react"
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { expect, it, vi } from "vitest"
 import ResizableMapPanel from "@/modules/travelogue/ui/workbench/ResizableMapPanel"
+import DraftEditor from "@/modules/travelogue/ui/drafts/DraftEditor"
+import type { LocalDraft } from "@/modules/travelogue/model/local-draft"
 import EventEditor from "@/modules/travelogue/ui/events/EventEditor"
 import { eventContent } from "@/modules/travelogue/model/event-draft"
 // Sizing is covered in browser checks; keep this test focused on React identity.
@@ -95,4 +104,69 @@ it("reflects controlled busy, uncertain save and error states without user inter
   expect(props.onSave).toHaveBeenCalledOnce()
   view.rerender(<EventEditor {...props} busy={false} />)
   expect(screen.getByRole("textbox", { name: "记录标题" })).not.toBeDisabled()
+})
+
+it("keeps the original pending publication until a different journey is explicitly confirmed", async () => {
+  const original = { id: "lake", title: "西湖拾记" }
+  const target = { id: "canal", title: "运河散步" }
+  const content = { ...eventContent(), title: "湖心亭" }
+  const draft: LocalDraft = {
+    id: "local",
+    userId: "author",
+    journey: original,
+    content,
+    photos: [],
+    updatedAt: "2026-12-01T08:00:00Z",
+    pending: {
+      expectedRevision: 2,
+      idempotencyKey: "previous-request",
+      command: { name: "event.add", afterEventId: null, content },
+    },
+  }
+  const update = vi.fn()
+  const publish = vi.fn()
+  render(
+    <DraftEditor
+      inline
+      draft={draft}
+      journeys={[original, target]}
+      busy={false}
+      error={null}
+      picking={false}
+      canPick
+      update={update}
+      publish={publish}
+      onClose={vi.fn()}
+      closeInline={vi.fn()}
+      beforeClose={vi.fn()}
+      onFiles={vi.fn()}
+      pick={vi.fn()}
+      pickEndpoint={vi.fn()}
+    />
+  )
+  const open = () =>
+    fireEvent.click(screen.getByRole("button", { name: "所属游记：西湖拾记" }))
+  const selectOther = () => {
+    open()
+    fireEvent.click(screen.getByRole("radio", { name: target.title }))
+    return within(screen.getByRole("alertdialog", { name: "改存到其他游记？" }))
+  }
+  open()
+  fireEvent.click(
+    screen.getByRole("radio", { name: original.title, checked: true })
+  )
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+  fireEvent.click(selectOther().getByRole("button", { name: "保留原目标" }))
+  expect(update).not.toHaveBeenCalled()
+  expect(screen.getByRole("button", { name: "确认提交结果" })).toBeEnabled()
+  fireEvent.click(selectOther().getByRole("button", { name: "改存" }))
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+  expect(update).toHaveBeenCalledWith({
+    ...draft,
+    journey: target,
+    pending: undefined,
+    eventId: undefined,
+    complete: undefined,
+  })
+  expect(publish).not.toHaveBeenCalled()
 })
