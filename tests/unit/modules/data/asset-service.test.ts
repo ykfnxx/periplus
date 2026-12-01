@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createHash, randomUUID } from "node:crypto"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { NextRequest } from "next/server"
@@ -17,6 +17,7 @@ import {
 import { GET as listAssets, POST as uploadAsset } from "@/app/api/assets/route"
 import { DELETE as deleteAsset } from "@/app/api/assets/[id]/route"
 import { GET as readAsset } from "@/app/api/assets/[id]/file/route"
+import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
 import { setTestAuthContext } from "@/modules/auth/server/context"
 import { prisma } from "@/modules/data/db/prisma"
 import {
@@ -201,6 +202,56 @@ describe.sequential("OpenDAL resource service", () => {
         data: { storageKey: key },
       })
     }
+  })
+
+  it("replays a pre-EXIF photo upload even after its embedded coordinates can be read", async () => {
+    const bytes = await readFile(
+      new URL("../../../fixtures/photo-gps/southwest.jpg", import.meta.url)
+    )
+    const uploadId = randomUUID()
+    const mimeType = "image/jpeg"
+    const originalName = "southwest.jpg"
+    const file = new File([Uint8Array.from(bytes)], originalName, {
+      type: mimeType,
+    })
+    const { asset } = await upload(bytes, uploadId, { mimeType, originalName })
+    const legacyFingerprint = createHash("sha256")
+      .update(
+        JSON.stringify({
+          checksum: createHash("sha256").update(bytes).digest("hex"),
+          mimeType,
+          sizeBytes: bytes.length,
+          originalName,
+          lat: null,
+          lng: null,
+        })
+      )
+      .digest("hex")
+    expect(asset.uploadFingerprint).toBe(legacyFingerprint)
+    expect(await uploadPhotoResource(owner, file, uploadId, {})).toMatchObject({
+      created: false,
+      photo: { id: asset.id, lat: null, lng: null },
+    })
+
+    const freshId = randomUUID()
+    const fresh = await uploadPhotoResource(owner, file, freshId, {})
+    expect(fresh).toMatchObject({
+      created: true,
+      photo: { lat: -33.875, lng: -70.6375 },
+    })
+    const explicit = { lat: 0, lng: 12 }
+    expect(
+      await uploadPhotoResource(owner, file, randomUUID(), explicit)
+    ).toMatchObject({
+      created: true,
+      photo: explicit,
+    })
+    await expect(
+      uploadPhotoResource(owner, file, freshId, explicit)
+    ).rejects.toBeInstanceOf(AssetUploadConflictError)
+    await expect(
+      uploadPhotoResource(owner, file, randomUUID(), { lat: 0 })
+    ).rejects.toBeInstanceOf(AssetInputError)
   })
 
   it("keeps concurrent retries on one receipt and cleans only losing candidates", async () => {
