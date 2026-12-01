@@ -84,51 +84,76 @@ export function assertJourneyTransition(
       )
   }
 }
+async function presentJourneys(
+  context: AuthContext,
+  inputs: JourneySnapshot[],
+  tx: Tx = prisma
+): Promise<JourneySnapshot[]> {
+  if (!inputs.length) return []
+  const assetIds = [...new Set(inputs.flatMap(journeyAssetIds))]
+  const authorIds = [
+    ...new Set(inputs.flatMap((journey) =>
+      journey.events.map((event) => event.source.userId)
+    )),
+  ]
+  const [assets, users] = await Promise.all([
+    assetIds.length
+      ? tx.asset.findMany({
+          where: { id: { in: assetIds } },
+          select: {
+            id: true,
+            owner: { select: { id: true, name: true, image: true } },
+          },
+        })
+      : [],
+    authorIds.length
+      ? tx.user.findMany({
+          where: { id: { in: authorIds } },
+          select: { id: true, name: true, image: true },
+        })
+      : [],
+  ])
+  const byAsset = new Map(assets.map((asset) => [asset.id, asset]))
+  const byUser = new Map(users.map((user) => [user.id, user]))
+  return inputs.map((input) => {
+    const journey = structuredClone(input)
+    const manager = isAdmin(context) || journey.ownerId === context.userId
+    journey.role = manager ? "OWNER" : "MEMBER"
+    for (const event of journey.events) {
+      const user = byUser.get(event.source.userId)
+      if (user)
+        event.source = { userId: user.id, name: user.name, image: user.image }
+      event.canEdit = manager || event.source.userId === context.userId
+      for (const item of [...event.photos, ...event.receipts]) {
+        const asset = byAsset.get(item.assetId)
+        if (asset)
+          item.source = {
+            userId: asset.owner.id,
+            name: asset.owner.name,
+            image: asset.owner.image,
+          }
+        item.canEdit = manager || item.source.userId === context.userId
+        item.url = `/api/assets/${encodeURIComponent(item.assetId)}/file`
+      }
+      event.canRemove =
+        !["CONFIRMED", "SKIPPED", "CANCELLED"].includes(
+          event.executionStatus ?? ""
+        ) &&
+        event.canEdit &&
+        (manager ||
+          [...event.photos, ...event.receipts].every(
+            (item) => item.source.userId === context.userId
+          ))
+    }
+    return journey
+  })
+}
 export async function presentJourney(
   context: AuthContext,
-  input: JourneySnapshot,
+  journey: JourneySnapshot,
   tx: Tx = prisma
 ): Promise<JourneySnapshot> {
-  const journey = structuredClone(input)
-  const manager = isAdmin(context) || journey.ownerId === context.userId
-  const assets = await tx.asset.findMany({
-    where: { id: { in: journeyAssetIds(journey) } },
-    include: { owner: { select: { id: true, name: true, image: true } } },
-  })
-  const byAsset = new Map(assets.map((asset) => [asset.id, asset]))
-  const users = await tx.user.findMany({
-    where: { id: { in: journey.events.map((event) => event.source.userId) } },
-    select: { id: true, name: true, image: true },
-  })
-  const byUser = new Map(users.map((user) => [user.id, user]))
-  journey.role = manager ? "OWNER" : "MEMBER"
-  for (const event of journey.events) {
-    const user = byUser.get(event.source.userId)
-    if (user)
-      event.source = { userId: user.id, name: user.name, image: user.image }
-    event.canEdit = manager || event.source.userId === context.userId
-    for (const item of [...event.photos, ...event.receipts]) {
-      const asset = byAsset.get(item.assetId)
-      if (asset)
-        item.source = {
-          userId: asset.owner.id,
-          name: asset.owner.name,
-          image: asset.owner.image,
-        }
-      item.canEdit = manager || item.source.userId === context.userId
-      item.url = `/api/assets/${encodeURIComponent(item.assetId)}/file`
-    }
-    event.canRemove =
-      !["CONFIRMED", "SKIPPED", "CANCELLED"].includes(
-        event.executionStatus ?? ""
-      ) &&
-      event.canEdit &&
-      (manager ||
-        [...event.photos, ...event.receipts].every(
-          (item) => item.source.userId === context.userId
-        ))
-  }
-  return journey
+  return (await presentJourneys(context, [journey], tx))[0]!
 }
 function mapRevision(
   record: Prisma.JourneyRevisionGetPayload<object>
@@ -316,13 +341,9 @@ export async function listJourneys(
     },
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
   })
-  return Promise.all(
-    rows.map((row) =>
-      presentJourney(
-        context,
-        journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
-      )
-    )
+  return presentJourneys(
+    context,
+    rows.map((row) => journeySnapshotSchema.parse(JSON.parse(row.snapshotJson)))
   )
 }
 export async function getJourney(context: AuthContext, id: string) {

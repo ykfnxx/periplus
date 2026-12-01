@@ -1,5 +1,5 @@
 @theme {
-  --font-sans: var(--font-inter), var(--font-noto), sans-serif;
+  --font-sans: var(--font-inter), var(--font-ui-chinese), var(--font-noto), sans-serif;
   --font-editorial:
     "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia,
     serif;
