@@ -34,10 +34,7 @@ export default function LoginForm({
       })
       if (result.redirecting) return
       if (onAuthenticated) onAuthenticated()
-      else {
-        router.replace("/journeys")
-        router.refresh()
-      }
+      else router.replace("/journeys")
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "登录失败")
     } finally {
