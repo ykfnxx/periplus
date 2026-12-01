@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Group, Panel, Separator } from "react-resizable-panels"
 import useRecordingViewport from "./useRecordingViewport"
 
@@ -160,7 +160,7 @@ export default function ResizableMapPanel({
       {desktop && (
         <Group
           orientation="horizontal"
-          className={`pointer-events-none absolute h-auto! ${picking ? "invisible" : ""} ${recording ? "inset-y-6 right-5 left-5" : "inset-5"}`}
+          className={`pointer-events-none absolute h-auto! max-md:invisible ${picking ? "invisible" : ""} ${recording ? "inset-y-6 right-5 left-5" : "inset-5"}`}
           id="record-workbench"
         >
           <Panel
@@ -187,13 +187,15 @@ export default function ResizableMapPanel({
         aria-label="旅程面板"
         inert={picking || undefined}
         data-picking={picking || undefined}
-        data-sheet-snap={desktop ? undefined : snap}
+        data-sheet-snap={snap}
         data-sheet-dragging={liveHeight !== null || undefined}
-        style={{
-          height: desktop ? undefined : mobileHeightStyle,
-          width: desktop ? `${measuredWidth}px` : undefined,
-        }}
-        className={`moments-map-panel journal-panel absolute z-20 flex flex-col overflow-hidden ${desktop ? (recording ? "inset-y-6 left-5" : "inset-y-5 left-5") : `journal-sheet inset-x-0 bottom-0 ${isFull ? "pt-[env(safe-area-inset-top)]" : ""}`}`}
+        style={
+          {
+            "--journal-sheet-height": mobileHeightStyle,
+            "--journal-panel-width": `${measuredWidth}px`,
+          } as CSSProperties
+        }
+        className={`moments-map-panel journal-panel journal-sheet absolute inset-x-0 bottom-0 z-20 flex h-(--journal-sheet-height) flex-col overflow-hidden md:right-auto md:left-5 md:h-auto md:w-(--journal-panel-width) ${recording ? "md:inset-y-6" : "md:inset-y-5"} ${isFull ? "max-md:pt-[env(safe-area-inset-top)]" : ""}`}
       >
         <div
           role="separator"
@@ -205,7 +207,7 @@ export default function ResizableMapPanel({
           aria-valuenow={
             collapsed ? 0 : isFull ? 100 : Math.round((currentHeight / height) * 100)
           }
-          className={`${desktop || hideDragHandle ? "hidden" : "flex"} h-9 w-full shrink-0 cursor-ns-resize touch-none items-center justify-center outline-none select-none focus-visible:bg-journal-canvas-recess`}
+          className={`${hideDragHandle ? "hidden" : "flex md:hidden"} h-9 w-full shrink-0 cursor-ns-resize touch-none items-center justify-center outline-none select-none focus-visible:bg-journal-canvas-recess`}
           onPointerDown={(event) => {
             if (event.button !== 0 || dragOrigin.current) return
             event.currentTarget.setPointerCapture(event.pointerId)
