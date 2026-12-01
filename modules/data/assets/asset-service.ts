@@ -59,6 +59,7 @@ export interface ResourceUpload {
   sizeBytes?: number
   lat?: number
   lng?: number
+  exifCoordinates?: { lat: number; lng: number }
   requiredKind?: AssetRecord["kind"]
   maxBytes?: number
 }
@@ -147,6 +148,8 @@ export async function uploadResource(
       )
     }
     const checksum = hash.digest("hex")
+    // The checksum already covers EXIF. Fingerprint only caller-supplied metadata
+    // so a retry of an upload made before EXIF support still matches its receipt.
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify({
@@ -172,8 +175,8 @@ export async function uploadResource(
         sizeBytes,
         checksum,
         originalName: input.originalName,
-        lat: input.lat,
-        lng: input.lng,
+        lat: input.lat ?? input.exifCoordinates?.lat,
+        lng: input.lng ?? input.exifCoordinates?.lng,
       })
       retained = result.asset.storageKey === key
       return result

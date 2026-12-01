@@ -226,14 +226,28 @@ export async function reduceJourneyCommand(
     )
       throw new JourneyInputError("Image is not available to this Journey")
     return {
-      assetId,
-      url: `/api/assets/${encodeURIComponent(assetId)}/file`,
-      source: {
-        userId: asset.owner.id,
-        name: asset.owner.name,
-        image: asset.owner.image,
+      link: {
+        assetId,
+        url: `/api/assets/${encodeURIComponent(assetId)}/file`,
+        source: {
+          userId: asset.owner.id,
+          name: asset.owner.name,
+          image: asset.owner.image,
+        },
+        canEdit: true,
       },
-      canEdit: true,
+      location:
+        asset.lat !== null && asset.lng !== null
+          ? {
+              name: "拍摄地点",
+              address: null,
+              coordinates: {
+                lat: asset.lat,
+                lng: asset.lng,
+                coordinateSystem: "WGS84" as const,
+              },
+            }
+          : null,
     }
   }
   const insert = (event: JourneyEvent, afterId: string | null) => {
@@ -264,7 +278,7 @@ export async function reduceJourneyCommand(
         const { assetId, ...fields } = command.receipt
         event.receipts.push({
           ...fields,
-          ...(await image(assetId)),
+          ...(await image(assetId)).link,
           id: recordingId(journey.id, key, `receipt:${assetId}`),
         })
       }
@@ -318,10 +332,12 @@ export async function reduceJourneyCommand(
           throw new JourneyInputError(
             "Photo descriptions allow at most 100 characters"
           )
+        const asset = await image(photo.assetId, event.id)
         photos.push({
-          ...(await image(photo.assetId, event.id)),
+          ...asset.link,
           caption: photo.caption,
-          location: previous?.location ?? null,
+          // A previously cleared location deliberately follows the event.
+          location: previous ? previous.location : asset.location,
           isCover: command.coverAssetId === photo.assetId,
         })
       }
@@ -377,7 +393,7 @@ export async function reduceJourneyCommand(
       const { assetId, ...fields } = command.receipt
       event.receipts.push({
         ...fields,
-        ...(await image(assetId)),
+        ...(await image(assetId)).link,
         id: recordingId(journey.id, key, `receipt:${assetId}`),
       })
       event.updatedAt = now

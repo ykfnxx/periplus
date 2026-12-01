@@ -10,6 +10,7 @@ import {
 } from "@/modules/data/assets/asset-service"
 import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR, type PhotoDto } from "@/types/photo"
 import { AssetInputError } from "@/modules/data/assets/asset-contract"
+import { readPhotoCoordinates } from "./photo-coordinates"
 
 export function photoDto(context: AuthContext, photo: AssetRecord): PhotoDto {
   return {
@@ -69,6 +70,10 @@ export async function uploadPhotoResource(
       maxBytes: PHOTO_MAX_BYTES,
       requiredKind: "IMAGE",
       ...coordinates,
+      exifCoordinates:
+        coordinates.lat === undefined && coordinates.lng === undefined
+          ? await readPhotoCoordinates(file)
+          : undefined,
     },
     signal
   )

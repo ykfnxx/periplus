@@ -31,6 +31,11 @@ const owner = { userId: randomUUID(), role: "user" as const }
 const other = { userId: randomUUID(), role: "user" as const }
 const assetIds = [randomUUID(), randomUUID(), randomUUID()]
 const [a, b, c] = assetIds as [string, string, string]
+const cameraLocation: EventLocation = {
+  name: "拍摄地点",
+  address: null,
+  coordinates: { lat: 0, lng: 0, coordinateSystem: "WGS84" },
+}
 const location = (name: string, lat = 30.25): EventLocation => ({
   name,
   address: null,
@@ -92,6 +97,7 @@ beforeAll(async () => {
       mimeType: "image/jpeg",
       sizeBytes: 1,
       checksum: id,
+      ...(id === a && { lat: 0, lng: 0 }),
     })),
   })
 })
@@ -128,7 +134,8 @@ describe.sequential(
           coverAssetId: a,
         })
       ).journey
-      expect(photo(journey, firstId).location).toBeNull()
+      expect(photo(journey, firstId).location).toEqual(cameraLocation)
+      expect(photo(journey, firstId, b).location).toBeNull()
       const override = location("照片单独的位置", 30.27)
       const request: JourneyMutation = {
         expectedRevision: journey.revision,
@@ -223,12 +230,12 @@ describe.sequential(
           coverAssetId: null,
         })
       ).journey
-      expect(photo(separate, another.eventId!).location).toBeNull()
+      expect(photo(separate, another.eventId!).location).toEqual(cameraLocation)
       expect(
         photo(await getRecordingJourney(owner, journey.id), secondId).location
       ).toEqual(override)
       expect(await prisma.asset.findUnique({ where: { id: a } })).toMatchObject(
-        { lat: null, lng: null }
+        { lat: 0, lng: 0 }
       )
       const persisted = await prisma.eventAssetLink.findFirstOrThrow({
         where: {
@@ -248,6 +255,18 @@ describe.sequential(
           eventId: secondId,
           assetId: a,
           patch: { location: null },
+        })
+      ).journey
+      // A full membership write after a manual reset must keep following the event.
+      journey = (
+        await write(journey, {
+          name: "photos.set",
+          eventId: secondId,
+          photos: [
+            { assetId: b, caption: "乙" },
+            { assetId: a, caption: "景".repeat(100) },
+          ],
+          coverAssetId: b,
         })
       ).journey
       expect(photo(journey, secondId)).toMatchObject({
@@ -272,6 +291,40 @@ describe.sequential(
         replayed: true,
       })
       expect(await getRecordingJourney(owner, journey.id)).toEqual(journey)
+    })
+
+    it("keeps photo coordinates out of receipts created with or attached to an event", async () => {
+      const receipt = {
+        assetId: a,
+        merchant: "茶馆",
+        date: null,
+        total: null,
+        currency: null,
+        items: [],
+      }
+      const content = { date: "2026-10-29" }
+      const created = await write(await create(), {
+        name: "event.add",
+        afterEventId: null,
+        content,
+        receipt,
+      })
+      const next = await write(created.journey, {
+        name: "event.add",
+        afterEventId: created.eventId!,
+        content,
+      })
+      const attached = await write(next.journey, {
+        name: "receipt.add",
+        eventId: next.eventId!,
+        receipt,
+      })
+      const saved = await getRecordingJourney(owner, attached.journey.id)
+      for (const event of saved.events) {
+        expect(event.receipts).toHaveLength(1)
+        expect(event.receipts[0]).toMatchObject(receipt)
+        expect(event.receipts[0]).not.toHaveProperty("location")
+      }
     })
 
     it("preserves existing long descriptions during membership and location-only writes", async () => {
@@ -433,7 +486,7 @@ describe.sequential(
       expect(photo(journey, eventId)).toMatchObject({
         caption: "x".repeat(100),
         isCover: true,
-        location: null,
+        location: cameraLocation,
       })
       const action = {
         name: "photo.update",
