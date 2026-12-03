@@ -97,7 +97,13 @@ test("anonymous photos cannot bypass share revocation through the image optimize
     await expect(page.locator(".share-body")).toHaveText("读者无需登录。")
     const image = await anonymous.request.get(photo)
     expect(image.status()).toBe(200)
-    expect(image.headers()["cache-control"]).toContain("no-store")
+    expect(image.headers()["cache-control"]).toBe("private, no-cache")
+    const etag = image.headers()["etag"]
+    expect(etag).toBeTruthy()
+    const revalidated = await anonymous.request.get(photo, {
+      headers: { "if-none-match": etag },
+    })
+    expect(revalidated.status()).toBe(304)
     expect((await anonymous.request.get(optimized)).status()).toBe(404)
     expect(
       (await anonymous.request.get(`/api/assets/${assetId}/file`)).status()
@@ -110,7 +116,16 @@ test("anonymous photos cannot bypass share revocation through the image optimize
     })
     expect(revoked.ok()).toBeTruthy()
     expect((await anonymous.request.get(share.url!)).status()).toBe(404)
-    expect((await anonymous.request.get(photo)).status()).toBe(404)
+    const revokedPhoto = await anonymous.request.get(photo)
+    expect(revokedPhoto.status()).toBe(404)
+    expect(revokedPhoto.headers()["cache-control"]).toContain("no-store")
+    expect(
+      (
+        await anonymous.request.get(photo, {
+          headers: { "if-none-match": etag },
+        })
+      ).status()
+    ).toBe(404)
     const blocked = await anonymous.request.get(optimized)
     expect(blocked.status()).toBe(404)
     expect(blocked.headers()["content-type"]).not.toMatch(/^image\//)
