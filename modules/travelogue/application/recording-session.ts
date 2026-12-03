@@ -63,7 +63,12 @@ export function createRecordingStore(
   journeyId: string,
   api: RecordingApi,
   initialJourney?: JourneySnapshot,
-  options: { onJourneySaved?: (journey: JourneySnapshot) => void } = {}
+  options: {
+    onJourneySaved?: (journey: JourneySnapshot) => void
+    onJourneyLoaded?: (journey: JourneySnapshot) => void
+    onJourneyMissing?: (journeyId: string) => void
+    onDirectoryLoaded?: (journeys: JourneySummary[]) => void
+  } = {}
 ) {
   let writes: Promise<unknown> = Promise.resolve()
   let uploads: Promise<unknown> = Promise.resolve()
@@ -88,10 +93,12 @@ export function createRecordingStore(
       set({ directory: { ...get().directory, loading: true, error: null } })
       try {
         const journeys = await api.list()
-        if (!disposed && generation === directoryGeneration)
+        if (!disposed && generation === directoryGeneration) {
+          options.onDirectoryLoaded?.(journeys)
           set({
             directory: { journeys, loading: false, loaded: true, error: null },
           })
+        }
       } catch (cause) {
         if (!disposed && generation === directoryGeneration)
           set({
@@ -137,19 +144,20 @@ export function createRecordingStore(
             set({ loading: false })
             return
           }
-          const previousRevision = get().journey?.revision ?? 0
           acceptJourney(journey)
-          if (journey.revision > previousRevision) {
-            options.onJourneySaved?.(journey)
-          }
+          options.onJourneyLoaded?.(journey)
           set({ loading: false, conflict: false })
         }
       } catch (cause) {
-        if (!disposed && generation === loadGeneration)
+        if (!disposed && generation === loadGeneration) {
+          if (cause instanceof RecordingApiError && cause.status === 404) {
+            options.onJourneyMissing?.(journeyId)
+          }
           set({
             loading: false,
             error: cause instanceof Error ? cause.message : "旅程打开失败。",
           })
+        }
       }
     },
     mutate: (input, idempotencyKey = operationId()) => {

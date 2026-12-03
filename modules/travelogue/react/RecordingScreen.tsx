@@ -4,9 +4,12 @@ import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import {
-  rememberMutatedJourney,
-  resolveFreshJourney,
-} from "../application/freshness"
+  rememberClientFreshDirectory,
+  rememberClientFreshJourney,
+  rememberClientMissingJourney,
+  rememberClientMutatedJourney,
+  resolveClientFreshJourney,
+} from "./client-freshness"
 import { createRecordingStore } from "../application/recording-session"
 import RecordingEditor from "./RecordingController"
 import { recordingApi } from "../adapters/recording-api-client"
@@ -51,11 +54,16 @@ export default function RecordingPage({
     }
   })
   const [resolvedInitialJourney] = useState(() =>
-    resolveFreshJourney(userId, initialJourney)
+    resolveClientFreshJourney(userId, initialJourney)
   )
   const [store] = useState(() =>
     createRecordingStore(journeyId, recordingApi, resolvedInitialJourney, {
-      onJourneySaved: (journey) => rememberMutatedJourney(userId, journey),
+      onJourneySaved: (journey) =>
+        rememberClientMutatedJourney(userId, journey),
+      onJourneyLoaded: (journey) => rememberClientFreshJourney(userId, journey),
+      onJourneyMissing: (id) => rememberClientMissingJourney(userId, id),
+      onDirectoryLoaded: (journeys) =>
+        rememberClientFreshDirectory(userId, journeys),
     })
   )
   const directory = useStore(store, (state) => state.directory)

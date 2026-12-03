@@ -30,6 +30,8 @@ export default function MediaGallery({
   const swiped = useRef(false)
   const lastWheel = useRef(0)
   const container = useRef<HTMLDivElement>(null)
+  const cleanupWindow = useRef<(() => void) | null>(null)
+  const latest = useRef({ index, count: photos.length, onIndex })
   const [dragX, setDragX] = useState(0)
   const [dragging, setDragging] = useState(false)
   const gesture = useRef<{
@@ -42,6 +44,12 @@ export default function MediaGallery({
     axis: "x" | "y" | null
   } | null>(null)
   const photo = photos[index]
+
+  useEffect(() => {
+    latest.current = { index, count: photos.length, onIndex }
+  }, [index, photos.length, onIndex])
+
+  useEffect(() => () => cleanupWindow.current?.(), [])
 
   useEffect(() => {
     if (!keyboard) return
@@ -81,7 +89,13 @@ export default function MediaGallery({
     />
   )
 
+  const detachWindowListeners = () => {
+    cleanupWindow.current?.()
+    cleanupWindow.current = null
+  }
+
   const finishGesture = (commit: boolean) => {
+    detachWindowListeners()
     const active = gesture.current
     gesture.current = null
     setDragging(false)
@@ -89,8 +103,33 @@ export default function MediaGallery({
     if (!commit || !active || active.axis !== "x") return
     const deltaX = active.lastX - active.startX
     if (Math.abs(deltaX) > 45 || Math.abs(active.velocityX) > 0.5) {
-      const next = index + (deltaX < 0 ? 1 : -1)
-      if (next >= 0 && next < photos.length) onIndex(next)
+      const { index: currentIndex, count, onIndex: changeIndex } = latest.current
+      const next = currentIndex + (deltaX < 0 ? 1 : -1)
+      if (next >= 0 && next < count) changeIndex(next)
+    }
+  }
+
+  const attachWindowListeners = (pointerId: number) => {
+    detachWindowListeners()
+    const onWindowUp = (event: PointerEvent) => {
+      if (gesture.current?.pointerId !== event.pointerId) return
+      finishGesture(true)
+    }
+    const onWindowCancel = (event: PointerEvent) => {
+      if (gesture.current?.pointerId !== event.pointerId) return
+      finishGesture(false)
+    }
+    const onWindowBlur = () => {
+      if (gesture.current?.pointerId !== pointerId) return
+      finishGesture(false)
+    }
+    window.addEventListener("pointerup", onWindowUp)
+    window.addEventListener("pointercancel", onWindowCancel)
+    window.addEventListener("blur", onWindowBlur)
+    cleanupWindow.current = () => {
+      window.removeEventListener("pointerup", onWindowUp)
+      window.removeEventListener("pointercancel", onWindowCancel)
+      window.removeEventListener("blur", onWindowBlur)
     }
   }
 
@@ -125,7 +164,15 @@ export default function MediaGallery({
             : undefined
         }
         onPointerDown={(event) => {
-          if (event.button !== 0 || gesture.current) return
+          if (event.button !== 0) return
+          if (gesture.current) {
+            if (
+              event.pointerType === "touch" &&
+              gesture.current.pointerId !== event.pointerId
+            )
+              return
+            finishGesture(false)
+          }
           swiped.current = false
           gesture.current = {
             pointerId: event.pointerId,
@@ -136,19 +183,27 @@ export default function MediaGallery({
             velocityX: 0,
             axis: null,
           }
+          attachWindowListeners(event.pointerId)
         }}
         onPointerMove={(event) => {
           const active = gesture.current
           if (!active || active.pointerId !== event.pointerId) return
+          if (event.pointerType === "mouse" && event.buttons === 0) {
+            finishGesture(false)
+            return
+          }
           const dx = event.clientX - active.startX
           const dy = event.clientY - active.startY
           if (!active.axis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
             active.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y"
-            if (active.axis === "x") {
+            if (active.axis === "y") {
               swiped.current = true
-              setDragging(true)
-              event.currentTarget.setPointerCapture?.(event.pointerId)
+              finishGesture(false)
+              return
             }
+            swiped.current = true
+            setDragging(true)
+            event.currentTarget.setPointerCapture?.(event.pointerId)
           }
           if (active.axis !== "x") return
           const now = performance.now()
@@ -167,6 +222,10 @@ export default function MediaGallery({
           finishGesture(true)
         }}
         onPointerCancel={(event) => {
+          if (gesture.current?.pointerId !== event.pointerId) return
+          finishGesture(false)
+        }}
+        onLostPointerCapture={(event) => {
           if (gesture.current?.pointerId !== event.pointerId) return
           finishGesture(false)
         }}

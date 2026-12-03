@@ -256,5 +256,44 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   await expect(
     page.locator('[data-record-id][aria-label="历史导航保留"]')
   ).toBeVisible()
+  const beforeExternal = await read()
+  const externalAdd = await page.request.post(
+    `/api/journeys/${journeyId}/commands`,
+    {
+      data: {
+        expectedRevision: beforeExternal.revision,
+        idempotencyKey: randomUUID(),
+        command: {
+          name: "event.add",
+          afterEventId: beforeExternal.events.at(-1)?.id ?? null,
+          content: {
+            title: "独立写入同步",
+            body: "目录看到更高修订后退回详情必须刷新。",
+            date: event.date,
+            category: "VISIT",
+          },
+        },
+      },
+    }
+  )
+  expect(externalAdd.ok()).toBeTruthy()
+  await page.getByRole("button", { name: "返回全部游记", exact: true }).click()
+  await expect(page).toHaveURL(/\/journeys$/)
+  await expect(page.getByRole("region", { name: "旅程面板" })).toContainText(
+    "4 条记录"
+  )
+  await page.goBack()
+  await expect(page).toHaveURL(`/journeys/${journeyId}`)
+  await expect(page.locator("[data-record-id]")).toHaveCount(4)
+  await expect(
+    page.locator('[data-record-id][aria-label="独立写入同步"]')
+  ).toBeVisible()
+  await page.getByRole("button", { name: "添加记录", exact: true }).click()
+  const fifthForm = page.locator(".journal-composer")
+  await fifthForm
+    .getByRole("textbox", { name: "记录标题", exact: true })
+    .fill("回退后续写")
+  await fifthForm.getByRole("button", { name: "加入游记", exact: true }).click()
+  await expect(page.locator("[data-record-id]")).toHaveCount(5)
   expect(errors).toEqual([])
 })

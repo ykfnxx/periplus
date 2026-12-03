@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation"
 import type { JourneyAtlas } from "@/modules/domain/contracts"
 import { authApi, authClient } from "@/modules/auth/adapters/better-auth"
 import {
-  rememberFreshAtlas,
-  rememberMutatedJourney,
-  resolveFreshAtlas,
-} from "../application/freshness"
+  clearClientFreshnessCache,
+  rememberClientFreshAtlas,
+  rememberClientMutatedJourney,
+  resolveClientFreshAtlas,
+} from "./client-freshness"
 import { createLibrarySession } from "../application/library"
 import { recordingApi } from "../adapters/recording-api-client"
 import JourneyLibrary from "../ui/library/JourneyLibrary"
@@ -38,12 +39,13 @@ export default function JourneyLibraryPage({
 }) {
   const router = useRouter()
   const [resolvedInitialAtlas] = useState(() =>
-    resolveFreshAtlas(userId, initialAtlas)
+    resolveClientFreshAtlas(userId, initialAtlas)
   )
   const [session] = useState(() =>
     createLibrarySession(recordingApi, resolvedInitialAtlas, {
-      onAtlasLoaded: (atlas) => rememberFreshAtlas(userId, atlas),
-      onJourneyMutated: (journey) => rememberMutatedJourney(userId, journey),
+      onAtlasLoaded: (atlas) => rememberClientFreshAtlas(userId, atlas),
+      onJourneyMutated: (journey) =>
+        rememberClientMutatedJourney(userId, journey),
     })
   )
   const initialAtlasRef = useRef(initialAtlas)
@@ -55,7 +57,7 @@ export default function JourneyLibraryPage({
   useEffect(() => {
     if (initialAtlasRef.current !== initialAtlas) {
       initialAtlasRef.current = initialAtlas
-      const fresh = resolveFreshAtlas(userId, initialAtlas)
+      const fresh = resolveClientFreshAtlas(userId, initialAtlas)
       if (fresh) {
         session.hydrate(fresh)
         return () => session.dispose()
@@ -82,6 +84,7 @@ export default function JourneyLibraryPage({
         />
       }
       onSignOut={async () => {
+        clearClientFreshnessCache()
         await authApi.signOut()
         window.location.assign("/")
       }}
