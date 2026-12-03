@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto"
-import type { Prisma, JourneyShare } from "@prisma/client"
+import type { Prisma } from "@prisma/client"
 import {
   isAdmin,
   PermissionDeniedError,
@@ -70,7 +70,20 @@ async function ownedJourney(context: AuthContext, id: string, tx: Tx = prisma) {
     throw new PermissionDeniedError("只有旅程所有者或管理员可以管理分享。")
   return row
 }
-function status(row: JourneyShare | null, currentRevision: number) {
+const shareMetaSelect = {
+  id: true,
+  token: true,
+  version: true,
+  sourceRevision: true,
+  includeCosts: true,
+  publishedAt: true,
+  revokedAt: true,
+  lastMutationId: true,
+  lastMutationSignature: true,
+} as const
+type ShareMeta = Prisma.JourneyShareGetPayload<{ select: typeof shareMetaSelect }>
+
+function status(row: ShareMeta | null, currentRevision: number) {
   return {
     version: row?.version ?? 0,
     sourceRevision: row?.sourceRevision ?? 0,
@@ -91,7 +104,10 @@ function status(row: JourneyShare | null, currentRevision: number) {
 export async function getShareStatus(context: AuthContext, id: string) {
   const [journey, share] = await Promise.all([
     ownedJourneyMeta(context, id),
-    prisma.journeyShare.findUnique({ where: { journeyId: id } }),
+    prisma.journeyShare.findUnique({
+      where: { journeyId: id },
+      select: shareMetaSelect,
+    }),
   ])
   return status(share, journey.revision)
 }
@@ -213,7 +229,7 @@ function fingerprint(action: string, input: ShareWrite | ShareRevoke) {
     .update(JSON.stringify({ action, input }))
     .digest("hex")
 }
-function replay(row: JourneyShare | null, key: string, signature: string) {
+function replay(row: ShareMeta | null, key: string, signature: string) {
   if (row?.lastMutationId !== key) return false
   if (row.lastMutationSignature !== signature)
     throw new JourneyIdempotencyConflictError(
@@ -221,7 +237,7 @@ function replay(row: JourneyShare | null, key: string, signature: string) {
     )
   return true
 }
-function checkVersion(row: JourneyShare | null, expected: number) {
+function checkVersion(row: ShareMeta | null, expected: number) {
   if ((row?.version ?? 0) !== expected)
     throw new JourneyRevisionConflictError("分享状态已变化，请刷新预览后重试。")
 }
@@ -234,6 +250,7 @@ export async function publishShare(
   const prepared = await ownedJourney(context, id)
   const previous = await prisma.journeyShare.findUnique({
     where: { journeyId: id },
+    select: shareMetaSelect,
   })
   if (replay(previous, input.idempotencyKey, signature))
     return status(previous, prepared.revision)
@@ -265,7 +282,10 @@ export async function publishShare(
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${id} FOR UPDATE`
     const current = await ownedJourney(context, id, tx)
-    const share = await tx.journeyShare.findUnique({ where: { journeyId: id } })
+    const share = await tx.journeyShare.findUnique({
+      where: { journeyId: id },
+      select: shareMetaSelect,
+    })
     if (replay(share, input.idempotencyKey, signature))
       return status(share, current.revision)
     checkVersion(share, input.expectedShareVersion)
@@ -293,6 +313,7 @@ export async function publishShare(
       where: { journeyId: id },
       create: { journeyId: id, ...data },
       update: data,
+      select: shareMetaSelect,
     })
     await tx.journeyShareAsset.deleteMany({ where: { shareId: saved.id } })
     if (ids.length)
@@ -311,7 +332,10 @@ export async function revokeShare(
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${id} FOR UPDATE`
     const journey = await ownedJourneyMeta(context, id, tx)
-    const share = await tx.journeyShare.findUnique({ where: { journeyId: id } })
+    const share = await tx.journeyShare.findUnique({
+      where: { journeyId: id },
+      select: shareMetaSelect,
+    })
     if (replay(share, input.idempotencyKey, signature))
       return status(share, journey.revision)
     checkVersion(share, input.expectedShareVersion)
@@ -324,6 +348,7 @@ export async function revokeShare(
         lastMutationId: input.idempotencyKey,
         lastMutationSignature: signature,
       },
+      select: shareMetaSelect,
     })
     await tx.journeyShareAsset.deleteMany({ where: { shareId: share.id } })
     return status(saved, journey.revision)

@@ -1,6 +1,6 @@
 "use client"
-import { useEffect, useRef } from "react"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { useEffect, useRef, useState } from "react"
+import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 
 export type GalleryPhoto = {
   id: string
@@ -26,11 +26,23 @@ export default function MediaGallery({
   fit?: "contain" | "cover"
   globalKeys?: boolean
 }) {
-  const reduced = useReducedMotion()
+  const reduced = usePrefersReducedMotion()
   const swiped = useRef(false)
   const lastWheel = useRef(0)
   const container = useRef<HTMLDivElement>(null)
+  const [dragX, setDragX] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const gesture = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    lastX: number
+    lastTime: number
+    velocityX: number
+    axis: "x" | "y" | null
+  } | null>(null)
   const photo = photos[index]
+
   useEffect(() => {
     if (!keyboard) return
     const key = (event: KeyboardEvent) => {
@@ -54,22 +66,34 @@ export default function MediaGallery({
     window.addEventListener("keydown", key, true)
     return () => window.removeEventListener("keydown", key, true)
   }, [index, photos.length, onIndex, keyboard, globalKeys])
+
   if (!photo) return null
+
   const image = (
-    <AnimatePresence mode="popLayout" initial={false}>
-      <motion.img
-        key={photo.id}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: reduced ? 0 : 0.16 }}
-        src={photo.url}
-        alt={`旅行照片 ${index + 1}`}
-        draggable={false}
-        className={`h-full w-full ${fit === "cover" ? "object-cover" : "object-contain"}`}
-      />
-    </AnimatePresence>
+    // Authenticated and shared photos keep direct URLs without an image-proxy cache.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      key={photo.id}
+      src={photo.url}
+      alt={`旅行照片 ${index + 1}`}
+      draggable={false}
+      className={`h-full w-full ${fit === "cover" ? "object-cover" : "object-contain"}`}
+    />
   )
+
+  const finishGesture = (commit: boolean) => {
+    const active = gesture.current
+    gesture.current = null
+    setDragging(false)
+    setDragX(0)
+    if (!commit || !active || active.axis !== "x") return
+    const deltaX = active.lastX - active.startX
+    if (Math.abs(deltaX) > 45 || Math.abs(active.velocityX) > 0.5) {
+      const next = index + (deltaX < 0 ? 1 : -1)
+      if (next >= 0 && next < photos.length) onIndex(next)
+    }
+  }
+
   return (
     <div
       ref={container}
@@ -90,23 +114,61 @@ export default function MediaGallery({
         onIndex(next)
       }}
     >
-      <motion.div
+      <div
         data-gallery-media=""
-        className="h-full w-full touch-pan-y"
-        drag="x"
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.12}
-        onPointerDown={() => {
+        className={`h-full w-full touch-pan-y select-none ${
+          dragging || reduced ? "" : "transition-transform duration-150 ease-out"
+        }`}
+        style={
+          dragX !== 0
+            ? { transform: `translate3d(${dragX}px, 0, 0)` }
+            : undefined
+        }
+        onPointerDown={(event) => {
+          if (event.button !== 0 || gesture.current) return
           swiped.current = false
-        }}
-        onDragStart={() => {
-          swiped.current = true
-        }}
-        onDragEnd={(_, info) => {
-          if (Math.abs(info.offset.x) > 45 || Math.abs(info.velocity.x) > 500) {
-            const next = index + (info.offset.x < 0 ? 1 : -1)
-            if (next >= 0 && next < photos.length) onIndex(next)
+          gesture.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            lastX: event.clientX,
+            lastTime: performance.now(),
+            velocityX: 0,
+            axis: null,
           }
+        }}
+        onPointerMove={(event) => {
+          const active = gesture.current
+          if (!active || active.pointerId !== event.pointerId) return
+          const dx = event.clientX - active.startX
+          const dy = event.clientY - active.startY
+          if (!active.axis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+            active.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y"
+            if (active.axis === "x") {
+              swiped.current = true
+              setDragging(true)
+              event.currentTarget.setPointerCapture?.(event.pointerId)
+            }
+          }
+          if (active.axis !== "x") return
+          const now = performance.now()
+          const dt = now - active.lastTime
+          if (dt > 0) {
+            active.velocityX = (event.clientX - active.lastX) / dt
+            active.lastX = event.clientX
+            active.lastTime = now
+          }
+          setDragX(Math.round(dx * 0.25))
+        }}
+        onPointerUp={(event) => {
+          if (gesture.current?.pointerId !== event.pointerId) return
+          if (event.currentTarget.hasPointerCapture?.(event.pointerId))
+            event.currentTarget.releasePointerCapture(event.pointerId)
+          finishGesture(true)
+        }}
+        onPointerCancel={(event) => {
+          if (gesture.current?.pointerId !== event.pointerId) return
+          finishGesture(false)
         }}
       >
         {onImageClick ? (
@@ -123,7 +185,7 @@ export default function MediaGallery({
         ) : (
           image
         )}
-      </motion.div>
+      </div>
       <span aria-live="polite" className="sr-only">
         {`第 ${index + 1} 张照片，共 ${photos.length} 张`}
       </span>

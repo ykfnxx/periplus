@@ -82,6 +82,27 @@ export function parseStoredJourneySnapshot(rawJson: string): JourneySnapshot {
   )
 }
 
+// Keep transit.routeState = "EMPTY" in persisted snapshots so a previous build
+// reading the same database during blue/green rollout or rollback can still
+// parse list and detail snapshots without failing its required routeState check.
+export function serializeStoredJourneySnapshot(
+  journey: JourneySnapshot
+): string {
+  if (!journey.events.some((event) => Boolean(event.transit)))
+    return JSON.stringify(journey)
+  return JSON.stringify({
+    ...journey,
+    events: journey.events.map((event) =>
+      event.transit
+        ? {
+            ...event,
+            transit: { ...event.transit, routeState: "EMPTY" },
+          }
+        : event
+    ),
+  })
+}
+
 export const journeySummarySchema = journeyBaseSchema
   .omit({ events: true })
   .extend({

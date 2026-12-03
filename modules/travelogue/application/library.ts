@@ -2,6 +2,7 @@ import { createStore } from "zustand/vanilla"
 import type {
   JourneyAtlas,
   JourneyCreate,
+  JourneySnapshot,
   JourneySummary,
   MapPhoto,
 } from "@/modules/domain/contracts"
@@ -10,7 +11,11 @@ import { operationId } from "./operation-id"
 
 export function createLibrarySession(
   api: RecordingApi,
-  initialAtlas?: JourneyAtlas
+  initialAtlas?: JourneyAtlas,
+  options: {
+    onAtlasLoaded?: (atlas: JourneyAtlas) => void
+    onJourneyMutated?: (journey: JourneySnapshot) => void
+  } = {}
 ) {
   const state = createStore(() => ({
     journeys: (initialAtlas?.journeys ?? []) as JourneySummary[],
@@ -32,7 +37,10 @@ export function createLibrarySession(
       state.setState({ loading: true, error: null })
       try {
         const atlas = await api.atlas()
-        if (current === generation) state.setState({ ...atlas, loading: false })
+        if (current === generation) {
+          options.onAtlasLoaded?.(atlas)
+          state.setState({ ...atlas, loading: false })
+        }
       } catch (cause) {
         if (current === generation)
           state.setState({
@@ -48,14 +56,18 @@ export function createLibrarySession(
     async create(title: string) {
       pendingCreate ||= { idempotencyKey: operationId(), title }
       const result = await api.create(pendingCreate)
-      if (result.journey.title !== title)
-        await api.command(result.journey.id, {
+      let latest = result.journey
+      if (result.journey.title !== title) {
+        const renamed = await api.command(result.journey.id, {
           expectedRevision: result.journey.revision,
           idempotencyKey: operationId(),
           command: { name: "journey.update", patch: { title } },
         })
+        latest = renamed.journey
+      }
       pendingCreate = null
-      return result.journey.id
+      options.onJourneyMutated?.(latest)
+      return latest.id
     },
     async rename(id: string, title: string) {
       const journey = await api.get(id)
@@ -64,6 +76,7 @@ export function createLibrarySession(
         idempotencyKey: operationId(),
         command: { name: "journey.update", patch: { title } },
       })
+      options.onJourneyMutated?.(result.journey)
       state.setState(({ journeys }) => ({
         journeys: journeys.map((item) =>
           item.id === id

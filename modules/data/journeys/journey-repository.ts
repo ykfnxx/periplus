@@ -9,6 +9,7 @@ import {
   journeySnapshotSchema,
   journeyRevisionSchema,
   parseStoredJourneySnapshot,
+  serializeStoredJourneySnapshot,
   stripLegacyPlanningFields,
   type JourneySnapshot,
   type JourneyRevision,
@@ -49,13 +50,6 @@ export interface JourneyRevisionWrite {
   idempotencyKey: string
 }
 type Tx = Prisma.TransactionClient
-type OwnerInfo = { id: string; name: string; image: string | null }
-type AssetOwnerRecord = { id: string; owner: OwnerInfo }
-type ValidatedAssetRecord = AssetOwnerRecord & {
-  ownerId: string
-  deletedAt: Date | null
-  kind: string
-}
 type RevisionLookupRow = {
   id: string
   journeyId: string
@@ -137,40 +131,26 @@ function weatherInputsChanged(before: JourneySnapshot, after: JourneySnapshot) {
 async function presentJourneys(
   context: AuthContext,
   inputs: JourneySnapshot[],
-  tx: Tx = prisma,
-  preloadedAssets?: Map<string, AssetOwnerRecord>
+  tx: Tx = prisma
 ): Promise<JourneySnapshot[]> {
   if (!inputs.length) return []
-  const assetIds = [...new Set(inputs.flatMap(journeyAssetIds))]
-  const missingAssetIds = preloadedAssets
-    ? assetIds.filter((id) => !preloadedAssets.has(id))
-    : assetIds
-  const authorIds = [
+  const userIds = [
     ...new Set(
       inputs.flatMap((journey) =>
-        journey.events.map((event) => event.source.userId)
+        journey.events.flatMap((event) => [
+          event.source.userId,
+          ...event.photos.map((photo) => photo.source.userId),
+          ...event.receipts.map((receipt) => receipt.source.userId),
+        ])
       )
     ),
   ]
-  const [fetchedAssets, users] = await Promise.all([
-    missingAssetIds.length
-      ? tx.asset.findMany({
-          where: { id: { in: missingAssetIds } },
-          select: {
-            id: true,
-            owner: { select: { id: true, name: true, image: true } },
-          },
-        })
-      : [],
-    authorIds.length
-      ? tx.user.findMany({
-          where: { id: { in: authorIds } },
-          select: { id: true, name: true, image: true },
-        })
-      : [],
-  ])
-  const byAsset = new Map<string, AssetOwnerRecord>(preloadedAssets)
-  for (const asset of fetchedAssets) byAsset.set(asset.id, asset)
+  const users = userIds.length
+    ? await tx.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, name: true, image: true },
+      })
+    : []
   const byUser = new Map(users.map((user) => [user.id, user]))
   return inputs.map((input) => {
     const journey = structuredClone(input)
@@ -182,12 +162,12 @@ async function presentJourneys(
         event.source = { userId: user.id, name: user.name, image: user.image }
       event.canEdit = manager || event.source.userId === context.userId
       for (const item of [...event.photos, ...event.receipts]) {
-        const asset = byAsset.get(item.assetId)
-        if (asset)
+        const uploader = byUser.get(item.source.userId)
+        if (uploader)
           item.source = {
-            userId: asset.owner.id,
-            name: asset.owner.name,
-            image: asset.owner.image,
+            userId: uploader.id,
+            name: uploader.name,
+            image: uploader.image,
           }
         item.canEdit = manager || item.source.userId === context.userId
         item.url = `/api/assets/${encodeURIComponent(item.assetId)}/file`
@@ -205,10 +185,9 @@ async function presentJourneys(
 export async function presentJourney(
   context: AuthContext,
   journey: JourneySnapshot,
-  tx: Tx = prisma,
-  preloadedAssets?: Map<string, AssetOwnerRecord>
+  tx: Tx = prisma
 ): Promise<JourneySnapshot> {
-  return (await presentJourneys(context, [journey], tx, preloadedAssets))[0]!
+  return (await presentJourneys(context, [journey], tx))[0]!
 }
 function mapRevision(record: {
   id: string
@@ -317,24 +296,49 @@ async function validateSourcesAndAssets(
   context: AuthContext,
   before: JourneySnapshot | undefined,
   after: JourneySnapshot
-): Promise<Map<string, ValidatedAssetRecord>> {
-  const ids = journeyAssetIds(after)
-  const assetsById = new Map<string, ValidatedAssetRecord>()
-  if (ids.length) {
-    await lockAssetRows(tx, ids)
+): Promise<void> {
+  const beforeOwnerByAsset = new Map<string, string>()
+  if (before) {
+    for (const event of before.events) {
+      for (const item of [...event.photos, ...event.receipts]) {
+        beforeOwnerByAsset.set(item.assetId, item.source.userId)
+      }
+    }
+  }
+  // Existing attachments already hold live EventAssetLink rows (protected from
+  // deletion by Asset_reference_delete and deleteAsset). Lock and re-verify
+  // only newly attached assets or any attachment whose declared owner differs.
+  const idsToValidate = [
+    ...new Set(
+      after.events.flatMap((event) =>
+        [...event.photos, ...event.receipts].flatMap((item) => {
+          const previousOwner = beforeOwnerByAsset.get(item.assetId)
+          return !before ||
+            previousOwner === undefined ||
+            previousOwner !== item.source.userId
+            ? [item.assetId]
+            : []
+        })
+      )
+    ),
+  ]
+  const assetsById = new Map<
+    string,
+    { id: string; ownerId: string; deletedAt: Date | null; kind: string }
+  >()
+  if (idsToValidate.length) {
+    await lockAssetRows(tx, idsToValidate)
     const assets = await tx.asset.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: idsToValidate } },
       select: {
         id: true,
         ownerId: true,
         deletedAt: true,
         kind: true,
-        owner: { select: { id: true, name: true, image: true } },
       },
     })
     for (const asset of assets) assetsById.set(asset.id, asset)
   }
-  const previousAssets = new Set(before ? journeyAssetIds(before) : [])
   const previousEvents = new Map(
     before?.events.map((item) => [item.id, item]) ?? []
   )
@@ -348,6 +352,13 @@ async function validateSourcesAndAssets(
         "Event source is immutable and server assigned"
       )
     for (const item of [...event.photos, ...event.receipts]) {
+      const previousOwner = beforeOwnerByAsset.get(item.assetId)
+      if (
+        before &&
+        previousOwner !== undefined &&
+        previousOwner === item.source.userId
+      )
+        continue
       const asset = assetsById.get(item.assetId)
       if (
         !asset ||
@@ -355,7 +366,7 @@ async function validateSourcesAndAssets(
         asset.kind !== "IMAGE" ||
         (!isAdmin(context) &&
           asset.ownerId !== context.userId &&
-          !previousAssets.has(asset.id))
+          previousOwner === undefined)
       )
         throw new PermissionDeniedError(
           "Image is not available to this Journey"
@@ -366,7 +377,6 @@ async function validateSourcesAndAssets(
         )
     }
   }
-  return assetsById
 }
 async function writeRevision(
   tx: Tx,
@@ -385,7 +395,7 @@ async function writeRevision(
     throw new JourneyInputError("Journey identity and next revision must match")
   if (!before && journey.revision !== 1)
     throw new JourneyInputError("New Journey starts at revision 1")
-  const assetsById = await validateSourcesAndAssets(tx, context, before, journey)
+  await validateSourcesAndAssets(tx, context, before, journey)
   const resolvedParentId = before
     ? (parentRevisionId ??
       (
@@ -400,7 +410,7 @@ async function writeRevision(
         })
       ).id)
     : undefined
-  const serializedSnapshot = json(journey)
+  const serializedSnapshot = serializeStoredJourneySnapshot(journey)
   if (!before)
     await tx.journey.create({
       data: {
@@ -451,7 +461,7 @@ async function writeRevision(
     await invalidateEventWeather(tx, journey)
   if (!before) await persistIndex(tx, journey, false)
   else if (indexChanged(before, journey)) await persistIndex(tx, journey, true)
-  return { journey, assetsById }
+  return journey
 }
 export async function listRawJourneys(
   context: AuthContext,
@@ -545,7 +555,7 @@ export async function createJourney(
       })
     )
       throw new JourneyRevisionConflictError()
-    return (await writeRevision(transaction, context, write)).journey
+    return writeRevision(transaction, context, write)
   }
   try {
     return await prisma.$transaction(run)
@@ -598,7 +608,7 @@ export async function commitJourney(
     const before = parseStoredJourneySnapshot(row.snapshotJson)
     await assertJourneyCommandAccess(tx, context, before, command)
     const parentId = revisions.find((item) => item.revision === row.revision)?.id
-    return (await writeRevision(tx, context, write, before, parentId)).journey
+    return writeRevision(tx, context, write, before, parentId)
   }
   return prisma.$transaction(run)
 }
@@ -662,7 +672,7 @@ export async function mutateJourneyTransaction(
     ).toISOString()
     const eventId = await reduce(tx, next, now)
     const parentId = revisions.find((item) => item.revision === row.revision)?.id
-    const { journey: saved, assetsById } = await writeRevision(
+    const saved = await writeRevision(
       tx,
       context,
       {
@@ -676,7 +686,7 @@ export async function mutateJourneyTransaction(
       parentId
     )
     return {
-      journey: await presentJourney(context, saved, tx, assetsById),
+      journey: await presentJourney(context, saved, tx),
       ...(eventId ? { eventId } : {}),
       replayed: false,
     }

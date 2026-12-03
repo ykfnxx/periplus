@@ -231,5 +231,30 @@ test("normal accounts save photos, reopen content and collaborate without sharin
       event.body
     )
   }
+  await page.goto("/journeys")
+  await expect(page.getByRole("region", { name: "旅程面板" })).toContainText(
+    "2 条记录"
+  )
+  await page.getByRole("button", { name: "CI 真实记录", exact: true }).click()
+  await expect(page).toHaveURL(`/journeys/${journeyId}`)
+  await expect(page.locator("[data-record-id]")).toHaveCount(2)
+  await page.getByRole("button", { name: "添加记录", exact: true }).click()
+  const thirdForm = page.locator(".journal-composer")
+  await thirdForm
+    .getByRole("textbox", { name: "记录标题", exact: true })
+    .fill("历史导航保留")
+  await thirdForm.getByRole("button", { name: "加入游记", exact: true }).click()
+  await expect(page.locator("[data-record-id]")).toHaveCount(3)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/journeys$/)
+  await expect(page.getByRole("region", { name: "旅程面板" })).toContainText(
+    "3 条记录"
+  )
+  await page.goForward()
+  await expect(page).toHaveURL(`/journeys/${journeyId}`)
+  await expect(page.locator("[data-record-id]")).toHaveCount(3)
+  await expect(
+    page.locator('[data-record-id][aria-label="历史导航保留"]')
+  ).toBeVisible()
   expect(errors).toEqual([])
 })

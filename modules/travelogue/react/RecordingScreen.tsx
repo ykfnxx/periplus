@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
+import {
+  rememberMutatedJourney,
+  resolveFreshJourney,
+} from "../application/freshness"
 import { createRecordingStore } from "../application/recording-session"
 import RecordingEditor from "./RecordingController"
 import { recordingApi } from "../adapters/recording-api-client"
@@ -46,16 +50,21 @@ export default function RecordingPage({
         : {}),
     }
   })
+  const [resolvedInitialJourney] = useState(() =>
+    resolveFreshJourney(userId, initialJourney)
+  )
   const [store] = useState(() =>
-    createRecordingStore(journeyId, recordingApi, initialJourney)
+    createRecordingStore(journeyId, recordingApi, resolvedInitialJourney, {
+      onJourneySaved: (journey) => rememberMutatedJourney(userId, journey),
+    })
   )
   const directory = useStore(store, (state) => state.directory)
   useEffect(() => {
     store.getState().activate()
-    if (initialJourney) void store.getState().refreshWeather()
+    if (resolvedInitialJourney) void store.getState().refreshWeather()
     else void store.getState().load()
     return () => store.getState().dispose()
-  }, [store, initialJourney])
+  }, [store, resolvedInitialJourney])
   return (
     <RecordingEditor
       userId={userId}

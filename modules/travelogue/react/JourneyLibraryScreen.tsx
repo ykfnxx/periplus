@@ -3,6 +3,11 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useRouter } from "next/navigation"
 import type { JourneyAtlas } from "@/modules/domain/contracts"
 import { authApi, authClient } from "@/modules/auth/adapters/better-auth"
+import {
+  rememberFreshAtlas,
+  rememberMutatedJourney,
+  resolveFreshAtlas,
+} from "../application/freshness"
 import { createLibrarySession } from "../application/library"
 import { recordingApi } from "../adapters/recording-api-client"
 import JourneyLibrary from "../ui/library/JourneyLibrary"
@@ -32,8 +37,14 @@ export default function JourneyLibraryPage({
   initialAccount?: LibraryAccount | null
 }) {
   const router = useRouter()
+  const [resolvedInitialAtlas] = useState(() =>
+    resolveFreshAtlas(userId, initialAtlas)
+  )
   const [session] = useState(() =>
-    createLibrarySession(recordingApi, initialAtlas)
+    createLibrarySession(recordingApi, resolvedInitialAtlas, {
+      onAtlasLoaded: (atlas) => rememberFreshAtlas(userId, atlas),
+      onJourneyMutated: (journey) => rememberMutatedJourney(userId, journey),
+    })
   )
   const initialAtlasRef = useRef(initialAtlas)
   const state = useSyncExternalStore(
@@ -42,16 +53,22 @@ export default function JourneyLibraryPage({
     session.getState
   )
   useEffect(() => {
-    if (initialAtlas) {
-      if (initialAtlasRef.current !== initialAtlas) {
-        initialAtlasRef.current = initialAtlas
-        session.hydrate(initialAtlas)
+    if (initialAtlasRef.current !== initialAtlas) {
+      initialAtlasRef.current = initialAtlas
+      const fresh = resolveFreshAtlas(userId, initialAtlas)
+      if (fresh) {
+        session.hydrate(fresh)
+        return () => session.dispose()
       }
+      void session.load()
+      return () => session.dispose()
+    }
+    if (resolvedInitialAtlas) {
       return () => session.dispose()
     }
     void session.load()
     return () => session.dispose()
-  }, [session, initialAtlas])
+  }, [session, initialAtlas, resolvedInitialAtlas, userId])
 
   const renderLibrary = (account?: LibraryAccount) => (
     <JourneyLibrary

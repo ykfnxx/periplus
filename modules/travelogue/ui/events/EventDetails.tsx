@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import {
   ArrowLeft,
   CalendarDays,
@@ -27,10 +28,13 @@ import {
 } from "@/modules/domain/formatting"
 import { photoItems } from "../photos/photo-items"
 import EventWeather from "./EventWeather"
-import PhotoViewer from "../photos/PhotoViewer"
 import { ExpensePills, InlineReceiptBreakdown } from "../receipts/ReceiptCard"
 import TransitEventCard from "./TransitEventCard"
 import UserSource from "../workbench/UserSource"
+
+const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
+  ssr: false,
+})
 
 export default function EventDetails({
   entry,

@@ -9,6 +9,7 @@ import {
 } from "@/modules/data/journeys/journey-repository"
 import {
   createRecordingJourney,
+  listRecordingJourneys,
   mutateRecordingJourney,
 } from "@/modules/data/journeys/recording-service"
 import { journeyFixture, eventFixture } from "@/tests/fixtures/journey"
@@ -225,5 +226,130 @@ describe("canonical Journey snapshots in PostgreSQL", () => {
     expect(replayed.replayed).toBe(true)
     expect(replayed.journey.revision).toBe(3)
     expect(replayed.journey.events[0]!.title).toBe("修订标题")
+  })
+  it("preserves rollback-readable transit.routeState across legacy write -> new rename -> legacy list/detail read", async () => {
+    const id = randomUUID()
+    const eventId = randomUUID()
+    const legacy = {
+      ...journeyFixture(context.userId, id),
+      title: "旧版火车游记",
+      events: [
+        {
+          ...eventFixture(eventId, context.userId),
+          category: "TRANSIT",
+          title: "",
+          transit: {
+            fromName: "北京南站",
+            toName: "杭州东站",
+            transportMode: "TRAIN",
+            line: "G31",
+            routeState: "EMPTY",
+          },
+        },
+      ],
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.journey.create({
+        data: {
+          id,
+          ownerId: context.userId,
+          revision: 1,
+          title: legacy.title,
+          description: legacy.description,
+          status: "DRAFT",
+          visibility: "PRIVATE",
+          snapshotJson: JSON.stringify(legacy),
+        },
+      })
+      await tx.journeyRevision.create({
+        data: {
+          id: randomUUID(),
+          journeyId: id,
+          revision: 1,
+          operation: "legacy.seed",
+          snapshotJson: JSON.stringify(legacy),
+          patchJson: "[]",
+          inversePatchJson: "[]",
+          actorUserId: context.userId,
+          idempotencyKey: randomUUID(),
+        },
+      })
+      await tx.journeyEvent.create({
+        data: {
+          id: eventId,
+          journeyId: id,
+          rank: 0,
+          sourceUserId: context.userId,
+        },
+      })
+    })
+
+    // New build opens, renames the journey, and also adds a new transit event.
+    const renamed = await mutateRecordingJourney(context, id, {
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      command: { name: "journey.update", patch: { title: "新版改名后" } },
+    })
+    expect(renamed.journey.title).toBe("新版改名后")
+    expect(renamed.journey.events[0]!.transit).not.toHaveProperty("routeState")
+
+    const withNewTransit = await mutateRecordingJourney(context, id, {
+      expectedRevision: 2,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "event.add",
+        afterEventId: eventId,
+        content: {
+          category: "TRANSIT",
+          date: "2026-10-19",
+          transit: {
+            fromName: "杭州东站",
+            toName: "上海虹桥站",
+            transportMode: "TRAIN",
+          },
+        },
+      },
+    })
+    expect(withNewTransit.journey.events).toHaveLength(2)
+
+    // Verify new build list and detail read cleanly.
+    const summaries = await listRecordingJourneys(context)
+    expect(summaries.some((item) => item.id === id && item.title === "新版改名后")).toBe(
+      true
+    )
+    const detail = await getJourney(context, id)
+    expect(detail?.events).toHaveLength(2)
+
+    // Verify persisted rows in PostgreSQL retain transit.routeState = "EMPTY"
+    // so an older build reading list/detail/revision does not fail strict schema checks.
+    const storedDetail = await prisma.journey.findUniqueOrThrow({
+      where: { id },
+      select: { snapshotJson: true },
+    })
+    const storedList = await prisma.journey.findMany({
+      where: { ownerId: context.userId, deletedAt: null },
+      select: { id: true, snapshotJson: true },
+    })
+    const storedRevision = await prisma.journeyRevision.findUniqueOrThrow({
+      where: { journeyId_revision: { journeyId: id, revision: 3 } },
+      select: { snapshotJson: true },
+    })
+    const assertLegacyTransitReadable = (rawJson: string) => {
+      const parsed = JSON.parse(rawJson) as {
+        events: Array<{
+          category: string
+          transit?: { routeState?: string; route?: unknown }
+        }>
+      }
+      for (const event of parsed.events) {
+        if (event.category === "TRANSIT") {
+          expect(event.transit?.routeState).toBe("EMPTY")
+          expect(event.transit?.route).toBeUndefined()
+        }
+      }
+    }
+    assertLegacyTransitReadable(storedDetail.snapshotJson)
+    assertLegacyTransitReadable(storedRevision.snapshotJson)
+    for (const row of storedList) assertLegacyTransitReadable(row.snapshotJson)
   })
 })

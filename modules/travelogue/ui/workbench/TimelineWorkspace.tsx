@@ -8,7 +8,7 @@ import type {
   JourneyEvent,
   JourneySnapshot,
 } from "@/modules/domain/contracts"
-import { EventDetailsView } from "./WorkbenchSubpageRouter"
+import EventDetailsView from "./EventDetailsView"
 
 const EventTimeline = dynamic(() => import("../events/EventTimeline"), {
   ssr: false,

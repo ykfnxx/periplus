@@ -9,7 +9,7 @@ import { createReceiptActions } from "../application/receipts"
 import RecordingWorkbench, {
   type RecordingPanels,
 } from "../ui/workbench/RecordingWorkbench"
-import { UploadStatusBanner } from "../ui/workbench/EventStreamList"
+import UploadStatusBanner from "../ui/workbench/UploadStatusBanner"
 import DraftEntry from "./DraftEntry"
 import RevisionReload from "./RevisionReload"
 

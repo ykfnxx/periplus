@@ -62,7 +62,8 @@ interface RecordingState {
 export function createRecordingStore(
   journeyId: string,
   api: RecordingApi,
-  initialJourney?: JourneySnapshot
+  initialJourney?: JourneySnapshot,
+  options: { onJourneySaved?: (journey: JourneySnapshot) => void } = {}
 ) {
   let writes: Promise<unknown> = Promise.resolve()
   let uploads: Promise<unknown> = Promise.resolve()
@@ -136,7 +137,11 @@ export function createRecordingStore(
             set({ loading: false })
             return
           }
+          const previousRevision = get().journey?.revision ?? 0
           acceptJourney(journey)
+          if (journey.revision > previousRevision) {
+            options.onJourneySaved?.(journey)
+          }
           set({ loading: false, conflict: false })
         }
       } catch (cause) {
@@ -164,6 +169,10 @@ export function createRecordingStore(
             set({ pendingMutationKey: null })
             if (disposed) throw new Error("旅程页面已关闭。")
             acceptJourney(result.journey)
+            options.onJourneySaved?.(result.journey)
+            set((state) => ({
+              directory: { ...state.directory, loaded: false },
+            }))
             if (previous.idempotencyKey === idempotencyKey) return result
           }
           const journey = get().journey
@@ -180,6 +189,10 @@ export function createRecordingStore(
           set({ pendingMutationKey: null })
           if (disposed) throw new Error("旅程页面已关闭。")
           acceptJourney(result.journey)
+          options.onJourneySaved?.(result.journey)
+          set((state) => ({
+            directory: { ...state.directory, loaded: false },
+          }))
           return result
         } catch (cause) {
           const conflict =
