@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
-import { ThemeProvider } from "next-themes"
 import "./globals.css"
 
 const inter = localFont({
@@ -46,18 +45,8 @@ export default function RootLayout({
     <html
       lang="zh-CN"
       className={`${inter.variable} ${uiChinese.variable} ${noto.variable}`}
-      suppressHydrationWarning
     >
-      <body className="font-sans antialiased">
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-        >
-          {children}
-        </ThemeProvider>
-      </body>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   )
 }

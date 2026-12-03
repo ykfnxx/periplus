@@ -21,7 +21,6 @@ export const periplusColors = {
   mapLand: "#dfe6e3",
   mapMarker: "#984527",
   mapRoute: "#9f4308",
-  routeBlue: "#5fb7ff",
   journalCanvas: "#faf8f3",
   journalCanvasRecess: "#eee9df",
   journalCanvasLine: "#d8d1c4",
@@ -48,29 +47,28 @@ export const periplusColors = {
   photoStage: "#141210",
 } as const
 
-export interface TransportEdgeStyle {
+interface TransportEdgeStyle {
   color: string
   strokeStyle: "solid" | "dashed"
   dasharray?: number[]
 }
 
-export const defaultTransportEdgeStyle: TransportEdgeStyle = {
-  color: periplusColors.routeBlue,
+const defaultTransportEdgeStyle: TransportEdgeStyle = {
+  color: "#5fb7ff",
   strokeStyle: "solid",
 }
 
 // CAR / TAXI / RENTAL 走默认样式（routeBlue 实线）
-export const transportEdgeStyles: Partial<
-  Record<TransportMode, TransportEdgeStyle>
-> = {
-  FLIGHT: { color: "#a78bfa", strokeStyle: "dashed", dasharray: [10, 8] },
-  TRAIN: { color: "#48c9a9", strokeStyle: "solid" },
-  SUBWAY: { color: periplusColors.coral, strokeStyle: "solid" },
-  BUS: { color: "#f0b45c", strokeStyle: "solid" },
-  WALK: { color: "#7fb069", strokeStyle: "dashed", dasharray: [4, 8] },
-}
+const transportEdgeStyles: Partial<Record<TransportMode, TransportEdgeStyle>> =
+  {
+    FLIGHT: { color: "#a78bfa", strokeStyle: "dashed", dasharray: [10, 8] },
+    TRAIN: { color: "#48c9a9", strokeStyle: "solid" },
+    SUBWAY: { color: periplusColors.coral, strokeStyle: "solid" },
+    BUS: { color: "#f0b45c", strokeStyle: "solid" },
+    WALK: { color: "#7fb069", strokeStyle: "dashed", dasharray: [4, 8] },
+  }
 
-export function getTransportEdgeStyle(
+function getTransportEdgeStyle(
   transportMode?: TransportMode
 ): TransportEdgeStyle {
   return (

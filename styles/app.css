@@ -1,36 +1,4 @@
-body {
-  min-height: 100dvh;
-  color: var(--color-journal-ink);
-  background: var(--color-journal-canvas);
-  font-family: var(--font-sans);
-}
-
-[data-kumo-component="Button"] {
-  font-family: var(--font-sans);
-  font-weight: 500;
-  box-shadow: none;
-}
-
-/* 工作台全局隐藏滚动条，保留原生滚轮与触控惯性滚动 */
-*,
-.scrollbar-hidden {
-  scrollbar-width: none !important;
-  -ms-overflow-style: none;
-}
-
-*::-webkit-scrollbar,
-.scrollbar-hidden::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  [data-kumo-component],
-  [data-kumo-part] {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
   .journal-workbench *,
   .journal-dialog * {
     scroll-behavior: auto;
@@ -465,14 +433,6 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-}
-
-.journal-card-city {
-  margin: 0;
-  color: var(--color-journal-amber);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 600;
 }
 
 .journal-event-title {
@@ -956,17 +916,6 @@ body {
   font-weight: 600;
 }
 
-.cards-weather-info {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.cards-weather-info strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .cards-info-popover .journal-weather-source {
   font-size: 12px;
   line-height: 18px;
@@ -1053,14 +1002,6 @@ body {
   padding: 14px 16px 24px;
 }
 
-.journal-event-heading {
-  min-height: 54px;
-  height: auto;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-journal-canvas-line);
-  background: var(--color-journal-canvas);
-}
-
 .journal-subpage.journal-composer {
   position: relative;
   isolation: isolate;
@@ -1120,10 +1061,6 @@ body {
 }
 .moments-choice-option:focus-within { outline: 2px solid var(--color-journal-accent); }
 
-.journal-composer-body {
-  padding: 14px 16px 24px;
-}
-
 .journal-composer textarea {
   font-size: 14px;
   line-height: 24px;
@@ -1137,11 +1074,6 @@ body {
 .journal-library .journal-map-controls {
   top: auto;
   bottom: 24px;
-}
-
-.journal-atlas-selector .journal-journey-trigger,
-.journal-atlas-add {
-  box-shadow: var(--shadow-periplus-soft);
 }
 
 .journal-directory {
@@ -1169,15 +1101,6 @@ body {
     opacity: 1;
     pointer-events: auto;
   }
-}
-
-.journal-add {
-  min-height: 44px;
-  justify-content: center;
-  gap: 8px;
-  border: 0;
-  border-radius: 14px;
-  font-size: 14px;
 }
 
 .journal-map-controls {
@@ -1567,41 +1490,9 @@ body {
   opacity: 0.9;
 }
 
-.journal-entry section {
-  padding: 20px;
-  border-radius: 18px;
-}
-
-.journal-entry h1 {
-  font-family: var(--font-editorial);
-  font-size: 28px;
-  line-height: 36px;
-  font-weight: 700;
-}
-
-.journal-entry h1 + p,
 .journal-workbench > p {
   color: var(--color-journal-muted);
-}
-
-.journal-workbench > p {
   background: var(--color-journal-glass);
-}
-
-.journal-entry section > p {
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 22px;
-}
-
-.journal-entry-fields {
-  margin-top: 20px;
-}
-
-.journal-entry-fields > .grid > [data-kumo-component="Button"] {
-  width: 100%;
-  min-height: 44px;
-  justify-content: center;
 }
 
 .journal-drafts > div {
@@ -1789,9 +1680,6 @@ body {
   .journal-workbench .journal-panel.journal-sheet[data-sheet-snap="full"] {
     border-radius: 0;
     border-top: 0;
-  }
-  .journal-entry {
-    padding-inline: 16px;
   }
   .journal-dialog:not(.journal-composer):not(.journal-event-details):not(
       .journal-photo-viewer

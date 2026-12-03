@@ -226,7 +226,17 @@ describe("Journey sharing with PostgreSQL and real object storage", () => {
     const response = await photoRequest(token(published), photo.id)
     expect(response.status).toBe(200)
     expect(Buffer.from(await response.arrayBuffer())).toEqual(png)
-    expect(response.headers.get("cache-control")).toContain("no-store")
+    expect(response.headers.get("cache-control")).toBe("private, no-cache")
+    const etag = response.headers.get("etag")
+    expect(etag).toBe(`"${photo.checksum}"`)
+    const cached = await publicPhoto(
+      new Request("http://localhost/image", {
+        headers: { "if-none-match": etag! },
+      }),
+      { params: Promise.resolve({ token: token(published), assetId: photo.id }) }
+    )
+    expect(cached.status).toBe(304)
+    expect(cached.headers.get("etag")).toBe(etag)
     expect((await photoRequest(token(published), receipt.id)).status).toBe(404)
     expect(
       (await photoRequest("unknown", photo.id)).headers.get("cache-control")
@@ -308,6 +318,14 @@ describe("Journey sharing with PostgreSQL and real object storage", () => {
       (await DELETE(request(input, "DELETE"), params(journey.id))).status
     ).toBe(200)
     expect(await getPublicShare(token(first))).toBeNull()
+    const staleRevalidate = await publicPhoto(
+      new Request("http://localhost/image", {
+        headers: { "if-none-match": `"${photo.checksum}"` },
+      }),
+      { params: Promise.resolve({ token: token(first), assetId: photo.id }) }
+    )
+    expect(staleRevalidate.status).toBe(404)
+    expect(staleRevalidate.headers.get("cache-control")).toContain("no-store")
     expect((await photoRequest(token(first), photo.id)).status).toBe(404)
     expect(
       (await PUT(request(write(journey, first.version)), params(journey.id)))

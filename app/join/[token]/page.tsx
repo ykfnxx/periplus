@@ -1,3 +1,4 @@
+import "@/styles/app.css"
 import { getCurrentUser } from "@/modules/auth/server/context"
 import JoinJourney from "@/modules/travelogue/react/JoinJourneyController"
 

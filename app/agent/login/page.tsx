@@ -1,3 +1,4 @@
+import "@/styles/app.css"
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider"
 import { periplusServerConfig } from "@/config/periplus.server"
 import { signedOAuthQuery } from "@/modules/agent/server/authorization"

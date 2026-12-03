@@ -1,3 +1,4 @@
+import "@/styles/app.css"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { isAPIError } from "better-auth/api"

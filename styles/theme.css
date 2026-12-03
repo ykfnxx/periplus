@@ -21,21 +21,8 @@
   --color-map-land: #dfe6e3;
   --color-map-marker: #984527;
   --color-map-route: #9f4308;
-  --color-route-blue: #5fb7ff;
-  --color-route-blue-soft: #edf3f5;
-  --color-route-blue-pending: #9dd8ff;
   --color-route-summary: #dce5d2;
   --color-selected-soft: #fff4ea;
-  --color-marker-orange: #ff8a4c;
-  --color-marker-mint: #48c9a9;
-  --color-marker-yellow: #ffd166;
-  --color-marker-violet: #a78bfa;
-  --color-marker-coral: #ef6f6c;
-  --color-marker-sky: #3b82f6;
-  --color-marker-lime: #65a30d;
-  --color-marker-pink: #db5f9a;
-  --color-marker-indigo: #6366f1;
-  --color-marker-turquoise: #0d9488;
 
   /* ink 标准 alpha 档：描边/底色用 5/10/15，更深的蒙层用 20/30/40/70 */
   --color-ink-5: rgb(31 28 24 / 5%);

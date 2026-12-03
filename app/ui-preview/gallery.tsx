@@ -1,4 +1,8 @@
 "use client"
+import "@/styles/app.css"
+import "@/styles/moments-composer.css"
+import "@/styles/moments-wheel.css"
+import "@/styles/moments-map.css"
 import { useState } from "react"
 import RecordingWorkbench from "@/modules/travelogue/ui/workbench/RecordingWorkbench.preview"
 import EventEditor from "@/modules/travelogue/ui/events/EventEditor.preview"

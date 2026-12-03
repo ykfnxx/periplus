@@ -1,3 +1,7 @@
+import "@/styles/app.css"
+import "@/styles/moments-composer.css"
+import "@/styles/moments-wheel.css"
+import "@/styles/moments-map.css"
 import { periplusServerConfig } from "@/config/periplus.server"
 import { redirect } from "next/navigation"
 import { getCurrentUser } from "@/modules/auth/server/context"

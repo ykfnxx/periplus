@@ -392,8 +392,28 @@ describe.sequential("OpenDAL resource service", () => {
     keys.add(record.storageKey)
     const read = await readAsset(request(), params(dto.id))
     expect(read.headers.get("content-disposition")).toContain("attachment;")
+    expect(read.headers.get("cache-control")).toBe("private, no-cache")
+    const etag = read.headers.get("etag")
+    expect(etag).toBe(`"${record.checksum}"`)
     expect(await read.text()).toBe("pdf-content")
+    const revalidated = await readAsset(
+      new NextRequest("http://localhost/api/assets/file", {
+        headers: { "if-none-match": etag! },
+      }),
+      params(dto.id)
+    )
+    expect(revalidated.status).toBe(304)
     setTestAuthContext(other)
+    expect(
+      (
+        await readAsset(
+          new NextRequest("http://localhost/api/assets/file", {
+            headers: { "if-none-match": etag! },
+          }),
+          params(dto.id)
+        )
+      ).status
+    ).toBe(403)
     expect((await readAsset(request("bytes=0-1"), params(dto.id))).status).toBe(
       403
     )
@@ -401,6 +421,16 @@ describe.sequential("OpenDAL resource service", () => {
     expect(await (await listAssets()).json()).toEqual([])
     setTestAuthContext(owner)
     expect((await deleteAsset(request(), params(dto.id))).status).toBe(200)
+    expect(
+      (
+        await readAsset(
+          new NextRequest("http://localhost/api/assets/file", {
+            headers: { "if-none-match": etag! },
+          }),
+          params(dto.id)
+        )
+      ).status
+    ).toBe(404)
     expect((await readAsset(request("bytes=0-1"), params(dto.id))).status).toBe(
       404
     )

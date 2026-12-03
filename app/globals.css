@@ -1,8 +1,36 @@
 @import "tailwindcss";
-@import "maplibre-gl/dist/maplibre-gl.css";
 @import "../components/kumo/styles/kumo.css";
 @import "../styles/theme.css";
-@import "../styles/app.css";
-@import "../styles/moments-composer.css";
-@import "../styles/moments-wheel.css";
-@import "../styles/moments-map.css";
+
+body {
+  min-height: 100dvh;
+  color: var(--color-journal-ink);
+  background: var(--color-journal-canvas);
+  font-family: var(--font-sans);
+}
+
+[data-kumo-component="Button"] {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+/* 全局隐藏滚动条，保留原生滚轮与触控惯性滚动 */
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-kumo-component],
+  [data-kumo-part] {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
