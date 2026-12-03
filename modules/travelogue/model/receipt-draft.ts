@@ -1,10 +1,20 @@
-import {
-  receiptFieldsSchema,
-  type ReceiptFields,
-} from "@/modules/domain/contracts/receipts"
+import type { ReceiptFields } from "@/modules/domain/contracts/receipts"
 import { receiptCardTotal, receiptTotal } from "@/modules/domain/formatting"
 
 export { receiptCardTotal, receiptTotal }
+
+const RECEIPT_AMOUNT_RE = /^\d{1,12}(?:\.\d{1,4})?$/
+const RECEIPT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const RECEIPT_CURRENCY_RE = /^[A-Z]{3}$/
+
+function isValidCalendarDate(value: string) {
+  if (!RECEIPT_DATE_RE.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return (
+    Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+  )
+}
 
 // Form amounts remain strings while typing; conversion happens on confirmation.
 export type ReceiptFormValues = {
@@ -32,26 +42,37 @@ export function receiptFormValues(fields: ReceiptFields): ReceiptFormValues {
 export function confirmedReceiptFields(
   value: ReceiptFormValues
 ): ReceiptFields {
-  const result = receiptFieldsSchema.safeParse({
-    merchant: value.merchant.trim() || null,
-    date: value.date || null,
-    total: value.total.trim() || null,
-    currency: value.currency.trim().toUpperCase() || null,
-    items: value.items.map((item) => ({
-      name: item.name.trim(),
-      quantity: item.quantity.trim() || null,
-      amount: item.amount.trim() || null,
-    })),
-  })
-  if (!result.success) {
-    const field = result.error.issues[0]?.path[0]
-    if (field === "total" || field === "items")
-      throw new Error("请检查消费明细和金额，金额使用数字及小数点填写。")
-    if (field === "currency")
-      throw new Error("币种请填写三个英文字母，例如 CNY。")
+  const merchant = value.merchant.trim() || null
+  const date = value.date || null
+  const total = value.total.trim() || null
+  const currency = value.currency.trim().toUpperCase() || null
+  const items = value.items.map((item) => ({
+    name: item.name.trim(),
+    quantity: item.quantity.trim() || null,
+    amount: item.amount.trim() || null,
+  }))
+
+  if (merchant !== null && merchant.length > 300)
     throw new Error("请检查店名与账单日期。")
-  }
-  return result.data
+  if (date !== null && !isValidCalendarDate(date))
+    throw new Error("请检查店名与账单日期。")
+  if (total !== null && !RECEIPT_AMOUNT_RE.test(total))
+    throw new Error("请检查消费明细和金额，金额使用数字及小数点填写。")
+  if (currency !== null && !RECEIPT_CURRENCY_RE.test(currency))
+    throw new Error("币种请填写三个英文字母，例如 CNY。")
+  if (
+    items.length > 200 ||
+    items.some(
+      (item) =>
+        item.name.length < 1 ||
+        item.name.length > 500 ||
+        (item.quantity !== null && item.quantity.length > 100) ||
+        (item.amount !== null && !RECEIPT_AMOUNT_RE.test(item.amount))
+    )
+  )
+    throw new Error("请检查消费明细和金额，金额使用数字及小数点填写。")
+
+  return { merchant, date, total, currency, items }
 }
 
 export type ReceiptReview = { assetId: string; values: ReceiptFormValues }

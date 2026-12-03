@@ -191,7 +191,9 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
 
     // Open photo subpage -> no duplicate 完成 button, only 返回
     fireEvent.click(screen.getByRole("button", { name: "整理照片" }))
-    expect(screen.getByRole("button", { name: "返回" })).toBeInTheDocument()
+    expect(
+      await screen.findByRole("button", { name: "返回" })
+    ).toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "完成" })
     ).not.toBeInTheDocument()
@@ -204,12 +206,15 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
 
     fireEvent.click(screen.getByRole("button", { name: "时间轴" }))
     expect(collapsedCurtainHeight).toBe(168)
+    const expandCurtain = await screen.findByRole("button", {
+      name: "展开事件卡片",
+    })
     expect(
       screen.queryByRole("button", { name: "全屏阅读事件" })
     ).not.toBeInTheDocument()
 
     // Open timeline curtain card -> top switcher hides
-    fireEvent.click(screen.getByRole("button", { name: "展开事件卡片" }))
+    fireEvent.click(expandCurtain)
     expect(switcher).toHaveAttribute("data-hidden", "true")
   })
 

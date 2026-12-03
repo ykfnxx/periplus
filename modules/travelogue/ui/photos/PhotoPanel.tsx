@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useRef, useState, type ReactNode } from "react"
-import { useReducedMotion } from "motion/react"
+import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 import { DragDropProvider, PointerSensor, KeyboardSensor } from "@dnd-kit/react"
 import { PointerActivationConstraints } from "@dnd-kit/dom"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
@@ -51,7 +51,7 @@ function SortablePhoto({
   canSort: boolean
   children: ReactNode
 }) {
-  const reduced = useReducedMotion()
+  const reduced = usePrefersReducedMotion()
   const { ref, handleRef, isDragging } = useSortable({
     id,
     index,

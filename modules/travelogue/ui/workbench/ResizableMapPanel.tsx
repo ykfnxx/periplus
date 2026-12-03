@@ -1,6 +1,12 @@
 "use client"
 
-import { useRef, useState, type CSSProperties, type ReactNode } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
 import { Group, Panel, Separator } from "react-resizable-panels"
 import useRecordingViewport from "./useRecordingViewport"
 
@@ -102,6 +108,16 @@ export default function ResizableMapPanel({
 }) {
   const { desktop, height } = useRecordingViewport()
   const [measuredWidth, setMeasuredWidth] = useState(width)
+  const commitWidthTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onWidthRef = useRef(onWidth)
+  useEffect(() => {
+    onWidthRef.current = onWidth
+  }, [onWidth])
+  useEffect(() => {
+    return () => {
+      if (commitWidthTimer.current) clearTimeout(commitWidthTimer.current)
+    }
+  }, [])
   const [liveHeight, setLiveHeight] = useState<number | null>(null)
   const liveHeightRef = useRef<number | null>(null)
   const dragOrigin = useRef<{
@@ -169,8 +185,15 @@ export default function ResizableMapPanel({
             minSize={360}
             maxSize={540}
             onResize={(size) => {
-              setMeasuredWidth(size.inPixels)
-              onWidth?.(size.inPixels)
+              const next = Math.round(size.inPixels)
+              setMeasuredWidth(next)
+              if (commitWidthTimer.current)
+                clearTimeout(commitWidthTimer.current)
+              // Defer map inset commits until desktop panel drag settles.
+              commitWidthTimer.current = setTimeout(() => {
+                commitWidthTimer.current = null
+                onWidthRef.current?.(next)
+              }, 140)
             }}
           ></Panel>
           <Separator

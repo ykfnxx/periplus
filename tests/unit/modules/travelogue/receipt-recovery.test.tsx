@@ -245,7 +245,9 @@ describe("receipt recovery", () => {
       fireEvent.click(
         screen.getByRole("button", { name: "查看茶馆的账单详情" })
       )
-      const detail = within(screen.getByRole("dialog", { name: "账单详情" }))
+      const detail = within(
+        await screen.findByRole("dialog", { name: "账单详情" })
+      )
       fireEvent.click(detail.getByRole("button", { name: "编辑账单" }))
       fireEvent.change(detail.getByLabelText("店名"), {
         target: { value: "我的核对内容" },
@@ -317,7 +319,7 @@ describe("event draft conflict recovery", () => {
     )
     fireEvent.contextMenu(screen.getByRole("article", { name: "喝茶" }))
     fireEvent.click(await screen.findByRole("menuitem", { name: /^编辑$/ }))
-    fireEvent.change(screen.getByLabelText("记录正文"), {
+    fireEvent.change(await screen.findByLabelText("记录正文"), {
       target: { value: "重读之前的草稿" },
     })
     persisted = structuredClone(persisted)

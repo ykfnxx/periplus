@@ -4,13 +4,16 @@
 import {
   createContext,
   useContext,
+  useEffect,
+  useRef,
+  useState,
   type ComponentPropsWithoutRef,
   type CSSProperties,
   type ReactNode,
 } from "react"
-import { motion, useReducedMotion } from "motion/react"
 import { Dialog as DialogBase } from "@base-ui/react/dialog"
 import { AlertDialog as AlertDialogBase } from "@base-ui/react/alert-dialog"
+import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 import { LayerCard } from "../layer-card"
 import { cn } from "../../utils/cn"
 import { resolveVariant } from "../../utils/resolve-variant"
@@ -229,7 +232,27 @@ function DialogContent({
   onMotionComplete,
   backdropClassName,
 }: DialogProps) {
-  const reducedMotion = useReducedMotion()
+  const reducedMotion = usePrefersReducedMotion()
+  const [entered, setEntered] = useState(reducedMotion)
+  const onCompleteRef = useRef(onMotionComplete)
+  useEffect(() => {
+    onCompleteRef.current = onMotionComplete
+  }, [onMotionComplete])
+  useEffect(() => {
+    if (reducedMotion) return
+    const frame = requestAnimationFrame(() => setEntered(true))
+    return () => cancelAnimationFrame(frame)
+  }, [reducedMotion])
+  useEffect(() => {
+    if (!closing) return
+    if (reducedMotion) {
+      onCompleteRef.current?.()
+      return
+    }
+    const timer = setTimeout(() => onCompleteRef.current?.(), 200)
+    return () => clearTimeout(timer)
+  }, [closing, reducedMotion])
+
   const role = useDialogRole()
   const contextContainer = usePortalContainer()
   const container = containerProp ?? contextContainer ?? undefined
@@ -240,46 +263,29 @@ function DialogContent({
     role === "alertdialog" ? AlertDialogBase.Backdrop : DialogBase.Backdrop
   const BasePopup =
     role === "alertdialog" ? AlertDialogBase.Popup : DialogBase.Popup
+  const visible = entered && !closing
 
   return (
     <BasePortal container={container} className="relative z-50">
       <BaseBackdrop
-        render={
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: closing ? 0 : 1 }}
-            transition={{ duration: reducedMotion ? 0 : 0.2 }}
-          />
-        }
-        className={cn("fixed inset-0 bg-ink-70", backdropClassName)}
+        className={cn(
+          "fixed inset-0 bg-ink-70 transition-opacity duration-200 motion-reduce:transition-none",
+          visible ? "opacity-100" : "opacity-0",
+          backdropClassName
+        )}
       />
       <LayerCard
-        render={
-          <BasePopup
-            render={
-              <motion.div
-                initial={{
-                  opacity: 0,
-                  scale: reducedMotion ? 1 : 0.96,
-                  y: reducedMotion ? 0 : 12,
-                }}
-                animate={{
-                  opacity: closing ? 0 : 1,
-                  scale: closing && !reducedMotion ? 0.96 : 1,
-                  y: closing && !reducedMotion ? 12 : 0,
-                }}
-                transition={{
-                  duration: reducedMotion ? 0 : 0.2,
-                  ease: [0.2, 0.8, 0.2, 1],
-                }}
-                onAnimationComplete={() => {
-                  if (closing) onMotionComplete?.()
-                }}
-              />
-            }
-          />
-        }
-        className={cn(dialogVariants({ size }), className)}
+        render={<BasePopup />}
+        className={cn(
+          dialogVariants({ size }),
+          "transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
+          visible
+            ? "opacity-100 scale-100"
+            : reducedMotion
+              ? "opacity-0"
+              : "opacity-0 scale-95",
+          className
+        )}
         style={
           {
             "--tw-shadow":

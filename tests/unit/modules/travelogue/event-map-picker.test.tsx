@@ -20,19 +20,17 @@ import { transitJourneyFixture } from "@/tests/fixtures/journey"
 
 const sampleJourney = transitJourneyFixture("map-user")
 
-vi.mock("next/dynamic", () => ({
-  default:
-    () =>
-    ({ onPick, picking, insets }: ComponentProps<typeof RecordMap>) => (
-      <button
-        type="button"
-        data-insets={JSON.stringify(insets)}
-        disabled={!picking}
-        onClick={() => onPick?.({ lat: 30.26, lng: 120.15 }, "断桥")}
-      >
-        地图上的断桥
-      </button>
-    ),
+vi.mock("@/modules/travelogue/ui/map/RecordMap", () => ({
+  default: ({ onPick, picking, insets }: ComponentProps<typeof RecordMap>) => (
+    <button
+      type="button"
+      data-insets={JSON.stringify(insets)}
+      disabled={!picking}
+      onClick={() => onPick?.({ lat: 30.26, lng: 120.15 }, "断桥")}
+    >
+      地图上的断桥
+    </button>
+  ),
 }))
 
 beforeEach(() => {
@@ -81,7 +79,7 @@ it.each([390, 1280])(
     const panel = screen.getByRole("region", { name: "旅程面板" })
     const originalSnap = panel.getAttribute("data-sheet-snap")
     if (width === 390) expect(originalSnap).toBe("full")
-    const title = screen.getByLabelText("记录标题")
+    const title = await screen.findByLabelText("记录标题")
     fireEvent.change(title, { target: { value: "下雨时的桥" } })
     const input = panel.querySelector('input[type="file"]')!
     fireEvent.change(input, {
@@ -202,7 +200,7 @@ it("preserves an existing event's edits when returning from a replacement pin", 
     />
   )
   fireEvent.click(screen.getByRole("button", { name: "编辑西湖" }))
-  const title = screen.getByLabelText("记录标题")
+  const title = await screen.findByLabelText("记录标题")
   fireEvent.change(title, { target: { value: "下雨的下午" } })
   const location = screen.getByRole("button", { name: "西湖" })
   location.focus()

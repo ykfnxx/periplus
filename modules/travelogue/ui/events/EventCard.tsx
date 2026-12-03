@@ -1,9 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { ContextMenu } from "@base-ui/react/context-menu"
 import { useSortable } from "@dnd-kit/react/sortable"
-import { motion, useReducedMotion } from "motion/react"
 import {
   ArrowUpRight,
   Clock3,
@@ -12,6 +11,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react"
+import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 import type {
   JourneyEvent,
   EventWeather as Weather,
@@ -28,7 +28,7 @@ import { ExpensePills, InlineReceiptBreakdown } from "../receipts/ReceiptCard"
 import TransitEventCard from "./TransitEventCard"
 import UserSource from "../workbench/UserSource"
 
-export default function EventCard({
+function EventCard({
   entry,
   weather,
   index,
@@ -52,15 +52,14 @@ export default function EventCard({
   canRemove: boolean
   canMove: boolean
   moveDisabled: boolean
-  onReceipt: (assetId: string) => void
-  onAddReceipt?: () => void
-  onSelect: () => void
-  onExpand: (index?: number) => void
-  onEdit: () => void
-  onRemove: () => void
-  onRead: () => void
+  onReceipt: (eventId: string, assetId: string) => void
+  onSelect: (eventId: string) => void
+  onExpand: (eventId: string, index?: number) => void
+  onEdit: (eventId: string) => void
+  onRemove: (entry: JourneyEvent) => void
+  onRead: (eventId: string) => void
 }) {
-  const reduced = useReducedMotion()
+  const reduced = usePrefersReducedMotion()
   const [menuOpen, setMenuOpen] = useState(false)
   const [openReceiptId, setOpenReceiptId] = useState<string | null>(null)
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -124,7 +123,7 @@ export default function EventCard({
       onOpenChange={setMenuOpen}
     >
       <ContextMenu.Trigger
-        render={<motion.article animate={{ opacity: isDragging ? 0.65 : 1 }} />}
+        render={<article />}
         ref={canMove ? ref : undefined}
         id={`record-${entry.id}`}
         data-record-id={entry.id}
@@ -179,13 +178,13 @@ export default function EventCard({
             !isDragging &&
             !(event.target as HTMLElement).closest("button, a, input")
           )
-            onSelect()
+            onSelect(entry.id)
         }}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget || isDragging) return
           if (event.key === "Enter") {
             event.preventDefault()
-            onSelect()
+            onSelect(entry.id)
           }
           if (
             event.key === "ContextMenu" ||
@@ -202,10 +201,14 @@ export default function EventCard({
             )
           }
         }}
-        className={`journal-card ${transit ? "journal-card-transit" : horizontal ? "journal-card-horizontal" : "journal-card-portrait"} relative scroll-mt-3 outline-offset-4 ${canMove && !moveDisabled ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
+        className={`journal-card ${transit ? "journal-card-transit" : horizontal ? "journal-card-horizontal" : "journal-card-portrait"} relative scroll-mt-3 outline-offset-4 transition-opacity duration-150 motion-reduce:transition-none ${isDragging ? "opacity-65" : "opacity-100"} ${canMove && !moveDisabled ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
       >
         {hasCover && (
-          <EventCover event={entry} title={title} onOpen={onExpand} />
+          <EventCover
+            event={entry}
+            title={title}
+            onOpen={(photoIndex) => onExpand(entry.id, photoIndex)}
+          />
         )}
         <div className="journal-card-content">
           {transit ? (
@@ -227,7 +230,7 @@ export default function EventCard({
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
                         event.stopPropagation()
-                        onEdit()
+                        onEdit(entry.id)
                       }}
                     >
                       <Pencil size={14} />
@@ -241,7 +244,7 @@ export default function EventCard({
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation()
-                      onRead()
+                      onRead(entry.id)
                     }}
                   >
                     <ArrowUpRight size={15} />
@@ -268,7 +271,7 @@ export default function EventCard({
                 <InlineReceiptBreakdown
                   receipt={openReceipt}
                   variant="transit"
-                  onOpenDetails={() => onReceipt(openReceipt.assetId)}
+                  onOpenDetails={() => onReceipt(entry.id, openReceipt.assetId)}
                 />
               )}
             </>
@@ -298,7 +301,7 @@ export default function EventCard({
                     aria-label={`展开${title}的详情`}
                     onClick={(event) => {
                       event.stopPropagation()
-                      onRead()
+                      onRead(entry.id)
                     }}
                   >
                     {title}
@@ -314,7 +317,7 @@ export default function EventCard({
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
                         event.stopPropagation()
-                        onEdit()
+                        onEdit(entry.id)
                       }}
                     >
                       <Pencil size={14} />
@@ -328,7 +331,7 @@ export default function EventCard({
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation()
-                      onRead()
+                      onRead(entry.id)
                     }}
                   >
                     <ArrowUpRight size={15} />
@@ -351,7 +354,7 @@ export default function EventCard({
               {openReceipt && (
                 <InlineReceiptBreakdown
                   receipt={openReceipt}
-                  onOpenDetails={() => onReceipt(openReceipt.assetId)}
+                  onOpenDetails={() => onReceipt(entry.id, openReceipt.assetId)}
                 />
               )}
             </>
@@ -368,7 +371,7 @@ export default function EventCard({
             {canEdit && (
               <ContextMenu.Item
                 className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 outline-none data-highlighted:bg-journal-paper-soft"
-                onClick={onEdit}
+                onClick={() => onEdit(entry.id)}
               >
                 <Pencil size={15} />
                 编辑
@@ -377,7 +380,7 @@ export default function EventCard({
             {canRemove && (
               <ContextMenu.Item
                 className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-coral outline-none data-highlighted:bg-journal-paper-soft"
-                onClick={onRemove}
+                onClick={() => onRemove(entry)}
               >
                 <Trash2 size={15} />
                 删除
@@ -389,3 +392,5 @@ export default function EventCard({
     </ContextMenu.Root>
   )
 }
+
+export default memo(EventCard)

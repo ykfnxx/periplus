@@ -19,7 +19,6 @@ import type { MapPhoto } from "../map/usePhotoMapLayer"
 import useRecordingViewport from "../workbench/useRecordingViewport"
 import MapControls from "../map/MapControls"
 import { useConfirmation } from "../../../../components/ui/Modal"
-import PhotoViewer from "../photos/PhotoViewer"
 import ResizableMapPanel, {
   MOBILE_PARTIAL_SHEET_RATIO,
   mobileSheetHeight,
@@ -27,6 +26,9 @@ import ResizableMapPanel, {
 } from "../workbench/ResizableMapPanel"
 
 const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
+const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
+  ssr: false,
+})
 
 export type JourneyLibraryItem = JourneySummary
 const emptyPhotos: AtlasPhoto[] = []

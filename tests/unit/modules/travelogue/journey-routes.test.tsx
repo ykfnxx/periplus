@@ -9,6 +9,8 @@ function mapFixture() {
   return {
     addSource: vi.fn(),
     addLayer: vi.fn(),
+    setPaintProperty: vi.fn(),
+    moveLayer: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
     getLayer: vi.fn(() => true),
@@ -71,4 +73,45 @@ it("does not invent a connector when an event lacks endpoint coordinates", () =>
     useJourneyRoutes(map as unknown as Map, journey.events, null)
   )
   expect(map.addSource).not.toHaveBeenCalled()
+})
+
+it("updates route selection styling in-place without rebuilding sources or layers", () => {
+  const map = mapFixture()
+  const journey = transitJourneyFixture()
+  journey.events[1].transit!.fromLocation = {
+    name: "杭州",
+    address: null,
+    coordinates: { lng: 120.149, lat: 30.243, coordinateSystem: "GCJ02" },
+  }
+  journey.events[1].transit!.toLocation = {
+    name: "上海",
+    address: null,
+    coordinates: { lng: 121.47, lat: 31.23, coordinateSystem: "GCJ02" },
+  }
+  const routeEventId = journey.events[1].id
+  const { rerender } = renderHook(
+    ({ selected, onSelect }) =>
+      useJourneyRoutes(map as unknown as Map, journey.events, selected, onSelect),
+    { initialProps: { selected: null as string | null, onSelect: vi.fn() } }
+  )
+  expect(map.addSource).toHaveBeenCalledTimes(1)
+  expect(map.removeSource).not.toHaveBeenCalled()
+
+  map.setPaintProperty.mockClear()
+  map.moveLayer.mockClear()
+  const nextSelect = vi.fn()
+  rerender({ selected: routeEventId, onSelect: nextSelect })
+
+  expect(map.addSource).toHaveBeenCalledTimes(1)
+  expect(map.removeSource).not.toHaveBeenCalled()
+  expect(map.setPaintProperty).toHaveBeenCalledWith(
+    `journey-route-${routeEventId}-standalone`,
+    "line-width",
+    7
+  )
+  expect(map.moveLayer).toHaveBeenCalledWith(
+    `journey-route-${routeEventId}-standalone`
+  )
+  map.on.mock.calls[0][2]()
+  expect(nextSelect).toHaveBeenCalledWith(routeEventId)
 })

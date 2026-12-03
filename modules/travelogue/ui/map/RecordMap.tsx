@@ -214,16 +214,22 @@ export default function RecordMap({
     onOpenPhotos,
     !picking
   )
+  const ordinalMarkersRef = useRef<
+    Array<{ eventId: string; button: HTMLButtonElement; marker: Marker }>
+  >([])
   useEffect(() => {
-    if (!map) return
-    const markers = points
+    if (!map) {
+      ordinalMarkersRef.current = []
+      return
+    }
+    const entries = points
       .filter(
         (point) => !photos.some((photo) => photo.eventId === point.eventId)
       )
       .map((point, index) => {
         const button = document.createElement("button")
         button.type = "button"
-        button.className = `periplus-map-marker periplus-map-marker--ordinal${point.eventId === selectedEventId ? " periplus-map-marker--selected" : ""}`
+        button.className = `periplus-map-marker periplus-map-marker--ordinal${point.eventId === latest.current.selectedEventId ? " periplus-map-marker--selected" : ""}`
         button.style.background = periplusColors.mapMarker
         button.textContent = String(point.ordinal || index + 1)
         button.setAttribute("aria-label", `地图地点：${point.title}`)
@@ -233,19 +239,31 @@ export default function RecordMap({
         button.onclick = (event) => {
           event.stopPropagation()
           if (latest.current.onPick) {
-            const entry = latest.current.events.find((item) => item.id === point.eventId)
+            const entry = latest.current.events.find(
+              (item) => item.id === point.eventId
+            )
             latest.current.onPick(
               { lat: point.lat, lng: point.lng },
               entry?.location?.name || point.title
             )
           } else latest.current.onSelect?.(point.eventId)
         }
-        return marker
+        return { eventId: point.eventId, button, marker }
       })
+    ordinalMarkersRef.current = entries
     return () => {
-      markers.forEach((marker) => marker.remove())
+      entries.forEach(({ marker }) => marker.remove())
+      ordinalMarkersRef.current = []
     }
-  }, [map, points, selectedEventId, photoMode, photos])
+  }, [map, points, photos])
+  useEffect(() => {
+    for (const { eventId, button } of ordinalMarkersRef.current) {
+      button.classList.toggle(
+        "periplus-map-marker--selected",
+        eventId === selectedEventId
+      )
+    }
+  }, [selectedEventId])
   useEffect(() => {
     const coordinate =
       context ||
