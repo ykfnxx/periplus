@@ -1,7 +1,7 @@
 import type {
   JourneySnapshot,
   JourneySummary,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 export function summarizeJourney(journey: JourneySnapshot): JourneySummary {
   const dates = journey.events
     .flatMap((event) => (event.date ? [event.date] : []))

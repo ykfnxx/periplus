@@ -3,7 +3,7 @@ import type {
   JourneyMember,
   JourneyInvitation,
   JourneyInvitationCreated,
-} from "@/modules/data-model/contracts/collaboration"
+} from "@/modules/domain/contracts/collaboration"
 import type { RecordingApi } from "../ports"
 export function createMembersSession(
   journeyId: string,

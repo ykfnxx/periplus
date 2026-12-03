@@ -9,10 +9,11 @@ import { Input } from "@/components/kumo/components/input/input"
 import type {
   JourneySummary,
   MapPhoto as AtlasPhoto,
-} from "@/modules/data-model/contracts/index"
+} from "@/modules/domain/contracts"
 import type { JourneyOpenRequest } from "../../contracts"
 import { atlasViewStore } from "../state/atlas-view-store"
-import { dateLabel, recordingCoordinateToMap } from "../formatting/display"
+import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
+import { dateLabel } from "@/modules/domain/formatting"
 import type { RecordMapRequest } from "../map/RecordMap"
 import type { MapPhoto } from "../map/usePhotoMapLayer"
 import useRecordingViewport from "../workbench/useRecordingViewport"

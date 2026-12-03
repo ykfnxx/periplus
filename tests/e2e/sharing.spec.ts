@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test"
 import type {
   JourneySnapshot,
   ShareStatus,
-} from "../../modules/data-model/contracts"
+} from "../../modules/domain/contracts"
 
 test("anonymous photos cannot bypass share revocation through the image optimizer", async ({
   request,

@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server"
-import {
-  AuthRequiredError,
-  PermissionDeniedError,
-  requireAdmin,
-} from "@/modules/auth/server/context"
+import { requireAdmin } from "@/modules/auth/server/context"
 import { listPhotosForOwner } from "@/modules/data/photos/photo-repository"
+import { authErrorResponse } from "@/modules/server/http"
 
 export async function GET(
   _request: Request,
@@ -16,15 +13,6 @@ export async function GET(
     const context = await requireAdmin()
     return NextResponse.json(await listPhotosForOwner(context, id))
   } catch (error) {
-    if (error instanceof AuthRequiredError) {
-      return NextResponse.json(
-        { error: "Authentication required" },
-        { status: 401 }
-      )
-    }
-    if (error instanceof PermissionDeniedError) {
-      return NextResponse.json({ error: error.message }, { status: 403 })
-    }
-    throw error
+    return authErrorResponse(error)
   }
 }

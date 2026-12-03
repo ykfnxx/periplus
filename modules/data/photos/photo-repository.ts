@@ -1,14 +1,14 @@
-import { isAdmin, type AuthContext } from "@/modules/auth/server/context"
+import { isAdmin, type AuthContext } from "@/modules/auth/server/types"
 import {
   listAssetRecords,
   type AssetRecord,
 } from "@/modules/data/assets/asset-repository"
+import { assetUrl, uploadResource } from "@/modules/data/assets/asset-service"
 import {
-  assetUrl,
-  removeResource,
-  uploadResource,
-} from "@/modules/data/assets/asset-service"
-import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR, type PhotoDto } from "@/types/photo"
+  PHOTO_MAX_BYTES,
+  PHOTO_SIZE_ERROR,
+  type PhotoDto,
+} from "@/modules/domain/photo"
 import { AssetInputError } from "@/modules/data/assets/asset-contract"
 import { readPhotoCoordinates } from "./photo-coordinates"
 
@@ -29,11 +29,6 @@ export function photoDto(context: AuthContext, photo: AssetRecord): PhotoDto {
   }
 }
 
-export async function listPhotos(context: AuthContext): Promise<PhotoDto[]> {
-  return (await listAssetRecords(context, { kind: "IMAGE" })).map((asset) =>
-    photoDto(context, asset)
-  )
-}
 export async function listPhotosForOwner(
   context: AuthContext,
   ownerId: string
@@ -42,6 +37,7 @@ export async function listPhotosForOwner(
     (asset) => photoDto(context, asset)
   )
 }
+
 export async function uploadPhotoResource(
   context: AuthContext,
   file: File,
@@ -78,7 +74,4 @@ export async function uploadPhotoResource(
     signal
   )
   return { photo: photoDto(context, result.asset), created: result.created }
-}
-export async function deletePhoto(context: AuthContext, id: string) {
-  return { deleted: await removeResource(context, id, "IMAGE") }
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
-import type { EventLocation } from "@/modules/data-model/contracts"
+import type { EventLocation } from "@/modules/domain/contracts"
 
 type PickTarget = "location" | "from" | "to"
 type PickResult = EventLocation | null | undefined

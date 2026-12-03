@@ -8,14 +8,14 @@ import {
 import { periplusServerConfig } from "@/config/periplus.server"
 import { prisma } from "@/modules/data/db/prisma"
 import {
-  journeySnapshotSchema,
+  parseStoredJourneySnapshot,
   eventWeatherSchema,
   sharedJourneySchema,
   type JourneySnapshot,
   type SharedJourney,
   type ShareWrite,
   type ShareRevoke,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { lockAssetRows } from "@/modules/data/assets/asset-repository"
 import { assetUrl } from "@/modules/data/assets/asset-service"
 import {
@@ -34,8 +34,8 @@ import { eventWeatherInput } from "@/modules/data/weather/weather-input"
 import {
   eventCardTimes,
   eventTransitDisplay,
-} from "@/modules/travelogue/model/event-card-display"
-import { receiptCardTotal } from "@/modules/travelogue/model/receipt-draft"
+  receiptCardTotal,
+} from "@/modules/domain/formatting"
 
 type Tx = Prisma.TransactionClient
 const photoIds = (journey: JourneySnapshot) => [
@@ -178,7 +178,7 @@ export async function getSharePreview(
   return prisma.$transaction(
     async (tx) => {
       const row = await ownedJourney(context, id, tx)
-      const journey = journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
+      const journey = parseStoredJourneySnapshot(row.snapshotJson)
       return {
         includeCosts,
         revision: row.revision,
@@ -224,7 +224,7 @@ export async function publishShare(
     throw new JourneyRevisionConflictError(
       "旅程已有新保存内容，请刷新预览后再发布。"
     )
-  const journey = journeySnapshotSchema.parse(JSON.parse(prepared.snapshotJson))
+  const journey = parseStoredJourneySnapshot(prepared.snapshotJson)
   if (!journey.events.length)
     throw new JourneyInputError("请先保存至少一条记录。")
   const ids = photoIds(journey)

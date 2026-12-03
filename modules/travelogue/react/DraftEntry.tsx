@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import DraftEntryView from "../ui/drafts/DraftEntry"
-import { recordingApi } from "../adapters/recording-http"
+import { recordingApi } from "../adapters/recording-api-client"
 import { createDraftLibrary } from "../application/draft-library"
 import { draftStorage, type DraftJourney } from "../adapters/draft-indexeddb"
 import { prepareOfflineDrafts } from "../adapters/offline"

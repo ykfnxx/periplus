@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { recordingResponse } from "@/modules/data/journeys/recording-http"
+import { recordingResponse } from "@/modules/server/http"
 import { getSharePreview } from "@/modules/data/sharing/share-service"
 import { z } from "zod"
 export const dynamic = "force-dynamic"

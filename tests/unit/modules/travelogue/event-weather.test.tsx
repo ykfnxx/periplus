@@ -11,11 +11,11 @@ import type {
   EventWeather,
   JourneySnapshot,
   JourneyWeatherResult,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import {
   recordingApi,
   type RecordingApi,
-} from "@/modules/travelogue/adapters/recording-http"
+} from "@/modules/travelogue/adapters/recording-api-client"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import WeatherStamp, {
   WeatherAttribution,

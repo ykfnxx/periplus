@@ -10,15 +10,15 @@ import type {
   SharePreview,
   ShareWrite,
   ShareRevoke,
-} from "@/modules/data-model/contracts/index"
-import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR, type PhotoDto } from "@/types/photo"
-import type { ReceiptExtraction } from "@/modules/data-model/contracts/receipts"
+} from "@/modules/domain/contracts"
+import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR, type PhotoDto } from "@/modules/domain/photo"
+import type { ReceiptExtraction } from "@/modules/domain/contracts/receipts"
 import type {
   JourneyMembers,
   JourneyInvitations,
   JourneyInvitationCreated,
   JourneyInvitationPreview,
-} from "@/modules/data-model/contracts/collaboration"
+} from "@/modules/domain/contracts/collaboration"
 
 import type { UploadProgress } from "../contracts"
 import { RecordingApiError, type RecordingApi } from "../ports"

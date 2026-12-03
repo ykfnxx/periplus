@@ -1,7 +1,7 @@
 "use client"
 import { useRef, useState } from "react"
 import ShareManager from "./ShareManager"
-import type { ShareStatus, SharePreview } from "@/modules/data-model/contracts"
+import type { ShareStatus, SharePreview } from "@/modules/domain/contracts"
 import type { PreviewVariant } from "../workbench/fixtures.preview"
 import "./sharing.css"
 export default function ShareManagerPreview({

@@ -1,6 +1,6 @@
 import { periplusServerConfig } from "@/config/periplus.server"
 import { prisma } from "@/modules/data/db/prisma"
-import type { AuthContext } from "./context"
+import type { AuthContext } from "./types"
 
 const developerId = "periplus-local-developer"
 

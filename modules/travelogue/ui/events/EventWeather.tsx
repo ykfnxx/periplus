@@ -13,7 +13,7 @@ import {
   Thermometer,
   type LucideIcon,
 } from "lucide-react"
-import type { EventWeather as Weather } from "@/modules/data-model/contracts/index"
+import type { EventWeather as Weather } from "@/modules/domain/contracts"
 
 // WMO interpretation: https://open-meteo.com/en/docs/historical-weather-api
 const conditions: Record<number, [string, LucideIcon]> = {

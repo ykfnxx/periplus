@@ -1,7 +1,6 @@
-import { routeMatchesCurrent } from "@/lib/journeys/planning"
 import { createHash } from "node:crypto"
 import type { Prisma } from "@prisma/client"
-import { isAdmin, type AuthContext } from "@/modules/auth/server/context"
+import { isAdmin, type AuthContext } from "@/modules/auth/server/types"
 import {
   type JourneySnapshot,
   type JourneyCommand,
@@ -10,7 +9,7 @@ import {
   type EventInput,
   MAX_PHOTO_CAPTION_LENGTH,
   eventTransitSchema,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { prisma } from "@/modules/data/db/prisma"
 import { JourneyInputError } from "./journey-repository"
 export function recordingId(journeyId: string, key: string, label: string) {
@@ -46,29 +45,12 @@ export function blankEvent(
   }
 }
 export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
-  const previousLocation = JSON.stringify(event.location)
   const clockChanged = (["date", "time", "timeZone"] as const).some(
     (field) => patch[field] !== undefined && patch[field] !== event[field]
   )
   const category =
     patch.category === undefined ? event.category : patch.category
   for (const [field, value] of Object.entries(patch)) {
-    if (field === "planning" && value !== null) {
-      event.planning = { ...event.planning, ...patch.planning }
-      continue
-    }
-    if (field === "hotel" && value !== null) {
-      if (!event.hotel || category !== "STAY")
-        throw new JourneyInputError(
-          "Choose a verified hotel before editing its details"
-        )
-      if (patch.hotel?.checkInNote === null) delete event.hotel.checkInNote
-      else
-        event.hotel = { ...event.hotel, ...patch.hotel } as NonNullable<
-          JourneyEvent["hotel"]
-        >
-      continue
-    }
     if (field === "transit" && value !== null) {
       if (category !== "TRANSIT")
         throw new JourneyInputError("Transit details require a transit event")
@@ -81,7 +63,6 @@ export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
         ...fields
       } = patch.transit!
       const transit: Record<string, unknown> = {
-        routeState: "EMPTY",
         ...event.transit,
         ...fields,
       }
@@ -97,82 +78,17 @@ export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
       if (durationText === null || durationText === "")
         delete transit.durationText
       else if (durationText !== undefined) transit.durationText = durationText
-      if (
-        (fromLocation !== undefined || toLocation !== undefined) &&
-        transit.route
-      ) {
-        transit.routeState = "ROUTE_STALE"
-        delete transit.route
-      }
       event.transit = eventTransitSchema.parse(transit)
       continue
     }
-    if (
-      value === null &&
-      [
-        "startAt",
-        "endAt",
-        "planning",
-        "hotel",
-        "transit",
-        "cuisine",
-        "bookingReference",
-      ].includes(field)
-    )
+    if (value === null && ["startAt", "endAt", "transit"].includes(field))
       delete (event as unknown as Record<string, unknown>)[field]
     else (event as unknown as Record<string, unknown>)[field] = value
   }
   // A resolved instant belongs to this local clock. An edit without a newly
   // resolved start must not retain the previous clock's instant.
   if (clockChanged && patch.startAt === undefined) delete event.startAt
-  if (JSON.stringify(event.location) !== previousLocation) {
-    if (event.planning)
-      for (const field of [
-        "placeId",
-        "provider",
-        "providerPlaceId",
-        "coverImageUrl",
-      ] as const)
-        delete event.planning[field]
-    delete event.hotel
-  }
-  if (event.category !== "STAY") delete event.hotel
   if (event.category !== "TRANSIT") delete event.transit
-}
-function validateTransitReferences(
-  journey: JourneySnapshot,
-  event: JourneyEvent,
-  input: EventInput
-) {
-  if (!input.transit) return
-  for (const id of [input.transit.fromEventId, input.transit.toEventId]) {
-    if (
-      id !== undefined &&
-      (id === event.id || !journey.events.some((item) => item.id === id))
-    )
-      throw new JourneyInputError(
-        "Transit endpoints must exist in this Journey and differ from the transit event"
-      )
-  }
-  if (
-    (input.transit.fromEventId !== undefined ||
-      input.transit.toEventId !== undefined) &&
-    event.transit?.fromEventId === event.transit?.toEventId
-  )
-    throw new JourneyInputError("Transit endpoints must differ")
-}
-function invalidateChangedRoutes(journey: JourneySnapshot) {
-  for (const [index, event] of journey.events.entries()) {
-    if (!event.transit?.route) continue
-    if (
-      journey.events[index - 1]?.id !== event.transit.fromEventId ||
-      journey.events[index + 1]?.id !== event.transit.toEventId ||
-      !routeMatchesCurrent(event, journey.events)
-    ) {
-      event.transit.routeState = "ROUTE_STALE"
-      delete event.transit.route
-    }
-  }
 }
 export async function reduceJourneyCommand(
   context: AuthContext,
@@ -271,7 +187,6 @@ export async function reduceJourneyCommand(
         command.content.date
       )
       applyEventPatch(event, command.content)
-      validateTransitReferences(journey, event, command.content)
       insert(event, command.afterEventId)
       eventId = event.id
       if (command.receipt) {
@@ -287,7 +202,6 @@ export async function reduceJourneyCommand(
     case "event.update": {
       const event = requireJourneyEvent(journey, command.eventId)
       applyEventPatch(event, command.patch)
-      validateTransitReferences(journey, event, command.patch)
       event.updatedAt = now
       eventId = event.id
       break
@@ -420,6 +334,5 @@ export async function reduceJourneyCommand(
     }
   }
   journey.updatedAt = now
-  invalidateChangedRoutes(journey)
   return eventId
 }

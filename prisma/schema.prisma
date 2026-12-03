@@ -19,13 +19,6 @@ enum JourneyVisibility {
   PUBLIC
 }
 
-enum CoordinateSystem {
-  WGS84
-  GCJ02
-  BD09
-  LOCAL
-}
-
 enum AssetKind {
   IMAGE
   VIDEO
@@ -44,27 +37,6 @@ enum EventAssetRole {
   GALLERY
   RECEIPT
   REFERENCE
-}
-
-enum PlaceCategory {
-  SIGHT
-  PARK
-  MUSEUM
-  CULTURE
-  PERFORMANCE
-  SPORTS
-  ENTERTAINMENT
-  RESTAURANT
-  HOTEL
-  TRANSIT
-  OTHER
-}
-
-enum PlaceSourceQuality {
-  VERIFIED
-  PROBABLE
-  CANDIDATE
-  NEEDS_REVIEW
 }
 
 model User {
@@ -91,7 +63,6 @@ model User {
   accounts           Account[]           @relation("UserAccounts")
   journeys           Journey[]           @relation("OwnedJourneys")
   assets             Asset[]             @relation("OwnedAssets")
-  providerUsageLogs  ProviderUsageLog[]  @relation("UserProviderUsage")
   journeyMemberships JourneyMember[]
   journeyInvitations JourneyInvitation[]
   eventSources       JourneyEvent[]      @relation("EventSourceUser")
@@ -281,142 +252,6 @@ model EventAssetLink {
   @@unique([eventId, assetId, role])
   @@index([journeyId, eventId])
   @@index([assetId])
-}
-
-model Place {
-  id              String             @id @default(uuid())
-  name            String
-  normalizedName  String
-  category        PlaceCategory
-  latWgs84        Float?
-  lngWgs84        Float?
-  latGcj02        Float?
-  lngGcj02        Float?
-  countryCode     String?
-  province        String?
-  city            String?
-  district        String?
-  address         String?
-  description     String?
-  popularityScore Float?
-  sourceQuality   PlaceSourceQuality @default(CANDIDATE)
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-
-  aliases         PlaceAlias[]         @relation("PlaceAliases")
-  sources         PlaceSource[]        @relation("PlaceSources")
-  providerMatches PlaceProviderMatch[] @relation("PlaceProviderMatches")
-
-  @@index([normalizedName])
-  @@index([city])
-  @@index([category])
-  @@index([sourceQuality])
-}
-
-model PlaceAlias {
-  id             String   @id @default(uuid())
-  placeId        String
-  name           String
-  normalizedName String
-  locale         String?
-  createdAt      DateTime @default(now())
-
-  place Place @relation("PlaceAliases", fields: [placeId], references: [id], onDelete: Cascade)
-
-  @@unique([placeId, normalizedName])
-  @@index([normalizedName])
-}
-
-model PlaceSource {
-  id          String   @id @default(uuid())
-  placeId     String
-  provider    String
-  providerId  String
-  license     String
-  rawName     String
-  rawCategory String?
-  rawPayload  String?
-  fetchedAt   DateTime @default(now())
-
-  place Place @relation("PlaceSources", fields: [placeId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerId])
-  @@index([placeId])
-  @@index([provider])
-}
-
-model PlaceProviderMatch {
-  id               String           @id @default(uuid())
-  placeId          String
-  provider         String
-  providerId       String
-  confidence       Float
-  coordinateSystem CoordinateSystem
-  lat              Float
-  lng              Float
-  address          String?
-  adcode           String?
-  typeCode         String?
-  matchedAt        DateTime         @default(now())
-
-  place Place @relation("PlaceProviderMatches", fields: [placeId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerId])
-  @@index([placeId])
-  @@index([provider])
-}
-
-model RawPlaceCandidate {
-  id               String            @id @default(uuid())
-  provider         String
-  providerId       String?
-  queryHash        String?
-  name             String
-  normalizedName   String
-  category         PlaceCategory?
-  lat              Float?
-  lng              Float?
-  coordinateSystem CoordinateSystem?
-  rawPayload       String?
-  confidence       Float             @default(0)
-  status           String            @default("CACHED")
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-
-  @@index([provider, providerId])
-  @@index([normalizedName])
-  @@index([queryHash])
-}
-
-model ProviderRequestCache {
-  id           String    @id @default(uuid())
-  provider     String
-  cacheKey     String    @unique
-  responseJson String
-  expiresAt    DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  @@index([provider])
-  @@index([expiresAt])
-}
-
-model ProviderUsageLog {
-  id        String   @id @default(uuid())
-  provider  String
-  purpose   String
-  status    String
-  code      String?
-  userId    String?
-  requestId String?
-  createdAt DateTime @default(now())
-
-  user User? @relation("UserProviderUsage", fields: [userId], references: [id], onDelete: SetNull)
-
-  @@index([provider, purpose])
-  @@index([userId])
-  @@index([requestId])
-  @@index([createdAt])
 }
 
 model JourneyMember {

@@ -25,10 +25,6 @@ export default function TransitFields({
   busy,
   onPick,
 }: TransitProps & { busy: boolean; onPick?: (which: "from" | "to") => void }) {
-  // A single linked event cannot move to the other end: the recording API
-  // supports changing a link but does not accept null to clear its old end.
-  const singleLinkedEnd =
-    Boolean(transit.fromEventId) !== Boolean(transit.toEventId)
   return (
     <>
       <div role="group" aria-label="交通方式" className="moments-transit-modes">
@@ -94,12 +90,8 @@ export default function TransitFields({
           type="button"
           className="moments-transit-swap"
           aria-label="互换出发地与目的地"
-          title={
-            singleLinkedEnd
-              ? "已关联单个事件的端点不能互换"
-              : "互换出发地与目的地"
-          }
-          disabled={busy || singleLinkedEnd}
+          title="互换出发地与目的地"
+          disabled={busy}
           onClick={() =>
             onChange({
               ...transit,
@@ -107,8 +99,6 @@ export default function TransitFields({
               toName: transit.fromName,
               fromLocation: transit.toLocation ?? null,
               toLocation: transit.fromLocation ?? null,
-              fromEventId: transit.toEventId,
-              toEventId: transit.fromEventId,
             })
           }
         >

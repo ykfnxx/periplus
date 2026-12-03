@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   recordingApi,
   RecordingApiError,
-} from "@/modules/travelogue/adapters/recording-http"
+} from "@/modules/travelogue/adapters/recording-api-client"
 
 afterEach(() => vi.unstubAllGlobals())
 function respond(response: Response) {

@@ -23,6 +23,7 @@ const journeyBaseSchema = z
     deletedAt: instant.optional(),
   })
   .strict()
+
 export const journeySnapshotSchema = journeyBaseSchema.superRefine(
   (journey, ctx) => {
     if (
@@ -34,32 +35,52 @@ export const journeySnapshotSchema = journeyBaseSchema.superRefine(
         path: ["events"],
         message: "Event ids must be unique",
       })
-    for (const [index, event] of journey.events.entries()) {
-      if (!event.transit) continue
-      const { fromEventId, toEventId, routeState } = event.transit
-      if (
-        (fromEventId !== undefined && fromEventId === toEventId) ||
-        fromEventId === event.id ||
-        toEventId === event.id
-      )
-        ctx.addIssue({
-          code: "custom",
-          path: ["events", index, "transit"],
-          message: "Transit endpoints must be distinct events",
-        })
-      if (
-        routeState === "READY" &&
-        (journey.events[index - 1]?.id !== fromEventId ||
-          journey.events[index + 1]?.id !== toEventId)
-      )
-        ctx.addIssue({
-          code: "custom",
-          path: ["events", index, "transit"],
-          message: "READY transit connects its immediate neighbours",
-        })
-    }
   }
 )
+
+const RETIRED_EVENT_KEYS = [
+  "planning",
+  "hotel",
+  "cuisine",
+  "bookingReference",
+  "executionStatus",
+] as const
+const RETIRED_TRANSIT_KEYS = [
+  "fromEventId",
+  "toEventId",
+  "requestMode",
+  "preference",
+  "routeState",
+  "route",
+] as const
+
+// Strip retired planning/provider fields when reading persisted snapshots so old
+// journeys remain readable while strict validation still rejects unknown fields.
+export function stripLegacyPlanningFields(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || !("events" in raw)) return raw
+  const record = raw as Record<string, unknown>
+  if (!Array.isArray(record.events)) return raw
+  return {
+    ...record,
+    events: record.events.map((item) => {
+      if (!item || typeof item !== "object") return item
+      const event = { ...(item as Record<string, unknown>) }
+      for (const key of RETIRED_EVENT_KEYS) delete event[key]
+      if (event.transit && typeof event.transit === "object") {
+        const transit = { ...(event.transit as Record<string, unknown>) }
+        for (const key of RETIRED_TRANSIT_KEYS) delete transit[key]
+        event.transit = transit
+      }
+      return event
+    }),
+  }
+}
+
+export function parseStoredJourneySnapshot(rawJson: string): JourneySnapshot {
+  return journeySnapshotSchema.parse(
+    stripLegacyPlanningFields(JSON.parse(rawJson))
+  )
+}
 
 export const journeySummarySchema = journeyBaseSchema
   .omit({ events: true })
@@ -70,6 +91,7 @@ export const journeySummarySchema = journeyBaseSchema
     startDate: eventDateSchema.nullable(),
     endDate: eventDateSchema.nullable(),
   })
+
 export const journeyCreateSchema = z
   .object({
     idempotencyKey: id,
@@ -77,6 +99,7 @@ export const journeyCreateSchema = z
     description: z.string().max(10_000).optional(),
   })
   .strict()
+
 export const journeyRevisionSchema = z
   .object({
     id,
@@ -103,6 +126,7 @@ export const journeyRevisionSchema = z
         message: "Snapshot must match revision identity",
       })
   })
+
 export type JourneySnapshot = z.infer<typeof journeySnapshotSchema>
 export type JourneySummary = z.infer<typeof journeySummarySchema>
 export type JourneyCreate = z.infer<typeof journeyCreateSchema>

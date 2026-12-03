@@ -3,13 +3,14 @@ import {
   journeySnapshotSchema,
   eventContentSchema,
   journeyMutationSchema,
-  transitRouteSchema,
-} from "@/modules/data-model/contracts"
+  parseStoredJourneySnapshot,
+} from "@/modules/domain/contracts"
 import {
   journeyFixture,
   eventFixture,
   transitJourneyFixture,
 } from "@/tests/fixtures/journey"
+
 describe("one Journey event contract", () => {
   it("retains dated notes alongside timed events in array order", () => {
     const journey = transitJourneyFixture()
@@ -56,11 +57,14 @@ describe("one Journey event contract", () => {
       }).success
     ).toBe(false)
   })
-  it("rejects provider identities, hotel offers and route geometry in client mutations", () => {
+  it("rejects retired planning, hotel and provider route fields in client mutations", () => {
     for (const patch of [
       { planning: { provider: "forged" } },
       { hotel: { providerHotelId: "forged" } },
+      { bookingReference: "BK-123" },
+      { executionStatus: "CONFIRMED" },
       { transit: { routeState: "READY", route: {} } },
+      { transit: { requestMode: "DRIVE" } },
     ])
       expect(
         journeyMutationSchema.safeParse({
@@ -70,17 +74,50 @@ describe("one Journey event contract", () => {
         }).success
       ).toBe(false)
   })
-  it("stores exactly one selected route and validates its validity timestamps", () => {
-    const route = transitJourneyFixture().events[1]!.transit!.route!
-    expect(transitRouteSchema.parse(route).plans).toHaveLength(1)
-    expect(
-      transitRouteSchema.safeParse({
-        ...route,
-        plans: [...route.plans, ...route.plans],
-      }).success
-    ).toBe(false)
-    route.plans[0]!.validUntil = "2020-01-01T00:00:00.000Z"
-    expect(transitRouteSchema.safeParse(route).success).toBe(false)
+  it("reads legacy persisted snapshots cleanly by stripping retired planning keys", () => {
+    const legacy = {
+      ...journeyFixture(),
+      events: [
+        {
+          ...eventFixture("stay"),
+          category: "STAY",
+          planning: { durationMinutes: 60, provider: "amap" },
+          hotel: {
+            provider: "rollinggo",
+            providerHotelId: "hotel-1",
+            fetchedAt: "2026-10-29T00:00:00.000Z",
+          },
+          cuisine: "杭帮菜",
+          bookingReference: "REF-1",
+          executionStatus: "CONFIRMED",
+        },
+        {
+          ...eventFixture("ride"),
+          category: "TRANSIT",
+          transit: {
+            fromName: "杭州东站",
+            toName: "上海虹桥站",
+            transportMode: "TRAIN",
+            fromEventId: "stay",
+            toEventId: "next",
+            requestMode: "TRANSIT",
+            preference: "FASTEST",
+            routeState: "EMPTY",
+            route: { requestFingerprint: "fp", plans: [] },
+          },
+        },
+      ],
+    }
+    const parsed = parseStoredJourneySnapshot(JSON.stringify(legacy))
+    expect(parsed.events).toHaveLength(2)
+    expect(parsed.events[0]).not.toHaveProperty("planning")
+    expect(parsed.events[0]).not.toHaveProperty("hotel")
+    expect(parsed.events[0]).not.toHaveProperty("executionStatus")
+    expect(parsed.events[1]!.transit).toEqual({
+      fromName: "杭州东站",
+      toName: "上海虹桥站",
+      transportMode: "TRAIN",
+    })
   })
   it("requires dates in snapshots and new records, and rejects clearing them", () => {
     const request = (command: unknown) => ({
@@ -131,7 +168,7 @@ describe("one Journey event contract", () => {
     journey.events = [{ ...eventFixture("a"), date: null } as never]
     expect(journeySnapshotSchema.safeParse(journey).success).toBe(false)
   })
-  it("stores standalone transit endpoint names without linked events", () => {
+  it("stores standalone transit endpoint names", () => {
     const journey = journeyFixture()
     journey.events = [
       {
@@ -141,7 +178,6 @@ describe("one Journey event contract", () => {
           fromName: "杭州东站",
           toName: "上海虹桥站",
           transportMode: "TRAIN",
-          routeState: "EMPTY",
           distanceMeters: 0,
         },
       },

@@ -15,13 +15,13 @@ import {
 import type {
   JourneyEvent,
   EventWeather as Weather,
-} from "@/modules/data-model/contracts/index"
+} from "@/modules/domain/contracts"
 import {
   eventCardTimes,
   eventCardTitle,
   eventCategoryLabels,
   eventTransitDisplay,
-} from "../../model/event-card-display"
+} from "@/modules/domain/formatting"
 import EventCover from "./EventCover"
 import EventWeather from "./EventWeather"
 import { ExpensePills, InlineReceiptBreakdown } from "../receipts/ReceiptCard"
@@ -95,13 +95,7 @@ export default function EventCard({
   const horizontal = entry.category === "MEAL" || entry.category === "STAY"
   const body = entry.body.trim() || (transit ? entry.transit?.notes || "" : "")
   const times = eventCardTimes(entry)
-  const hasCover =
-    !transit &&
-    Boolean(
-      entry.photos.length ||
-      entry.hotel?.coverImageUrl ||
-      entry.planning?.coverImageUrl
-    )
+  const hasCover = !transit && entry.photos.length > 0
   const openReceipt =
     entry.receipts.find((item) => item.assetId === openReceiptId) ?? null
   const toggleReceipt = (assetId: string) =>

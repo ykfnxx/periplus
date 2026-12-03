@@ -4,56 +4,35 @@ import {
   eventContentSchema,
   eventDateSchema,
   eventLocationSchema,
-  eventPlanningSchema,
   MAX_PHOTO_CAPTION_LENGTH,
 } from "./event"
 import { receiptInputSchema, receiptFieldsSchema } from "./receipts"
 import { journeySnapshotSchema } from "./journey"
-import {
-  TARGET_EVENT_EXECUTION_STATUSES,
-  TARGET_TRANSPORT_MODES,
-  TARGET_TRANSIT_REQUEST_MODES,
-  TARGET_TRANSIT_PREFERENCES,
-} from "./enums"
+import { TARGET_TRANSPORT_MODES } from "./enums"
 
 export const eventInputSchema = eventContentSchema
   .partial()
   .extend({
     startAt: instant.nullable().optional(),
     endAt: instant.nullable().optional(),
-    planning: eventPlanningSchema
-      .pick({ durationMinutes: true })
-      .nullable()
-      .optional(),
-    hotel: z
-      .object({ checkInNote: z.string().nullable().optional() })
-      .strict()
-      .nullable()
-      .optional(),
     transit: z
       .object({
         fromName: z.string().trim().min(1).max(300).optional(),
         toName: z.string().trim().min(1).max(300).optional(),
         fromLocation: eventLocationSchema.nullable().optional(),
         toLocation: eventLocationSchema.nullable().optional(),
-        fromEventId: id.optional(),
-        toEventId: id.optional(),
         transportMode: z.enum(TARGET_TRANSPORT_MODES).optional(),
         line: z.string().trim().max(120).nullable().optional(),
         durationText: z.string().trim().max(60).nullable().optional(),
         distanceMeters: z.number().finite().nonnegative().nullable().optional(),
-        requestMode: z.enum(TARGET_TRANSIT_REQUEST_MODES).optional(),
-        preference: z.enum(TARGET_TRANSIT_PREFERENCES).optional(),
         notes: z.string().optional(),
       })
       .strict()
       .nullable()
       .optional(),
-    cuisine: z.string().nullable().optional(),
-    bookingReference: z.string().nullable().optional(),
-    executionStatus: z.enum(TARGET_EVENT_EXECUTION_STATUSES).optional(),
   })
   .strict()
+
 const eventInput = eventInputSchema
 const eventPatch = eventInput.refine(
   (value) => Object.keys(value).length > 0,

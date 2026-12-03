@@ -1,4 +1,4 @@
-import { recordingResponse } from "@/modules/data/journeys/recording-http"
+import { recordingResponse } from "@/modules/server/http"
 import { extractReceipt } from "@/modules/data/receipts/receipt-extraction"
 export function POST(request: Request) {
   return recordingResponse(async (context) =>

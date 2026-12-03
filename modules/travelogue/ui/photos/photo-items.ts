@@ -1,5 +1,6 @@
-import type { JourneySnapshot } from "@/modules/data-model/contracts/index"
-import { eventTitle, recordingCoordinateToMap } from "../formatting/display"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
+import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
+import { eventTitle } from "@/modules/domain/formatting"
 
 export function photoItems(events: JourneySnapshot["events"]) {
   return events.flatMap((entry) =>

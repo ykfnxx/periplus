@@ -1,7 +1,7 @@
 import { registrationCode } from "@/tests/fixtures/registration"
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
-import type { JourneySnapshot } from "../../modules/data-model/contracts"
+import type { JourneySnapshot } from "../../modules/domain/contracts"
 
 test("normal accounts save photos, reopen content and collaborate without sharing edit rights", async ({
   page,

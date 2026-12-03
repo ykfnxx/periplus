@@ -1,4 +1,4 @@
-import type { JourneyMutation } from "@/modules/data-model/contracts/index"
+import type { JourneyMutation } from "@/modules/domain/contracts"
 import type { EventDraft } from "../model/event-draft"
 
 export type DraftJourney = { id: string; title: string }

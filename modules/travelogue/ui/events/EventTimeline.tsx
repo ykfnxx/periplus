@@ -11,12 +11,12 @@ import {
   Trash2,
   Utensils,
 } from "lucide-react"
-import type { JourneyEvent } from "@/modules/data-model/contracts/index"
-import { dateLabel, eventTitle } from "../formatting/display"
+import type { JourneyEvent } from "@/modules/domain/contracts"
+import { dateLabel, eventTitle } from "@/modules/domain/formatting"
 import {
   eventCardTimes,
   eventCategoryLabels,
-} from "../../model/event-card-display"
+} from "@/modules/domain/formatting"
 
 const categoryIcons = {
   VISIT: MapPin,

@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { JourneyEvent } from "@/modules/data-model/contracts"
+import type { JourneyEvent } from "@/modules/domain/contracts"
 import { eventFixture } from "@/tests/fixtures/journey"
-import { wgs84ToGcj02 } from "@/lib/journeys/coordinates"
+import { wgs84ToGcj02 } from "@/modules/domain/coordinates"
 import {
   eventWeatherInput,
   localWeatherTime,

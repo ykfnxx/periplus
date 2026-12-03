@@ -28,18 +28,15 @@ import type {
   EventContent,
   JourneyEvent,
   JourneySummary,
-} from "@/modules/data-model/contracts/index"
+} from "@/modules/domain/contracts"
 import type { JourneyOpenRequest } from "../../contracts"
 import {
   createWorkbenchStore,
   type EventWindowRequest,
 } from "../state/workbench-store"
-import { eventRouteBounds } from "@/lib/journeys/route-paths"
-import {
-  dateLabel,
-  eventTitle,
-  recordingCoordinateToMap,
-} from "../formatting/display"
+import { eventRouteBounds } from "@/modules/domain/route-paths"
+import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
+import { dateLabel, eventTitle } from "@/modules/domain/formatting"
 import { photoItems } from "../photos/photo-items"
 import type { RecordMapPoint, RecordMapRequest } from "../map/RecordMap"
 import type { MapPhoto } from "../map/usePhotoMapLayer"
@@ -66,7 +63,7 @@ import ResizableMapPanel, {
 } from "../workbench/ResizableMapPanel"
 
 import type { RecordingSnapshot, RecordingActions } from "../../contracts"
-import type { Receipt } from "@/modules/data-model/contracts/receipts"
+import type { Receipt } from "@/modules/domain/contracts/receipts"
 export interface RecordingPanels {
   EventEditor: ComponentType<{
     request: EventWindowRequest

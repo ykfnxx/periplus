@@ -14,7 +14,7 @@ import RecordingController from "@/modules/travelogue/react/RecordingController"
 import DraftEditor from "@/modules/travelogue/react/DraftEditorController"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import { draftStorage } from "@/modules/travelogue/adapters/draft-indexeddb"
-import { recordingApi } from "@/modules/travelogue/adapters/recording-http"
+import { recordingApi } from "@/modules/travelogue/adapters/recording-api-client"
 import { eventContent } from "@/modules/travelogue/model/event-draft"
 import { transitJourneyFixture } from "@/tests/fixtures/journey"
 

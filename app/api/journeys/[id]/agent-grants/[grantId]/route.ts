@@ -1,4 +1,4 @@
-import { recordingResponse } from "@/modules/data/journeys/recording-http"
+import { recordingResponse } from "@/modules/server/http"
 import { getRecordingJourney } from "@/modules/data/journeys/recording-service"
 import { PermissionDeniedError } from "@/modules/auth/server/context"
 import { requireApplicationOrigin } from "@/modules/agent/server/authorization"

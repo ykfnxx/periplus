@@ -1,4 +1,4 @@
-import { normalizeInviteCode } from "../model/invite-code"
+import { normalizeInviteCode } from "@/modules/domain/invite-code"
 import type { AuthApi } from "../ports"
 
 export async function authenticate(

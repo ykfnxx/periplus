@@ -1,7 +1,11 @@
 import {
   receiptFieldsSchema,
   type ReceiptFields,
-} from "@/modules/data-model/contracts/receipts"
+} from "@/modules/domain/contracts/receipts"
+import { receiptCardTotal, receiptTotal } from "@/modules/domain/formatting"
+
+export { receiptCardTotal, receiptTotal }
+
 // Form amounts remain strings while typing; conversion happens on confirmation.
 export type ReceiptFormValues = {
   merchant: string
@@ -48,22 +52,6 @@ export function confirmedReceiptFields(
     throw new Error("请检查店名与账单日期。")
   }
   return result.data
-}
-
-export function receiptTotal(
-  fields: Pick<ReceiptFields, "total" | "currency">
-) {
-  return fields.total === null
-    ? "金额待补"
-    : `${fields.currency ? `${fields.currency} ` : ""}${fields.total}`
-}
-
-export function receiptCardTotal(
-  fields: Pick<ReceiptFields, "total" | "currency">
-) {
-  return fields.currency === "CNY" && fields.total !== null
-    ? `¥${fields.total}`
-    : receiptTotal(fields)
 }
 
 export type ReceiptReview = { assetId: string; values: ReceiptFormValues }

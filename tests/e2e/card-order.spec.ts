@@ -1,7 +1,7 @@
 import { registrationCode } from "@/tests/fixtures/registration"
 import { randomUUID } from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
-import type { JourneySnapshot } from "../../modules/data-model/contracts"
+import type { JourneySnapshot } from "../../modules/domain/contracts"
 
 async function journeyFixture(page: Page, origin: string) {
   // Keep normal account creation outside the production sign-up rate window.

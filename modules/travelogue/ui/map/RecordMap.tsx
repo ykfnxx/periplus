@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react"
 import type {
   JourneyEvent,
   EventLocation,
-} from "@/modules/data-model/contracts/index"
-import { recordingCoordinateToMap } from "../formatting/display"
+} from "@/modules/domain/contracts"
+import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
 import { Button } from "@/components/kumo/components/button/button"
 import { MapPin, Plus } from "lucide-react"
 import {
@@ -17,30 +17,19 @@ import {
 } from "maplibre-gl"
 import { journalMapStyle } from "@/lib/ui/map-style"
 import { MAP_STYLE, fitMapPoints } from "@/lib/map"
-import usePhotoMapLayer, { type MapPhoto } from "./usePhotoMapLayer"
+import usePhotoMapLayer from "./usePhotoMapLayer"
 import type { MapViewport } from "../state/atlas-view-store"
 import useJourneyRoutes from "./useJourneyRoutes"
-import { eventRouteBounds } from "@/lib/journeys/route-paths"
+import { eventRouteBounds } from "@/modules/domain/route-paths"
 import { periplusColors } from "@/lib/ui/map-theme"
+import type {
+  MapPhoto,
+  RecordMapInsets,
+  RecordMapPoint,
+  RecordMapRequest,
+} from "./types"
 
-export interface RecordMapPoint {
-  eventId: string
-  title: string
-  lat: number
-  lng: number
-  ordinal?: number
-}
-export interface RecordMapInsets {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-export interface RecordMapRequest {
-  id: number
-  type: "zoom-in" | "zoom-out" | "fit" | "fit-date"
-  date?: string
-}
+export type { RecordMapInsets, RecordMapPoint, RecordMapRequest }
 const emptyPhotos: MapPhoto[] = []
 const emptyEvents: JourneyEvent[] = []
 const defaultInsets: RecordMapInsets = {

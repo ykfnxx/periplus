@@ -1,4 +1,4 @@
-import { recordingResponse } from "@/modules/data/journeys/recording-http"
+import { recordingResponse } from "@/modules/server/http"
 import { revokeJourneyInvitation } from "@/modules/data/collaboration/collaboration-service"
 export function DELETE(
   _request: Request,

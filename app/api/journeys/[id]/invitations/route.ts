@@ -1,4 +1,4 @@
-import { recordingResponse } from "@/modules/data/journeys/recording-http"
+import { recordingResponse } from "@/modules/server/http"
 import {
   createJourneyInvitation,
   listJourneyInvitations,

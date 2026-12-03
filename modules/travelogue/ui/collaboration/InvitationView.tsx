@@ -2,7 +2,7 @@
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
 import { Button } from "@/components/kumo/components/button/button"
-import type { JourneyInvitationPreview } from "@/modules/data-model/contracts/collaboration"
+import type { JourneyInvitationPreview } from "@/modules/domain/contracts/collaboration"
 import UserSource from "../workbench/UserSource"
 const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
 export default function InvitationView({

@@ -1,4 +1,4 @@
-import type { JourneyEvent } from "@/modules/data-model/contracts"
+import type { JourneyEvent } from "@/modules/domain/contracts"
 
 export function eventCalendarDate(event: JourneyEvent): string {
   return event.date

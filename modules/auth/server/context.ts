@@ -1,37 +1,26 @@
 import { headers } from "next/headers"
 import { auth } from "@/modules/auth/server/auth"
 import { getDeveloperContext } from "./developer-mode"
+import {
+  AuthRequiredError,
+  PermissionDeniedError,
+  isAdmin,
+  type AuthContext,
+  type UserRole,
+} from "./types"
 
-export type UserRole = "user" | "admin"
-
-export interface AuthContext {
-  userId: string
-  role: UserRole
-  agentGrantId?: string
-}
-
-export class AuthRequiredError extends Error {
-  constructor(message = "Authentication required") {
-    super(message)
-    this.name = "AuthRequiredError"
-  }
-}
-
-export class PermissionDeniedError extends Error {
-  constructor(message = "Permission denied") {
-    super(message)
-    this.name = "PermissionDeniedError"
-  }
+export {
+  AuthRequiredError,
+  PermissionDeniedError,
+  isAdmin,
+  type AuthContext,
+  type UserRole,
 }
 
 let testAuthContext: AuthContext | null | undefined
 
 function normalizeRole(role: unknown): UserRole {
   return role === "admin" ? "admin" : "user"
-}
-
-export function isAdmin(context: AuthContext): boolean {
-  return context.role === "admin"
 }
 
 export function setTestAuthContext(context: AuthContext | null | undefined) {

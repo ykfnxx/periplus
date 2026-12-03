@@ -3,10 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import Supercluster from "supercluster"
 import { Marker, type Map } from "maplibre-gl"
 import { fitMapPoints } from "@/lib/map"
-import type { PhotoItem } from "../photos/photo-items"
-import type { RecordMapInsets } from "./RecordMap"
+import type { MapPhoto, RecordMapInsets } from "./types"
 
-export type MapPhoto = PhotoItem & { coordinate: { lat: number; lng: number } }
+export type { MapPhoto }
 function paperButton(
   photos: MapPhoto[],
   selected: string | null | undefined,

@@ -8,9 +8,9 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { JourneyEvent, JourneySnapshot } from "@/modules/data-model/contracts"
-import type { PhotoDto } from "@/types/photo"
-import { recordingApi } from "@/modules/travelogue/adapters/recording-http"
+import type { JourneyEvent, JourneySnapshot } from "@/modules/domain/contracts"
+import type { PhotoDto } from "@/modules/domain/photo"
+import { recordingApi } from "@/modules/travelogue/adapters/recording-api-client"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import { formatShortUploadError } from "@/modules/travelogue/model/upload-error"
 import RecordingEditor from "@/modules/travelogue/react/RecordingController"

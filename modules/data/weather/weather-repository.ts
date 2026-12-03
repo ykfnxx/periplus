@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client"
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { eventWeatherInput } from "./weather-input"
 
 export async function invalidateEventWeather(

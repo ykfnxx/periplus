@@ -15,9 +15,6 @@
     "test:e2e": "playwright test",
     "test:schema": "vitest --project=unit --run tests/unit/modules/data/schema-baseline.test.ts",
     "db:seed": "tsx prisma/seed.ts",
-    "places:import-mct-5a": "tsx scripts/import-mct-5a.ts",
-    "places:import-mct-5a:mock": "tsx scripts/import-mct-5a.ts --mock",
-    "places:review-matches": "tsx scripts/review-place-matches.ts",
     "invite:create": "tsx scripts/create-invite.ts"
   },
   "dependencies": {

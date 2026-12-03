@@ -1,10 +1,10 @@
 import type { AuthContext } from "@/modules/auth/server/context"
 import {
-  journeySnapshotSchema,
+  parseStoredJourneySnapshot,
   eventWeatherSchema,
   type JourneyWeatherResult,
   type EventWeather,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { prisma } from "@/modules/data/db/prisma"
 import { journeyReadScope } from "@/modules/data/journeys/recording-access"
 import { RecordingNotFoundError } from "@/modules/data/journeys/recording-service"
@@ -31,7 +31,7 @@ export async function getJourneyWeather(
     where: { id: journeyId, deletedAt: null, ...journeyReadScope(context) },
   })
   if (!row) throw new RecordingNotFoundError()
-  const journey = journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
+  const journey = parseStoredJourneySnapshot(row.snapshotJson)
   const existing = new Map(
     (await prisma.eventWeather.findMany({ where: { journeyId } })).map(
       (record) => [record.eventId, record]
@@ -63,9 +63,9 @@ export async function getJourneyWeather(
               },
             })
             if (!current) return false
-            const currentEvent = journeySnapshotSchema
-              .parse(JSON.parse(current.snapshotJson))
-              .events.find((item) => item.id === event.id)
+            const currentEvent = parseStoredJourneySnapshot(
+              current.snapshotJson
+            ).events.find((item) => item.id === event.id)
             if (
               !currentEvent ||
               eventWeatherInput(currentEvent)?.key !== input.key

@@ -8,8 +8,8 @@ import {
   GPSLongitudeRef,
   GPSMapDatum,
 } from "exifreader/tags/exif"
-import { eventCoordinatesSchema } from "@/modules/data-model/contracts/event"
-import { coordinateToWgs84 } from "@/lib/journeys/coordinates"
+import { eventCoordinatesSchema } from "@/modules/domain/contracts/event"
+import { coordinateToWgs84 } from "@/modules/domain/coordinates"
 
 const reader = createReader({
   formats: [jpeg, png, webp],

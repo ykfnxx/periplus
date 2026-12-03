@@ -3,7 +3,7 @@ import type {
   JourneyCreate,
   JourneySummary,
   MapPhoto,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import type { RecordingApi } from "../ports"
 import { operationId } from "./operation-id"
 

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { EventWeather } from "@/modules/data-model/contracts"
+import type { EventWeather } from "@/modules/domain/contracts"
 import { periplusServerConfig } from "@/config/periplus.server"
 import { localWeatherTime, type WeatherInput } from "./weather-input"
 

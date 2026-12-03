@@ -2,7 +2,7 @@ import type {
   EventLocation,
   JourneySnapshot,
   EventWeather,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 export type UploadPhase = "queued" | "uploading" | "saving"
 
 export interface UploadProgress {

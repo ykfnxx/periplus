@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { createRecordingStore } from "../application/recording-session"
 import RecordingEditor from "./RecordingController"
-import { recordingApi } from "../adapters/recording-http"
+import { recordingApi } from "../adapters/recording-api-client"
 import { useStore } from "zustand"
 import { journeyHref, type JourneyOpenRequest } from "./navigation"
 

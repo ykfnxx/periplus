@@ -1,17 +1,5 @@
-import type { JourneyEvent } from "@/modules/data-model/contracts"
+import type { JourneyEvent } from "./contracts/event"
 import { coordinateToWgs84 } from "./coordinates"
-
-type Segment = NonNullable<
-  NonNullable<JourneyEvent["transit"]>["route"]
->["plans"][number]["segments"][number]
-export function segmentMapPath(
-  segment: Segment,
-  positions = segment.positions
-): [number, number][] {
-  const system = segment.coordinateSystem
-  if (system === "LOCAL") return []
-  return positions.map(([lng, lat]) => coordinateToWgs84(lng, lat, system))
-}
 
 export function standaloneTransitPath(event: JourneyEvent): [number, number][] {
   const from = event.transit?.fromLocation?.coordinates
@@ -24,13 +12,6 @@ export function standaloneTransitPath(event: JourneyEvent): [number, number][] {
 }
 
 export function eventRoutePositions(event: JourneyEvent): [number, number][] {
-  if (event.transit?.routeState === "READY") {
-    return (
-      event.transit.route?.plans[0]?.segments.flatMap((segment) =>
-        segmentMapPath(segment)
-      ) ?? []
-    )
-  }
   return standaloneTransitPath(event)
 }
 

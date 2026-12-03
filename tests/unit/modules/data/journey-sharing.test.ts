@@ -29,7 +29,7 @@ import { eventWeatherInput } from "@/modules/data/weather/weather-input"
 import type {
   JourneySnapshot,
   ShareStatus,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 
 const owner = { userId: `share-owner-${randomUUID()}`, role: "user" as const }
 const member = { userId: `share-member-${randomUUID()}`, role: "user" as const }
@@ -81,7 +81,6 @@ async function saved() {
     timeZone: "Asia/Shanghai",
     startAt: "2026-10-24T08:40:00.000Z",
     endAt: "2026-10-24T10:10:00.000Z",
-    bookingReference: "private-booking-sentinel",
     location: {
       name: "西湖",
       address: null,

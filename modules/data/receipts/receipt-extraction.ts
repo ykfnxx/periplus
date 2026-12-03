@@ -7,7 +7,7 @@ import {
   receiptFieldsSchema,
   receiptAmountSchema,
   type ReceiptExtraction,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { getAssetRecord } from "@/modules/data/assets/asset-repository"
 import {
   assetOperator,

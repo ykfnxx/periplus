@@ -17,7 +17,7 @@ import type {
   JourneySnapshot,
   EventLocation,
   JourneyMutation,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { createJourney } from "@/modules/data/journeys/journey-repository"
 import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import { prisma } from "@/modules/data/db/prisma"

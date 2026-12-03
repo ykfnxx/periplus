@@ -1,4 +1,4 @@
-import type { JourneyEvent } from "@/modules/data-model/contracts"
+import type { JourneyEvent } from "@/modules/domain/contracts"
 import type { RecordingStore } from "./recording-session"
 export function createPhotoActions(store: RecordingStore, eventId: string) {
   function edit(

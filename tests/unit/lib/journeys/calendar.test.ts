@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { eventCalendarDate } from "@/lib/journeys/calendar"
+import { eventCalendarDate } from "@/modules/domain/calendar"
 import { eventFixture } from "@/tests/fixtures/journey"
 describe("event-local calendar navigation", () => {
   const base = eventFixture("calendar-event")

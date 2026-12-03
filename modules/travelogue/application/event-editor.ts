@@ -1,5 +1,5 @@
 import { createStore } from "zustand/vanilla"
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import {
   eventContent,
   eventContentPatch,

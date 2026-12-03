@@ -8,11 +8,11 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import {
   recordingApi,
   RecordingApiError,
-} from "@/modules/travelogue/adapters/recording-http"
+} from "@/modules/travelogue/adapters/recording-api-client"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import RecordingEditor from "@/modules/travelogue/react/RecordingController"
 import ReceiptImport from "@/modules/travelogue/react/ReceiptController"
@@ -387,7 +387,7 @@ describe("event draft conflict recovery", () => {
       persisted = structuredClone(persisted)
       persisted.events[0].body = `同行者第 ${turn} 轮修改`
       persisted.events[0].date = `2026-10-${28 + turn}`
-      persisted.events[0].planning = { durationMinutes: turn * 30 }
+      persisted.events[0].time = `1${turn}:30`
       persisted.revision++
       fireEvent.click(screen.getByRole("button", { name: "保存" }))
       const reload = await screen.findByRole("button", { name: "读取最新记录" })
@@ -400,7 +400,7 @@ describe("event draft conflict recovery", () => {
       await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(turn))
       expect(persisted.events[0].body).toBe(body)
       expect(persisted.events[0].date).toBe(`2026-10-${28 + turn}`)
-      expect(persisted.events[0].planning?.durationMinutes).toBe(turn * 30)
+      expect(persisted.events[0].time).toBe(`1${turn}:30`)
       expect(command.mock.calls.at(-1)![1].command).toEqual({
         name: "event.update",
         eventId: "event",

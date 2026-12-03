@@ -8,10 +8,12 @@ import {
 import {
   journeySnapshotSchema,
   journeyRevisionSchema,
+  parseStoredJourneySnapshot,
+  stripLegacyPlanningFields,
   type JourneySnapshot,
   type JourneyRevision,
   type JourneyCommand,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { prisma } from "@/modules/data/db/prisma"
 import { invalidateEventWeather } from "@/modules/data/weather/weather-repository"
 import { lockAssetRows } from "@/modules/data/assets/asset-repository"
@@ -67,23 +69,6 @@ export function canonicalJourney(input: JourneySnapshot): JourneySnapshot {
   }
   return journey
 }
-export function assertJourneyTransition(
-  before: JourneySnapshot,
-  after: JourneySnapshot
-) {
-  for (const event of before.events) {
-    if (
-      !event.executionStatus ||
-      !["CONFIRMED", "SKIPPED", "CANCELLED"].includes(event.executionStatus)
-    )
-      continue
-    const next = after.events.find((item) => item.id === event.id)
-    if (!next || next.executionStatus !== event.executionStatus)
-      throw new JourneyInputError(
-        "Confirmed execution facts cannot be removed or undone"
-      )
-  }
-}
 async function presentJourneys(
   context: AuthContext,
   inputs: JourneySnapshot[],
@@ -136,9 +121,6 @@ async function presentJourneys(
         item.url = `/api/assets/${encodeURIComponent(item.assetId)}/file`
       }
       event.canRemove =
-        !["CONFIRMED", "SKIPPED", "CANCELLED"].includes(
-          event.executionStatus ?? ""
-        ) &&
         event.canEdit &&
         (manager ||
           [...event.photos, ...event.receipts].every(
@@ -163,7 +145,7 @@ function mapRevision(
     journeyId: record.journeyId,
     revision: record.revision,
     operation: record.operation,
-    snapshot: JSON.parse(record.snapshotJson),
+    snapshot: stripLegacyPlanningFields(JSON.parse(record.snapshotJson)),
     patch: JSON.parse(record.patchJson),
     inversePatch: JSON.parse(record.inversePatchJson),
     actor: { kind: "USER", userId: record.actorUserId },
@@ -263,7 +245,6 @@ async function writeRevision(
     throw new JourneyInputError("Journey identity and next revision must match")
   if (!before && journey.revision !== 1)
     throw new JourneyInputError("New Journey starts at revision 1")
-  if (before) assertJourneyTransition(before, journey)
   await validateSourcesAndAssets(tx, context, before, journey)
   const parent = before
     ? await tx.journeyRevision.findUniqueOrThrow({
@@ -343,7 +324,7 @@ export async function listJourneys(
   })
   return presentJourneys(
     context,
-    rows.map((row) => journeySnapshotSchema.parse(JSON.parse(row.snapshotJson)))
+    rows.map((row) => parseStoredJourneySnapshot(row.snapshotJson))
   )
 }
 export async function getJourney(context: AuthContext, id: string) {
@@ -351,10 +332,7 @@ export async function getJourney(context: AuthContext, id: string) {
     where: { id, deletedAt: null, ...journeyReadScope(context) },
   })
   return row
-    ? presentJourney(
-        context,
-        journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
-      )
+    ? presentJourney(context, parseStoredJourneySnapshot(row.snapshotJson))
     : null
 }
 export async function createJourney(
@@ -432,7 +410,7 @@ export async function commitJourney(
     }
     if (row.revision !== expectedRevision)
       throw new JourneyRevisionConflictError()
-    const before = journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
+    const before = parseStoredJourneySnapshot(row.snapshotJson)
     await assertJourneyCommandAccess(tx, context, before, command)
     return writeRevision(tx, context, write, before)
   }

@@ -1,14 +1,45 @@
-import type { JourneyEvent } from "@/modules/data-model/contracts/index"
-import {
-  formatTransitDistance,
-  formatTransitDuration,
-} from "@/lib/journeys/display"
+import type { JourneyEvent } from "./contracts/event"
+import type { JourneySummary } from "./contracts/journey"
+import type { ReceiptFields } from "./contracts/receipts"
 
 export const eventCategoryLabels = {
   VISIT: "游览",
   MEAL: "用餐",
   STAY: "住宿",
   TRANSIT: "交通",
+}
+
+export function formatTransitDuration(seconds: number) {
+  const minutes = Math.max(1, Math.round(seconds / 60))
+  if (minutes < 60) return `${minutes} 分钟`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`
+}
+
+export function formatTransitDistance(meters: number) {
+  if (meters < 1_000) return `${Math.round(meters)} 米`
+  return `${(meters / 1_000).toFixed(meters < 10_000 ? 1 : 0)} 公里`
+}
+
+export function dateLabel(date: string) {
+  const [, month, day] = date.split("-")
+  return `${Number(month)}月${Number(day)}日`
+}
+
+export function journeyDateLabel(
+  journey: Pick<JourneySummary, "startDate" | "endDate">
+) {
+  if (!journey.startDate) return ""
+  return journey.endDate && journey.endDate !== journey.startDate
+    ? `${dateLabel(journey.startDate)} — ${dateLabel(journey.endDate)}`
+    : dateLabel(journey.startDate)
+}
+
+export function eventTitle(event: Pick<JourneyEvent, "title" | "body">) {
+  return (
+    event.title || event.body.trim().split("\n")[0]?.slice(0, 40) || "一段经历"
+  )
 }
 
 export function eventCardTitle(event: JourneyEvent) {
@@ -79,10 +110,6 @@ export function eventCardTimes(event: JourneyEvent) {
 }
 
 export function eventTransitDisplay(event: JourneyEvent) {
-  const plan =
-    event.transit?.routeState === "READY"
-      ? event.transit.route?.plans[0]
-      : undefined
   const mode = event.transit?.transportMode
   const modes = {
     WALK: "步行",
@@ -107,10 +134,22 @@ export function eventTransitDisplay(event: JourneyEvent) {
       event.transit?.distanceMeters !== undefined
         ? formatTransitDistance(event.transit.distanceMeters)
         : null,
-    line: plan
-      ? Array.from(
-          new Set(plan.segments.flatMap((segment) => segment.lineName || []))
-        ).join(" · ") || plan.label
-      : (event.transit?.line ?? null),
+    line: event.transit?.line ?? null,
   }
+}
+
+export function receiptTotal(
+  fields: Pick<ReceiptFields, "total" | "currency">
+) {
+  return fields.total === null
+    ? "金额待补"
+    : `${fields.currency ? `${fields.currency} ` : ""}${fields.total}`
+}
+
+export function receiptCardTotal(
+  fields: Pick<ReceiptFields, "total" | "currency">
+) {
+  return fields.currency === "CNY" && fields.total !== null
+    ? `¥${fields.total}`
+    : receiptTotal(fields)
 }

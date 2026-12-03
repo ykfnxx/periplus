@@ -10,15 +10,15 @@ import type {
   SharePreview,
   ShareWrite,
   ShareRevoke,
-} from "@/modules/data-model/contracts"
-import type { ReceiptExtraction } from "@/modules/data-model/contracts/receipts"
+} from "@/modules/domain/contracts"
+import type { ReceiptExtraction } from "@/modules/domain/contracts/receipts"
 import type {
   JourneyMembers,
   JourneyInvitations,
   JourneyInvitationCreated,
   JourneyInvitationPreview,
-} from "@/modules/data-model/contracts/collaboration"
-import type { PhotoDto } from "@/types/photo"
+} from "@/modules/domain/contracts/collaboration"
+import type { PhotoDto } from "@/modules/domain/photo"
 import type { UploadProgress } from "./contracts"
 import type { DraftContext, LocalDraft } from "./model/local-draft"
 

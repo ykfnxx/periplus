@@ -5,8 +5,8 @@ import dynamic from "next/dynamic"
 import { MapPin } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import { Input } from "@/components/kumo/components/input/input"
-import type { EventContent } from "@/modules/data-model/contracts/index"
-import { recordingCoordinateToMap } from "../formatting/display"
+import type { EventContent } from "@/modules/domain/contracts"
+import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
 
 const RecordMap = dynamic(() => import("./RecordMap"), { ssr: false })
 type Location = NonNullable<EventContent["location"]>

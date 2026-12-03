@@ -1,5 +1,5 @@
 import type { RecordingActions } from "../contracts"
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import type { RecordingStore } from "./recording-session"
 export function createRecordingActions(
   store: RecordingStore

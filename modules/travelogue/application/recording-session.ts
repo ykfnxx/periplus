@@ -7,11 +7,11 @@ import type {
   JourneyMutation,
   JourneyMutationResult,
   EventWeather,
-} from "@/modules/data-model/contracts/index"
-import { weatherInput } from "../model/weather-input"
+} from "@/modules/domain/contracts"
+import { weatherInput } from "@/modules/domain/weather-input"
 import { formatShortUploadError } from "../model/upload-error"
 import { RecordingApiError, type RecordingApi } from "../ports"
-import type { ReceiptExtraction } from "@/modules/data-model/contracts/receipts"
+import type { ReceiptExtraction } from "@/modules/domain/contracts/receipts"
 import type { UploadProgress, UploadTask } from "../contracts"
 
 type PendingUpload = UploadTask

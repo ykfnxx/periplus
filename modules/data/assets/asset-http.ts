@@ -1,16 +1,6 @@
 import { NextResponse } from "next/server"
-import {
-  AuthRequiredError,
-  PermissionDeniedError,
-  requireCurrentUser,
-  type AuthContext,
-} from "@/modules/auth/server/context"
-import { AssetInUseError } from "@/modules/data/assets/asset-contract"
-import {
-  AssetInputError,
-  AssetStorageError,
-  AssetUploadConflictError,
-} from "./asset-contract"
+import { resourceResponse } from "@/modules/server/http"
+import { AssetStorageError } from "./asset-contract"
 import { getAssetRecord, type AssetRecord } from "./asset-repository"
 import { parseByteRange, resourceStream } from "./asset-service"
 import {
@@ -19,6 +9,8 @@ import {
   directPhotoResponse,
   isObjectNotFound,
 } from "./object-storage"
+
+export { resourceResponse }
 
 export interface StreamableAsset {
   kind: AssetRecord["kind"]
@@ -35,50 +27,6 @@ function etagMatches(header: string | null, etag: string): boolean {
     .split(",")
     .map((tag) => tag.trim())
     .some((tag) => tag === "*" || tag === etag || tag === `W/${etag}`)
-}
-
-export async function resourceResponse(
-  action: (context: AuthContext) => Promise<Response>
-) {
-  try {
-    return await action(await requireCurrentUser())
-  } catch (error) {
-    if (
-      error instanceof AuthRequiredError ||
-      error instanceof PermissionDeniedError
-    ) {
-      return NextResponse.json(
-        { error: error.message, code: "FORBIDDEN" },
-        { status: error instanceof AuthRequiredError ? 401 : 403 }
-      )
-    }
-    if (error instanceof AssetInputError)
-      return NextResponse.json(
-        { error: error.message, code: "INVALID_INPUT" },
-        { status: 400 }
-      )
-    if (
-      error instanceof AssetUploadConflictError ||
-      error instanceof AssetInUseError
-    ) {
-      return NextResponse.json(
-        {
-          error: error.message,
-          code:
-            error instanceof AssetUploadConflictError
-              ? "IDEMPOTENCY_CONFLICT"
-              : "RESOURCE_IN_USE",
-        },
-        { status: 409 }
-      )
-    }
-    if (error instanceof AssetStorageError)
-      return NextResponse.json(
-        { error: error.message, code: "STORAGE_UNAVAILABLE" },
-        { status: 503 }
-      )
-    throw error
-  }
 }
 
 export async function streamAssetFile(

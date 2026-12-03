@@ -8,7 +8,7 @@ import type {
   JourneyInvitation,
   JourneyInvitationCreated,
   JourneyMember,
-} from "@/modules/data-model/contracts/collaboration"
+} from "@/modules/domain/contracts/collaboration"
 import { useConfirmation } from "@/components/ui/Modal"
 import UserSource from "../workbench/UserSource"
 

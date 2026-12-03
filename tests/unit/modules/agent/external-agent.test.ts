@@ -26,7 +26,7 @@ import {
 } from "@/modules/agent/server/oauth"
 import { POST as mcp } from "@/app/api/mcp/route"
 import { POST as upload } from "@/app/api/agent/v1/journeys/[journeyId]/photos/route"
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 
 const origin = new URL(agentResource).origin
 let owner: { userId: string; role: "user" }, member: typeof owner
@@ -626,10 +626,10 @@ describe("external Agent authorization and editing", () => {
               toName: "B",
               transportMode: "WALK",
               fromEventId: elsewhere.events[0].id,
-            },
+            } as never,
           },
         },
       })
-    ).rejects.toThrow("Transit endpoints must exist")
+    ).rejects.toThrow()
   })
 })

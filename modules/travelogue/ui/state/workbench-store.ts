@@ -1,7 +1,7 @@
 import type {
   EventContent,
   EventLocation,
-} from "@/modules/data-model/contracts/index"
+} from "@/modules/domain/contracts"
 import { createStore } from "zustand/vanilla"
 
 export type EventWindowRequest = {

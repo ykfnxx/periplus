@@ -5,7 +5,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma"
 import { createAuthMiddleware } from "better-auth/api"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/modules/data/db/prisma"
-import { normalizeInviteCode } from "../model/invite-code"
+import { normalizeInviteCode } from "@/modules/domain/invite-code"
 
 const transaction = new AsyncLocalStorage<Prisma.TransactionClient>()
 

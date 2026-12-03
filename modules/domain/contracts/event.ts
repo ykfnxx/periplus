@@ -1,13 +1,7 @@
 import { z } from "zod"
 import { targetDateTimeSchema, targetIdSchema } from "./common"
 import { contributorSchema, receiptSchema } from "./receipts"
-import { transitRouteSchema } from "./transit"
-import {
-  TARGET_TRANSPORT_MODES,
-  TARGET_TRANSIT_PREFERENCES,
-  TARGET_TRANSIT_REQUEST_MODES,
-  TARGET_EVENT_EXECUTION_STATUSES,
-} from "./enums"
+import { TARGET_TRANSPORT_MODES } from "./enums"
 
 export const EVENT_CATEGORIES = ["VISIT", "MEAL", "STAY", "TRANSIT"] as const
 
@@ -76,69 +70,20 @@ export const eventPhotoSchema = z
   })
   .strict()
 
-export const eventPlanningSchema = z
-  .object({
-    durationMinutes: z.number().nonnegative().optional(),
-    placeId: id.optional(),
-    provider: z.string().min(1).optional(),
-    providerPlaceId: id.optional(),
-    coverImageUrl: z.string().url().optional(),
-  })
-  .strict()
-
-export const eventHotelSchema = z
-  .object({
-    provider: z.literal("rollinggo"),
-    providerHotelId: id,
-    address: z.string().optional(),
-    startingPrice: z
-      .object({ amount: z.number().nonnegative(), currency: z.string().min(1) })
-      .strict()
-      .optional(),
-    coverImageUrl: z.string().url().optional(),
-    externalUrl: z.string().url().optional(),
-    fetchedAt: instant,
-    checkInNote: z.string().optional(),
-  })
-  .strict()
-
 export const eventTransitSchema = z
   .object({
     fromName: z.string().trim().min(1).max(300),
     toName: z.string().trim().min(1).max(300),
     fromLocation: eventLocationSchema.nullable().optional(),
     toLocation: eventLocationSchema.nullable().optional(),
-    fromEventId: id.optional(),
-    toEventId: id.optional(),
     transportMode: z.enum(TARGET_TRANSPORT_MODES),
     line: z.string().trim().min(1).max(120).optional(),
     durationText: z.string().trim().min(1).max(60).optional(),
     distanceMeters: z.number().finite().nonnegative().optional(),
-    requestMode: z.enum(TARGET_TRANSIT_REQUEST_MODES).optional(),
-    preference: z.enum(TARGET_TRANSIT_PREFERENCES).optional(),
-    routeState: z.enum(["EMPTY", "READY", "ROUTE_STALE"]),
-    route: transitRouteSchema.optional(),
     notes: z.string().optional(),
   })
   .strict()
-  .superRefine((value, ctx) => {
-    if (
-      value.routeState === "READY" &&
-      (!value.fromEventId || !value.toEventId)
-    )
-      ctx.addIssue({
-        code: "custom",
-        message: "A resolved route requires linked endpoint events",
-      })
-    if ((value.routeState === "READY") !== Boolean(value.route))
-      ctx.addIssue({
-        code: "custom",
-        path: ["route"],
-        message: "Only READY transit has a resolved route",
-      })
-  })
 
-// Recording and planning share a required local date and optional time/location facts.
 export const journeyEventSchema = eventContentSchema
   .extend({
     id,
@@ -147,12 +92,7 @@ export const journeyEventSchema = eventContentSchema
     canRemove: z.boolean(),
     photos: z.array(eventPhotoSchema).max(100),
     receipts: z.array(receiptSchema).max(20),
-    planning: eventPlanningSchema.optional(),
-    hotel: eventHotelSchema.optional(),
     transit: eventTransitSchema.optional(),
-    cuisine: z.string().optional(),
-    bookingReference: z.string().optional(),
-    executionStatus: z.enum(TARGET_EVENT_EXECUTION_STATUSES).optional(),
     createdAt: instant,
     updatedAt: instant,
   })
@@ -197,12 +137,6 @@ export const journeyEventSchema = eventContentSchema
         })
     }
 
-    if (event.hotel && event.category !== "STAY")
-      ctx.addIssue({
-        code: "custom",
-        path: ["hotel"],
-        message: "Hotel details belong to a stay",
-      })
     if (event.transit && event.category !== "TRANSIT")
       ctx.addIssue({
         code: "custom",
@@ -235,6 +169,7 @@ export const journeyEventSchema = eventContentSchema
         message: "Photo ids must be unique within an event",
       })
   })
+
 export type EventContent = z.infer<typeof eventContentSchema>
 export type EventLocation = z.infer<typeof eventLocationSchema>
 export type EventPhoto = z.infer<typeof eventPhotoSchema>

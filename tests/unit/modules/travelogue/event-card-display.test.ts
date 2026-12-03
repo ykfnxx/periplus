@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { journeySnapshotSchema } from "@/modules/data-model/contracts"
+import { journeySnapshotSchema } from "@/modules/domain/contracts"
 import { eventCardJourney } from "@/tests/fixtures/event-card"
 import {
   eventCardTitle,
   eventCardTimes,
   eventCity,
   eventTransitDisplay,
-} from "@/modules/travelogue/model/event-card-display"
+} from "@/modules/domain/formatting"
 
 const transit = eventCardJourney.events[1]
 
@@ -53,7 +53,7 @@ describe("event card facts", () => {
     expect(result.arrival).toBe("03:00 UTC")
   })
 
-  it("uses the selected READY route and hides stale provider facts", () => {
+  it("formats recorded transit facts and omits absent line details", () => {
     expect(eventTransitDisplay(transit)).toEqual({
       mode: "公交",
       duration: "40 分钟",
@@ -65,8 +65,7 @@ describe("event card facts", () => {
         ...transit,
         transit: {
           ...transit.transit!,
-          routeState: "ROUTE_STALE",
-          route: undefined,
+          line: undefined,
         },
       })
     ).toEqual({
@@ -112,13 +111,12 @@ it("uses the event's single interval for its clocks and duration", () => {
   expect(eventTransitDisplay(event).duration).toBe("30 分钟")
 })
 
-it("calculates an overnight duration from the entered dates rather than provider ETA", () => {
+it("calculates an overnight duration from the entered dates", () => {
   const event = {
     ...transit,
     time: "23:20",
     startAt: "2026-10-18T23:20:00+08:00",
     endAt: "2026-10-19T01:00:00+08:00",
-    planning: { durationMinutes: 2 },
   }
   expect(eventTransitDisplay(event).duration).toBe("1 小时 40 分钟")
   expect(

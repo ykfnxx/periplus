@@ -108,4 +108,65 @@ describe("canonical Journey snapshots in PostgreSQL", () => {
       await prisma.journeyRevision.count({ where: { journeyId: journey.id } })
     ).toBe(2)
   })
+  it("reopens legacy persisted snapshots containing retired planning, hotel and route fields", async () => {
+    const id = randomUUID()
+    const eventId = randomUUID()
+    const legacy = {
+      ...journeyFixture(context.userId, id),
+      events: [
+        {
+          ...eventFixture(eventId, context.userId),
+          category: "TRANSIT",
+          title: "",
+          planning: { provider: "amap", durationMinutes: 30 },
+          bookingReference: "OLD-REF",
+          executionStatus: "CONFIRMED",
+          transit: {
+            fromName: "杭州东站",
+            toName: "上海虹桥站",
+            transportMode: "TRAIN",
+            requestMode: "TRANSIT",
+            routeState: "EMPTY",
+          },
+        },
+      ],
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.journey.create({
+        data: {
+          id,
+          ownerId: context.userId,
+          revision: 1,
+          title: legacy.title,
+          description: legacy.description,
+          status: "DRAFT",
+          visibility: "PRIVATE",
+          snapshotJson: JSON.stringify(legacy),
+        },
+      })
+      await tx.journeyRevision.create({
+        data: {
+          id: randomUUID(),
+          journeyId: id,
+          revision: 1,
+          operation: "legacy.seed",
+          snapshotJson: JSON.stringify(legacy),
+          patchJson: "[]",
+          inversePatchJson: "[]",
+          actorUserId: context.userId,
+          idempotencyKey: randomUUID(),
+        },
+      })
+    })
+    const loaded = await getJourney(context, id)
+    expect(loaded).not.toBeNull()
+    expect(loaded!.events).toHaveLength(1)
+    expect(loaded!.events[0]).not.toHaveProperty("planning")
+    expect(loaded!.events[0]).not.toHaveProperty("executionStatus")
+    expect(loaded!.events[0]!.transit).toEqual({
+      fromName: "杭州东站",
+      toName: "上海虹桥站",
+      transportMode: "TRAIN",
+    })
+  })
 })

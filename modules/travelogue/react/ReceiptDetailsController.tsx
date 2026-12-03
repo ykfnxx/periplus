@@ -1,5 +1,5 @@
 "use client"
-import type { Receipt } from "@/modules/data-model/contracts/receipts"
+import type { Receipt } from "@/modules/domain/contracts/receipts"
 import type { RecordingStore } from "../application/recording-session"
 import { createReceiptActions } from "../application/receipts"
 import ReceiptDetails from "../ui/receipts/ReceiptDetails"

@@ -4,7 +4,7 @@ import {
   journeyMutationSchema,
   type JourneyMutationResult,
   type JourneySnapshot,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import {
   createJourney,
   commitJourney,

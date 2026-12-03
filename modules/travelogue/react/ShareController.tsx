@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import type {
   SharePreview,
   ShareStatus,
-} from "@/modules/data-model/contracts/sharing"
-import { recordingApi } from "../adapters/recording-http"
+} from "@/modules/domain/contracts/sharing"
+import { recordingApi } from "../adapters/recording-api-client"
 import { useConfirmation } from "../../../components/ui/Modal"
 
 import { createSharingSession } from "../application/sharing"

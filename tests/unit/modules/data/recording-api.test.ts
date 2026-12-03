@@ -15,12 +15,13 @@ import {
   POST as createJourney,
 } from "@/app/api/journeys/route"
 import { GET as readAtlas } from "@/app/api/journeys/map/route"
-import type { JourneyAtlas } from "@/modules/data-model/contracts"
+import type { JourneyAtlas } from "@/modules/domain/contracts"
 import { GET as readJourney } from "@/app/api/journeys/[id]/route"
 import { POST as command } from "@/app/api/journeys/[id]/commands/route"
-import { GET as listPhotos, POST as uploadPhoto } from "@/app/api/photos/route"
-import { DELETE as deletePhoto } from "@/app/api/photos/[id]/route"
-import { GET as readPhoto } from "@/app/api/photos/[id]/file/route"
+import { POST as uploadPhoto } from "@/app/api/photos/route"
+import { GET as listAssets } from "@/app/api/assets/route"
+import { DELETE as deletePhoto } from "@/app/api/assets/[id]/route"
+import { GET as readPhoto } from "@/app/api/assets/[id]/file/route"
 import { setTestAuthContext } from "@/modules/auth/server/context"
 import {
   journeySnapshotSchema,
@@ -28,7 +29,7 @@ import {
   type JourneyCommand,
   type JourneySnapshot,
   type JourneyMutation,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { prisma } from "@/modules/data/db/prisma"
 import { createJourney as persistJourney } from "@/modules/data/journeys/journey-repository"
 import { transitJourneyFixture } from "@/tests/fixtures/journey"
@@ -229,81 +230,66 @@ describe.sequential("manual recording API and durable event identity", () => {
     expect((await readAtlas()).status).toBe(401)
   })
 
-  it.each(["location", "mode"] as const)(
-    "edits all event categories and invalidates changed %s without dropping records",
-    async (change) => {
-      const initial = transitJourneyFixture(ownerId, randomUUID())
-      await persistJourney(owner, {
-        journey: initial,
-        operation: "fixture",
-        idempotencyKey: randomUUID(),
-        patch: [],
-        inversePatch: [],
+  it("edits all event categories without dropping records", async () => {
+    const initial = transitJourneyFixture(ownerId, randomUUID())
+    await persistJourney(owner, {
+      journey: initial,
+      operation: "fixture",
+      idempotencyKey: randomUUID(),
+      patch: [],
+      inversePatch: [],
+    })
+    let current = await reopen(initial.id)
+    expect(current.events.map((event) => event.category)).toEqual([
+      "VISIT",
+      "TRANSIT",
+      "MEAL",
+    ])
+    const transitId = current.events[1]!.id
+    current = (
+      await write(current, {
+        name: "event.update",
+        eventId: transitId,
+        patch: { body: "沿湖步行" },
       })
-      let current = await reopen(initial.id)
-      expect(current.events.map((event) => event.category)).toEqual([
-        "VISIT",
-        "TRANSIT",
-        "MEAL",
-      ])
-      const transitId = current.events[1]!.id
-      const route = current.events[1]!.transit!.route
-      current = (
-        await write(current, {
-          name: "event.update",
-          eventId: transitId,
-          patch: { body: "沿湖步行" },
-        })
-      ).journey
-      expect(current.events[1]!.transit!.route).toEqual(route)
-      current = (
-        await write(current, {
-          name: "event.add",
-          afterEventId: current.events.at(-1)!.id,
-          content: { date: "2026-10-29", body: "稍后补记" },
-        })
-      ).journey
-      const ids = current.events.map((event) => event.id)
-      current = (
-        await write(
-          current,
-          change === "location"
-            ? {
-                name: "event.update",
-                eventId: ids[0]!,
-                patch: {
-                  location: {
-                    name: "湖边入口",
-                    address: null,
-                    coordinates: {
-                      lat: 30.26,
-                      lng: 120.16,
-                      coordinateSystem: "GCJ02",
-                    },
-                  },
-                },
-              }
-            : {
-                name: "event.update",
-                eventId: transitId,
-                patch: { transit: { requestMode: "DRIVE" } },
-              }
-        )
-      ).journey
-      expect(current.events.map((event) => event.id)).toEqual(ids)
-      expect(current.events[1]).toMatchObject({
-        body: "沿湖步行",
-        transit: { routeState: "ROUTE_STALE" },
+    ).journey
+    current = (
+      await write(current, {
+        name: "event.add",
+        afterEventId: current.events.at(-1)!.id,
+        content: { date: "2026-10-29", body: "稍后补记" },
       })
-      expect(current.events[1]!.transit).not.toHaveProperty("route")
-      expect(current.events.at(-1)).toMatchObject({
-        body: "稍后补记",
-        date: "2026-10-29",
-        location: null,
+    ).journey
+    const ids = current.events.map((event) => event.id)
+    current = (
+      await write(current, {
+        name: "event.update",
+        eventId: ids[0]!,
+        patch: {
+          location: {
+            name: "湖边入口",
+            address: null,
+            coordinates: {
+              lat: 30.26,
+              lng: 120.16,
+              coordinateSystem: "GCJ02",
+            },
+          },
+        },
       })
-      expect(await reopen(initial.id)).toEqual(current)
-    }
-  )
+    ).journey
+    expect(current.events.map((event) => event.id)).toEqual(ids)
+    expect(current.events[1]).toMatchObject({
+      body: "沿湖步行",
+      transit: { fromName: "西湖", toName: "湖边茶室", transportMode: "WALK" },
+    })
+    expect(current.events.at(-1)).toMatchObject({
+      body: "稍后补记",
+      date: "2026-10-29",
+      location: null,
+    })
+    expect(await reopen(initial.id)).toEqual(current)
+  })
 
   it("saves text and three no-GPS photos, enriches and reorders, then restores the exact document", async () => {
     let journey = await newJourney()
@@ -388,14 +374,14 @@ describe.sequential("manual recording API and durable event identity", () => {
       photoCount: 3,
       coverUrl: `/api/assets/${photos[1]!.id}/file`,
     })
-    const listedPhotos = (await (await listPhotos()).json()) as Array<{
+    const listedAssets = (await (await listAssets()).json()) as Array<{
       id: string
-      lat: number | null
+      kind: string
     }>
     expect(
       photos.every((item) =>
-        listedPhotos.some(
-          (listed) => listed.id === item.id && listed.lat === null
+        listedAssets.some(
+          (listed) => listed.id === item.id && listed.kind === "IMAGE"
         )
       )
     ).toBe(true)
@@ -771,7 +757,7 @@ describe.sequential("manual recording API and durable event identity", () => {
       id: added.eventId,
       date: "2026-10-29",
       category: "TRANSIT",
-      transit: { ...content.transit, routeState: "EMPTY" },
+      transit: content.transit,
     })
     expect(added.journey.events[0]!.transit).not.toHaveProperty("fromEventId")
     expect(added.journey.events[0]!.transit).not.toHaveProperty("route")
@@ -812,12 +798,6 @@ describe.sequential("manual recording API and durable event identity", () => {
     async (field) => {
       const initial = transitJourneyFixture(ownerId, randomUUID())
       const target = initial.events[0]!
-      target.planning = {
-        ...target.planning,
-        placeId: "place-lake",
-        providerPlaceId: "amap-lake",
-        coverImageUrl: "https://images.example/lake.jpg",
-      }
       await persistJourney(owner, {
         journey: initial,
         operation: "fixture",
@@ -836,7 +816,6 @@ describe.sequential("manual recording API and durable event identity", () => {
       const other = field === "startAt" ? "endAt" : "startAt"
       expect(cleared.journey.events[0]).not.toHaveProperty(field)
       expect(cleared.journey.events[0]![other]).toBe(target[other])
-      expect(cleared.journey.events[0]!.planning).toEqual(target.planning)
       expect(cleared.journey.events[0]!.location).toEqual(target.location)
       expect(await reopen(initial.id)).toEqual(cleared.journey)
       const edited = await write(cleared.journey, {
@@ -849,14 +828,6 @@ describe.sequential("manual recording API and durable event identity", () => {
         replayed: true,
       })
       expect(await reopen(initial.id)).toEqual(edited.journey)
-      const removed = await write(edited.journey, {
-        name: "event.update",
-        eventId: target.id,
-        patch: { planning: null },
-      })
-      expect(removed.journey.events[0]).not.toHaveProperty("planning")
-      expect(removed.journey.events[0]!.location).toEqual(target.location)
-      expect(removed.journey.events[0]![other]).toBe(target[other])
     }
   )
 
