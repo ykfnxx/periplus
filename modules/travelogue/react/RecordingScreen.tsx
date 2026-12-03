@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { createRecordingStore } from "../application/recording-session"
 import RecordingEditor from "./RecordingController"
 import { recordingApi } from "../adapters/recording-api-client"
@@ -12,10 +13,12 @@ export default function RecordingPage({
   userId,
   journeyId,
   developerMode = false,
+  initialJourney,
 }: {
   userId: string
   journeyId: string
   developerMode?: boolean
+  initialJourney?: JourneySnapshot
 }) {
   const router = useRouter()
   const query = useSearchParams()
@@ -43,20 +46,28 @@ export default function RecordingPage({
         : {}),
     }
   })
-  const [store] = useState(() => createRecordingStore(journeyId, recordingApi))
+  const [store] = useState(() =>
+    createRecordingStore(journeyId, recordingApi, initialJourney)
+  )
   const directory = useStore(store, (state) => state.directory)
   useEffect(() => {
     store.getState().activate()
-    void store.getState().load()
-    void store.getState().loadDirectory()
+    if (initialJourney) void store.getState().refreshWeather()
+    else void store.getState().load()
     return () => store.getState().dispose()
-  }, [store])
+  }, [store, initialJourney])
   return (
     <RecordingEditor
       userId={userId}
       journeys={directory.journeys}
       directoryError={directory.error}
       directoryLoading={directory.loading}
+      directoryLoaded={directory.loaded}
+      onOpenDirectory={() => {
+        const current = store.getState().directory
+        if (!current.loaded && !current.loading)
+          void store.getState().loadDirectory()
+      }}
       onRetryDirectory={() => void store.getState().loadDirectory()}
       initialRequest={initialRequest}
       onRequestHandled={() =>

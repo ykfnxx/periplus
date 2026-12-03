@@ -7,9 +7,10 @@ import {
 } from "@/modules/domain/contracts"
 import {
   createJourney,
-  commitJourney,
   getJourney,
   listJourneys,
+  listRawJourneys,
+  mutateJourneyTransaction,
   presentJourney,
   getJourneyRevisionByIdempotencyKey,
   JourneyIdempotencyConflictError,
@@ -41,7 +42,7 @@ async function replay(
   }
 }
 export async function listRecordingJourneys(context: AuthContext) {
-  return (await listJourneys(context)).map(summarizeJourney)
+  return (await listRawJourneys(context)).map(summarizeJourney)
 }
 export async function getRecordingAtlas(context: AuthContext) {
   const journeys = await listJourneys(context)
@@ -124,51 +125,20 @@ export async function mutateRecordingJourney(
   input: unknown
 ): Promise<JourneyMutationResult> {
   const request = journeyMutationSchema.parse(input)
-  const previous = await replay(context, id, request.idempotencyKey, request)
-  if (previous) return previous
-  const before = await getRecordingJourney(context, id)
-  if (before.revision !== request.expectedRevision)
-    throw new JourneyRevisionConflictError()
-  const next = structuredClone(before)
-  next.revision++
-  const now = new Date(
-    Math.max(Date.now(), Date.parse(before.updatedAt) + 1)
-  ).toISOString()
-  const eventId = await reduceJourneyCommand(
+  const result = await mutateJourneyTransaction(
     context,
-    next,
-    request.command,
-    request.idempotencyKey,
-    now
+    id,
+    request,
+    (tx, next, now) =>
+      reduceJourneyCommand(
+        context,
+        next,
+        request.command,
+        request.idempotencyKey,
+        now,
+        tx
+      )
   )
-  try {
-    const saved = await commitJourney(
-      context,
-      id,
-      {
-        journey: next,
-        operation: request.command.name,
-        idempotencyKey: request.idempotencyKey,
-        patch: [{ request, ...(eventId ? { eventId } : {}) }],
-        inversePatch: [{ journey: before }],
-      },
-      request.expectedRevision,
-      request.command
-    )
-    if (!saved) throw new RecordingNotFoundError()
-    return {
-      journey: await presentJourney(context, saved),
-      ...(eventId ? { eventId } : {}),
-      replayed: false,
-    }
-  } catch (error) {
-    if (
-      error instanceof JourneyRevisionConflictError ||
-      error instanceof JourneyIdempotencyConflictError
-    ) {
-      const raced = await replay(context, id, request.idempotencyKey, request)
-      if (raced) return raced
-    }
-    throw error
-  }
+  if (!result) throw new RecordingNotFoundError()
+  return result
 }

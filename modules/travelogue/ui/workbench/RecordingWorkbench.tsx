@@ -225,6 +225,7 @@ export default function RecordingEditor({
   initialRequest,
   onRequestHandled,
   directoryError,
+  onOpenDirectory,
   onRetryDirectory,
 }: {
   snapshot: RecordingSnapshot
@@ -241,6 +242,8 @@ export default function RecordingEditor({
   onOpenJourney?: (id: string, request?: JourneyOpenRequest) => void
   directoryError?: string | null
   directoryLoading?: boolean
+  directoryLoaded?: boolean
+  onOpenDirectory?: () => void
   onRetryDirectory?: () => void
   onRequestHandled?: () => void
   initialRequest?: JourneyOpenRequest
@@ -648,7 +651,10 @@ export default function RecordingEditor({
             title={journey?.title || "游记"}
             journeys={journeys}
             open={directory}
-            onOpenChange={setDirectory}
+            onOpenChange={(open) => {
+              setDirectory(open)
+              if (open) onOpenDirectory?.()
+            }}
             onOpen={(id) => void leave(() => onOpenJourney(id))}
             onCreate={() => void leave(onBack)}
           />

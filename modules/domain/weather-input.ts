@@ -17,6 +17,14 @@ export function localWeatherTime(instant: number, timeZone: string) {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
 }
 
+export function isWeatherEligible(event: JourneyEvent) {
+  return (
+    event.category !== "TRANSIT" &&
+    Boolean(event.location?.coordinates) &&
+    Boolean(event.timeZone)
+  )
+}
+
 // Preserve displayed weather through content-only saves, but not input changes.
 export function weatherInput(event: JourneyEvent) {
   return JSON.stringify([

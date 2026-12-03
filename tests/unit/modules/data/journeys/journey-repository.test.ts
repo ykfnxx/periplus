@@ -7,6 +7,10 @@ import {
   commitJourney,
   getJourney,
 } from "@/modules/data/journeys/journey-repository"
+import {
+  createRecordingJourney,
+  mutateRecordingJourney,
+} from "@/modules/data/journeys/recording-service"
 import { journeyFixture, eventFixture } from "@/tests/fixtures/journey"
 const context = {
   userId: `single-model-${randomUUID()}`,
@@ -168,5 +172,58 @@ describe("canonical Journey snapshots in PostgreSQL", () => {
       toName: "上海虹桥站",
       transportMode: "TRAIN",
     })
+  })
+  it("skips read-index rebuild and omits duplicate inverse snapshots on content-only edits", async () => {
+    const created = await createRecordingJourney(context, {
+      idempotencyKey: randomUUID(),
+      title: "单事务验证",
+    })
+    const added = await mutateRecordingJourney(context, created.journey.id, {
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "event.add",
+        afterEventId: null,
+        content: { date: "2026-10-18", title: "初版标题" },
+      },
+    })
+    const beforeCtid = await prisma.$queryRaw<Array<{ ctid: string }>>`
+      SELECT ctid::text AS ctid FROM "JourneyEvent" WHERE "id" = ${added.eventId!}
+    `
+    const key = randomUUID()
+    const edited = await mutateRecordingJourney(context, created.journey.id, {
+      expectedRevision: 2,
+      idempotencyKey: key,
+      command: {
+        name: "event.update",
+        eventId: added.eventId!,
+        patch: { title: "修订标题", body: "补充正文" },
+      },
+    })
+    const afterCtid = await prisma.$queryRaw<Array<{ ctid: string }>>`
+      SELECT ctid::text AS ctid FROM "JourneyEvent" WHERE "id" = ${added.eventId!}
+    `
+    expect(afterCtid).toEqual(beforeCtid)
+    const rev = await prisma.journeyRevision.findUniqueOrThrow({
+      where: {
+        journeyId_revision: {
+          journeyId: created.journey.id,
+          revision: edited.journey.revision,
+        },
+      },
+    })
+    expect(rev.inversePatchJson).toBe("[]")
+    const replayed = await mutateRecordingJourney(context, created.journey.id, {
+      expectedRevision: 2,
+      idempotencyKey: key,
+      command: {
+        name: "event.update",
+        eventId: added.eventId!,
+        patch: { title: "修订标题", body: "补充正文" },
+      },
+    })
+    expect(replayed.replayed).toBe(true)
+    expect(replayed.journey.revision).toBe(3)
+    expect(replayed.journey.events[0]!.title).toBe("修订标题")
   })
 })

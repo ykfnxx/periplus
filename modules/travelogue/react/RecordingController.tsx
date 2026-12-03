@@ -69,11 +69,12 @@ export default function RecordingController({
         <DraftEntry
           userId={userId}
           journeys={
-            props.directoryLoading ||
-            props.directoryError ||
-            !props.onOpenJourney
-              ? undefined
-              : props.journeys
+            props.directoryLoaded &&
+            !props.directoryLoading &&
+            !props.directoryError &&
+            props.onOpenJourney
+              ? props.journeys
+              : undefined
           }
         />
       }

@@ -8,7 +8,7 @@ import type {
   JourneyMutationResult,
   EventWeather,
 } from "@/modules/domain/contracts"
-import { weatherInput } from "@/modules/domain/weather-input"
+import { isWeatherEligible, weatherInput } from "@/modules/domain/weather-input"
 import { formatShortUploadError } from "../model/upload-error"
 import { RecordingApiError, type RecordingApi } from "../ports"
 import type { ReceiptExtraction } from "@/modules/domain/contracts/receipts"
@@ -30,9 +30,11 @@ interface RecordingState {
   directory: {
     journeys: JourneySummary[]
     loading: boolean
+    loaded: boolean
     error: string | null
   }
   loadDirectory: () => Promise<void>
+  refreshWeather: () => Promise<void>
   activate: () => void
   pendingMutationKey: string | null
   confirmPending: () => Promise<JourneyMutationResult | null>
@@ -57,7 +59,11 @@ interface RecordingState {
   >
 }
 
-export function createRecordingStore(journeyId: string, api: RecordingApi) {
+export function createRecordingStore(
+  journeyId: string,
+  api: RecordingApi,
+  initialJourney?: JourneySnapshot
+) {
   let writes: Promise<unknown> = Promise.resolve()
   let uploads: Promise<unknown> = Promise.resolve()
   let unconfirmed: JourneyMutation | null = null
@@ -66,7 +72,7 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
   let directoryGeneration = 0
 
   const store = createStore<RecordingState>((set, get) => ({
-    directory: { journeys: [], loading: true, error: null },
+    directory: { journeys: [], loading: false, loaded: false, error: null },
     activate: () => {
       disposed = false
     },
@@ -82,7 +88,9 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
       try {
         const journeys = await api.list()
         if (!disposed && generation === directoryGeneration)
-          set({ directory: { journeys, loading: false, error: null } })
+          set({
+            directory: { journeys, loading: false, loaded: true, error: null },
+          })
       } catch (cause) {
         if (!disposed && generation === directoryGeneration)
           set({
@@ -94,9 +102,19 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
           })
       }
     },
-    journey: null,
+    refreshWeather: async () => {
+      const current = get().journey
+      if (!current || disposed) return
+      if (
+        current.events.some(
+          (event) => isWeatherEligible(event) && !(event.id in get().weather)
+        )
+      )
+        await loadWeather(current.id)
+    },
+    journey: initialJourney ?? null,
     weather: {},
-    loading: true,
+    loading: !initialJourney,
     saving: 0,
     error: null,
     conflict: false,
@@ -236,13 +254,23 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
     const weather = Object.fromEntries(
       journey.events.flatMap((event) => {
         const old = oldEvents.get(event.id)
-        return old && weatherInput(old) === weatherInput(event)
-          ? [[event.id, previous.weather[event.id] ?? null]]
-          : []
+        if (
+          old &&
+          weatherInput(old) === weatherInput(event) &&
+          event.id in previous.weather
+        )
+          return [[event.id, previous.weather[event.id]]]
+        return []
       })
     )
+    const needsWeather = journey.events.some((event) => {
+      if (!isWeatherEligible(event)) return false
+      const old = oldEvents.get(event.id)
+      if (!old || weatherInput(old) !== weatherInput(event)) return true
+      return !(event.id in previous.weather)
+    })
     store.setState({ journey, weather, error: null })
-    void loadWeather(journey.id)
+    if (needsWeather) void loadWeather(journey.id)
   }
 
   async function loadWeather(id: string) {

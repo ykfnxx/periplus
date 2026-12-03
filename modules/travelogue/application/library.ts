@@ -1,5 +1,6 @@
 import { createStore } from "zustand/vanilla"
 import type {
+  JourneyAtlas,
   JourneyCreate,
   JourneySummary,
   MapPhoto,
@@ -7,11 +8,14 @@ import type {
 import type { RecordingApi } from "../ports"
 import { operationId } from "./operation-id"
 
-export function createLibrarySession(api: RecordingApi) {
+export function createLibrarySession(
+  api: RecordingApi,
+  initialAtlas?: JourneyAtlas
+) {
   const state = createStore(() => ({
-    journeys: [] as JourneySummary[],
-    photos: [] as MapPhoto[],
-    loading: true,
+    journeys: (initialAtlas?.journeys ?? []) as JourneySummary[],
+    photos: (initialAtlas?.photos ?? []) as MapPhoto[],
+    loading: !initialAtlas,
     error: null as string | null,
   }))
   let generation = 0
@@ -19,6 +23,10 @@ export function createLibrarySession(api: RecordingApi) {
   return {
     getState: state.getState,
     subscribe: state.subscribe,
+    hydrate(atlas: JourneyAtlas) {
+      generation++
+      state.setState({ ...atlas, loading: false, error: null })
+    },
     async load() {
       const current = ++generation
       state.setState({ loading: true, error: null })

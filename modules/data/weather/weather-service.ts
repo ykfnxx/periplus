@@ -1,4 +1,4 @@
-import type { AuthContext } from "@/modules/auth/server/context"
+import type { AuthContext } from "@/modules/auth/server/types"
 import {
   parseStoredJourneySnapshot,
   eventWeatherSchema,
@@ -29,71 +29,114 @@ export async function getJourneyWeather(
 ): Promise<JourneyWeatherResult> {
   const row = await prisma.journey.findFirst({
     where: { id: journeyId, deletedAt: null, ...journeyReadScope(context) },
+    select: { snapshotJson: true },
   })
   if (!row) throw new RecordingNotFoundError()
   const journey = parseStoredJourneySnapshot(row.snapshotJson)
-  const existing = new Map(
-    (await prisma.eventWeather.findMany({ where: { journeyId } })).map(
-      (record) => [record.eventId, record]
-    )
-  )
-  const events: JourneyWeatherResult["events"] = []
-  for (let index = 0; index < journey.events.length; index += 4) {
-    events.push(
-      ...(await Promise.all(
-        journey.events.slice(index, index + 4).map(async (event) => {
-          const input = eventWeatherInput(event)
-          if (!input) return { eventId: event.id, weather: null }
-          const saved = existing.get(event.id)
-          if (saved?.inputKey === input.key)
-            return {
-              eventId: event.id,
-              weather: eventWeatherSchema.parse(JSON.parse(saved.resultJson)),
-            }
-          // All network work happens outside the Journey lock and content transaction.
-          const weather = await fetchOnce(journeyId, event.id, input)
-          if (!weather) return { eventId: event.id, weather: null }
-          const accepted = await prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${journeyId} FOR UPDATE`
-            const current = await tx.journey.findFirst({
-              where: {
-                id: journeyId,
-                deletedAt: null,
-                ...journeyReadScope(context),
-              },
-            })
-            if (!current) return false
-            const currentEvent = parseStoredJourneySnapshot(
-              current.snapshotJson
-            ).events.find((item) => item.id === event.id)
-            if (
-              !currentEvent ||
-              eventWeatherInput(currentEvent)?.key !== input.key
-            )
-              return false
-            await tx.eventWeather.upsert({
-              where: { journeyId_eventId: { journeyId, eventId: event.id } },
-              create: {
-                journeyId,
-                eventId: event.id,
-                inputKey: input.key,
-                queryJson: JSON.stringify(input),
-                resultJson: JSON.stringify(weather),
-                fetchedAt: new Date(weather.fetchedAt),
-              },
-              update: {
-                inputKey: input.key,
-                queryJson: JSON.stringify(input),
-                resultJson: JSON.stringify(weather),
-                fetchedAt: new Date(weather.fetchedAt),
-              },
-            })
-            return true
-          })
-          return { eventId: event.id, weather: accepted ? weather : null }
-        })
-      ))
-    )
+  const existingRows = await prisma.eventWeather.findMany({
+    where: { journeyId },
+  })
+  const existing = new Map(existingRows.map((record) => [record.eventId, record]))
+
+  const resolved = new Map<string, EventWeather | null>()
+  const missing: Array<{ eventId: string; input: WeatherInput }> = []
+
+  for (const event of journey.events) {
+    const input = eventWeatherInput(event)
+    if (!input) {
+      resolved.set(event.id, null)
+      continue
+    }
+    const saved = existing.get(event.id)
+    if (saved?.inputKey === input.key) {
+      resolved.set(
+        event.id,
+        eventWeatherSchema.parse(JSON.parse(saved.resultJson))
+      )
+      continue
+    }
+    missing.push({ eventId: event.id, input })
   }
-  return { journeyId, revision: journey.revision, events }
+
+  // All network work happens outside the Journey lock and content transaction.
+  const fetched: Array<{
+    eventId: string
+    input: WeatherInput
+    weather: EventWeather
+  }> = []
+  for (let index = 0; index < missing.length; index += 4) {
+    const batch = await Promise.all(
+      missing.slice(index, index + 4).map(async ({ eventId, input }) => ({
+        eventId,
+        input,
+        weather: await fetchOnce(journeyId, eventId, input),
+      }))
+    )
+    for (const item of batch) {
+      if (item.weather) fetched.push({ ...item, weather: item.weather })
+      else resolved.set(item.eventId, null)
+    }
+  }
+
+  // Persist the entire fetched batch in one transaction to avoid contending on Journey FOR UPDATE.
+  if (fetched.length > 0) {
+    const acceptedIds = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${journeyId} FOR UPDATE`
+      const current = await tx.journey.findFirst({
+        where: {
+          id: journeyId,
+          deletedAt: null,
+          ...journeyReadScope(context),
+        },
+        select: { snapshotJson: true },
+      })
+      if (!current) return new Set<string>()
+      const currentById = new Map(
+        parseStoredJourneySnapshot(current.snapshotJson).events.map((item) => [
+          item.id,
+          item,
+        ])
+      )
+      const accepted = new Set<string>()
+      for (const { eventId, input, weather } of fetched) {
+        const currentEvent = currentById.get(eventId)
+        if (
+          !currentEvent ||
+          eventWeatherInput(currentEvent)?.key !== input.key
+        )
+          continue
+        await tx.eventWeather.upsert({
+          where: { journeyId_eventId: { journeyId, eventId } },
+          create: {
+            journeyId,
+            eventId,
+            inputKey: input.key,
+            queryJson: JSON.stringify(input),
+            resultJson: JSON.stringify(weather),
+            fetchedAt: new Date(weather.fetchedAt),
+          },
+          update: {
+            inputKey: input.key,
+            queryJson: JSON.stringify(input),
+            resultJson: JSON.stringify(weather),
+            fetchedAt: new Date(weather.fetchedAt),
+          },
+        })
+        accepted.add(eventId)
+      }
+      return accepted
+    })
+    for (const { eventId, weather } of fetched) {
+      resolved.set(eventId, acceptedIds.has(eventId) ? weather : null)
+    }
+  }
+
+  return {
+    journeyId,
+    revision: journey.revision,
+    events: journey.events.map((event) => ({
+      eventId: event.id,
+      weather: resolved.get(event.id) ?? null,
+    })),
+  }
 }

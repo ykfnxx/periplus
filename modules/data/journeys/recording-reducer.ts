@@ -100,20 +100,24 @@ export async function reduceJourneyCommand(
 ) {
   const before = structuredClone(journey)
   let eventId: string | undefined
-  const sourceUser = await tx.user.findUniqueOrThrow({
-    where: { id: context.userId },
-    select: { id: true, name: true, image: true },
-  })
-  const source = {
-    userId: sourceUser.id,
-    name: sourceUser.name,
-    image: sourceUser.image,
-  }
-  const image = async (assetId: string, existingEventId?: string) => {
-    const asset = await tx.asset.findUnique({
-      where: { id: assetId },
+  type AssetRecord = Prisma.AssetGetPayload<{
+    include: { owner: { select: { id: true; name: true; image: true } } }
+  }>
+  const loadAssets = async (assetIds: string[]) => {
+    const unique = [...new Set(assetIds)]
+    if (!unique.length) return new Map<string, AssetRecord>()
+    const rows = await tx.asset.findMany({
+      where: { id: { in: unique } },
       include: { owner: { select: { id: true, name: true, image: true } } },
     })
+    return new Map(rows.map((asset) => [asset.id, asset]))
+  }
+  const resolveImage = (
+    assetId: string,
+    assets: Map<string, AssetRecord>,
+    existingEventId?: string
+  ) => {
+    const asset = assets.get(assetId)
     const shared = before.events.some((event) =>
       [...event.photos, ...event.receipts].some(
         (item) => item.assetId === assetId
@@ -180,9 +184,17 @@ export async function reduceJourneyCommand(
       Object.assign(journey, command.patch)
       break
     case "event.add": {
+      const sourceUser = await tx.user.findUniqueOrThrow({
+        where: { id: context.userId },
+        select: { id: true, name: true, image: true },
+      })
       const event = blankEvent(
         recordingId(journey.id, key, "event"),
-        source,
+        {
+          userId: sourceUser.id,
+          name: sourceUser.name,
+          image: sourceUser.image,
+        },
         now,
         command.content.date
       )
@@ -191,9 +203,10 @@ export async function reduceJourneyCommand(
       eventId = event.id
       if (command.receipt) {
         const { assetId, ...fields } = command.receipt
+        const assets = await loadAssets([assetId])
         event.receipts.push({
           ...fields,
-          ...(await image(assetId)).link,
+          ...resolveImage(assetId, assets).link,
           id: recordingId(journey.id, key, `receipt:${assetId}`),
         })
       }
@@ -234,6 +247,7 @@ export async function reduceJourneyCommand(
         !command.photos.some((item) => item.assetId === command.coverAssetId)
       )
         throw new JourneyInputError("Cover must belong to this event")
+      const assets = await loadAssets(command.photos.map((item) => item.assetId))
       const photos = []
       for (const photo of command.photos) {
         const previous = event.photos.find(
@@ -246,7 +260,7 @@ export async function reduceJourneyCommand(
           throw new JourneyInputError(
             "Photo descriptions allow at most 100 characters"
           )
-        const asset = await image(photo.assetId, event.id)
+        const asset = resolveImage(photo.assetId, assets, event.id)
         photos.push({
           ...asset.link,
           caption: photo.caption,
@@ -305,9 +319,10 @@ export async function reduceJourneyCommand(
       )
         throw new JourneyInputError("Receipt cannot be attached to this event")
       const { assetId, ...fields } = command.receipt
+      const assets = await loadAssets([assetId])
       event.receipts.push({
         ...fields,
-        ...(await image(assetId)).link,
+        ...resolveImage(assetId, assets).link,
         id: recordingId(journey.id, key, `receipt:${assetId}`),
       })
       event.updatedAt = now

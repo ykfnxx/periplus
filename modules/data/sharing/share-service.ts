@@ -46,8 +46,25 @@ const photoIds = (journey: JourneySnapshot) => [
   ),
 ]
 
+async function ownedJourneyMeta(
+  context: AuthContext,
+  id: string,
+  tx: Tx = prisma
+) {
+  const row = await tx.journey.findFirst({
+    where: { id, deletedAt: null },
+    select: { id: true, ownerId: true, revision: true },
+  })
+  if (!row) throw new RecordingNotFoundError()
+  if (row.ownerId !== context.userId && !isAdmin(context))
+    throw new PermissionDeniedError("只有旅程所有者或管理员可以管理分享。")
+  return row
+}
 async function ownedJourney(context: AuthContext, id: string, tx: Tx = prisma) {
-  const row = await tx.journey.findFirst({ where: { id, deletedAt: null } })
+  const row = await tx.journey.findFirst({
+    where: { id, deletedAt: null },
+    select: { id: true, ownerId: true, revision: true, snapshotJson: true },
+  })
   if (!row) throw new RecordingNotFoundError()
   if (row.ownerId !== context.userId && !isAdmin(context))
     throw new PermissionDeniedError("只有旅程所有者或管理员可以管理分享。")
@@ -72,11 +89,11 @@ function status(row: JourneyShare | null, currentRevision: number) {
   }
 }
 export async function getShareStatus(context: AuthContext, id: string) {
-  const journey = await ownedJourney(context, id)
-  return status(
-    await prisma.journeyShare.findUnique({ where: { journeyId: id } }),
-    journey.revision
-  )
+  const [journey, share] = await Promise.all([
+    ownedJourneyMeta(context, id),
+    prisma.journeyShare.findUnique({ where: { journeyId: id } }),
+  ])
+  return status(share, journey.revision)
 }
 async function project(
   tx: Tx,
@@ -293,7 +310,7 @@ export async function revokeShare(
   const signature = fingerprint("revoke", input)
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${id} FOR UPDATE`
-    const journey = await ownedJourney(context, id, tx)
+    const journey = await ownedJourneyMeta(context, id, tx)
     const share = await tx.journeyShare.findUnique({ where: { journeyId: id } })
     if (replay(share, input.idempotencyKey, signature))
       return status(share, journey.revision)
