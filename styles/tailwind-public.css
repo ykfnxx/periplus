@@ -1,5 +1,7 @@
 @layer theme, base, components, utilities;
-@import "./theme.css";
+@import "tailwindcss/theme.css" layer(theme);
+@import "../components/kumo/styles/kumo.css";
+@import "./theme.css" reference;
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 @source "../modules/auth/ui";
