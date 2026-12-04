@@ -17,7 +17,8 @@ import ShareGallery, {
   SharePhoto,
   type ShareGalleryPhoto,
 } from "./ShareGallery"
-import "./sharing.css"
+import "@/styles/tailwind-public.css"
+import "./share-document.css"
 
 export default function SharedJourneyDocument({
   document,

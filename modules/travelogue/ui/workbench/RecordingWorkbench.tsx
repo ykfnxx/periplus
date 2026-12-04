@@ -2,36 +2,28 @@
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react"
 import dynamic from "next/dynamic"
-import { ChartNoAxesColumn, List } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
 import type { JourneySummary } from "@/modules/domain/contracts"
 import type {
   JourneyOpenRequest,
   RecordingActions,
   RecordingSnapshot,
 } from "../../contracts"
-import useRecordingViewport from "./useRecordingViewport"
-import MapControls from "../map/MapControls"
 import MapPickBar from "../map/MapPickBar"
 import useMapPicker from "../map/useMapPicker"
-import ResizableMapPanel, {
-  resolveMobileSheetSnap,
-} from "./ResizableMapPanel"
-import WorkbenchHeader from "./WorkbenchHeader"
-import EventStreamList from "./EventStreamList"
-import WorkbenchSubpageRouter from "./WorkbenchSubpageRouter"
+import { resolveMobileSheetSnap } from "./ResizableMapPanel"
 import TimelineWorkspace from "./TimelineWorkspace"
-import { useWorkbenchModel } from "./useWorkbenchModel"
 import type { RecordingPanels } from "./types"
+import { useWorkbenchModel } from "./useWorkbenchModel"
+import useRecordingViewport from "./useRecordingViewport"
+import WorkbenchHeader from "./WorkbenchHeader"
+import WorkbenchListPanel from "./WorkbenchListPanel"
+import WorkbenchMapStage, { WorkbenchViewSwitch } from "./WorkbenchMapStage"
 
 export type { RecordingPanels }
 
-const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
 const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
   ssr: false,
 })
-
-const fullMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 
 export default function RecordingEditor({
   snapshot,
@@ -74,8 +66,7 @@ export default function RecordingEditor({
   hasActiveUploads?: boolean
   hasPendingUploadsForEvent?: (eventId: string) => boolean
 }) {
-  const { journey, weather, loading, error, conflict, saving, uploads } =
-    snapshot
+  const { journey, weather, loading, error, conflict, saving } = snapshot
   const { desktop, height, width } = useRecordingViewport()
   const [sheetObscuringTop, setSheetObscuringTop] = useState(false)
   const mainRef = useRef<HTMLElement>(null)
@@ -141,7 +132,7 @@ export default function RecordingEditor({
       ref={mainRef}
       data-picking={!!picking}
       data-view={model.showTimeline ? "timeline" : "list"}
-      className="journal-workbench fixed inset-0 isolate overflow-hidden bg-map-land text-journal-ink"
+      className="journal-workbench inset-0 bg-map-land text-journal-ink fixed isolate overflow-hidden"
       style={
         {
           "--journal-map-bottom":
@@ -155,45 +146,33 @@ export default function RecordingEditor({
         } as CSSProperties
       }
     >
-      <div className="absolute inset-0 z-0">
-        {(typeof mapPreview === "function" ? mapPreview(picker) : mapPreview) || (
-          <RecordMap
-            events={journey?.events}
-            points={model.points}
-            photos={model.mapPhotos}
-            onOpenPhotos={model.handleOpenPhotoViewer}
-            selectedEventId={
-              model.showTimeline ? model.selectedEntry?.id : model.selected
-            }
-            onSelect={picking ? undefined : model.handleMapSelect}
-            insets={picking ? fullMapInsets : model.insets}
-            request={picking ? null : model.mapRequest}
-            focusId={model.focusId}
-            picking={!!picking}
-            pickedLocation={picking?.location}
-            onPick={picking ? picker.placePin : undefined}
-            onAddAtLocation={
-              model.canEdit && journey && !model.editorOpen && !picking
-                ? (location) =>
-                    model.openEditor({
-                      eventId: null,
-                      afterEventId: journey.events.at(-1)?.id || null,
-                      location,
-                    })
-                : undefined
-            }
-          />
-        )}
-      </div>
-
-      <MapControls
-        canFit={
-          model.points.length > 0 ||
-          model.mapPhotos.length > 0 ||
-          model.hasRoutes
+      <WorkbenchMapStage
+        journey={journey}
+        points={model.points}
+        mapPhotos={model.mapPhotos}
+        hasRoutes={model.hasRoutes}
+        selectedEventId={
+          model.showTimeline ? model.selectedEntry?.id : model.selected
         }
-        hidden={hideMapControls}
-        onRequest={(type) =>
+        insets={model.insets}
+        mapRequest={model.mapRequest}
+        focusId={model.focusId}
+        picker={picker}
+        canAddAtLocation={Boolean(
+          model.canEdit && journey && !model.editorOpen && !picking
+        )}
+        hideMapControls={hideMapControls}
+        mapPreview={mapPreview}
+        onOpenPhotos={model.handleOpenPhotoViewer}
+        onSelect={model.handleMapSelect}
+        onAddAtLocation={(location) =>
+          model.openEditor({
+            eventId: null,
+            afterEventId: journey?.events.at(-1)?.id || null,
+            location,
+          })
+        }
+        onRequestControl={(type) =>
           model.setMapRequest((current) => ({
             id: (current?.id || 0) + 1,
             type,
@@ -203,30 +182,11 @@ export default function RecordingEditor({
 
       <div>
         {developerMode && <p className="sr-only">共用调试数据</p>}
-        <div
-          inert={hideViewSwitch || undefined}
-          data-hidden={hideViewSwitch || undefined}
-          className="journal-view-switch"
-          role="group"
-          aria-label="游记展示方式"
-        >
-          <Button
-            variant={model.timeline ? "ghost" : "primary"}
-            aria-pressed={!model.timeline}
-            onClick={() => model.changeView("list")}
-          >
-            <List size={17} />
-            列表
-          </Button>
-          <Button
-            variant={model.timeline ? "primary" : "ghost"}
-            aria-pressed={model.timeline}
-            onClick={() => model.changeView("timeline")}
-          >
-            <ChartNoAxesColumn size={17} />
-            时间轴
-          </Button>
-        </div>
+        <WorkbenchViewSwitch
+          hidden={hideViewSwitch}
+          timeline={model.timeline}
+          onChangeView={model.changeView}
+        />
 
         {model.showTimeline ? (
           <TimelineWorkspace
@@ -253,78 +213,18 @@ export default function RecordingEditor({
             onAddReceipt={model.handleOpenReceiptImport}
           />
         ) : (
-          <ResizableMapPanel
-            recording
+          <WorkbenchListPanel
+            model={model}
+            snapshot={snapshot}
+            actions={actions}
+            panels={panels}
+            header={header}
             picking={!!picking}
-            width={model.panelWidth}
-            onWidth={(nextWidth) => model.ui.setState({ panelWidth: nextWidth })}
-            sheetRatio={model.visibleSheetRatio}
-            hideDragHandle={model.editorOpen}
-            onSheetRatio={(nextRatio) =>
-              model.ui.setState({ sheetRatio: nextRatio })
-            }
+            pickLocation={pickLocation}
+            mainRef={mainRef}
+            savedScrollTopRef={savedScrollTopRef}
             onObscuringTopChange={setSheetObscuringTop}
-          >
-            {model.hasManagementSubpage || model.details ? (
-              <WorkbenchSubpageRouter
-                subpage={model.subpage}
-                details={model.details}
-                detailsIndex={model.detailsIndex}
-                journey={journey}
-                weather={weather}
-                canEdit={model.canEdit}
-                isOwner={model.isOwner}
-                panels={panels}
-                actions={actions}
-                onPickLocation={pickLocation}
-                onCloseSubpage={() => model.ui.setState({ subpage: null })}
-                onClosePhotoSubpage={(eventId) =>
-                  void model.closePhotoSubpage(eventId)
-                }
-                onPhotoDirtyChange={model.setPhotoDirty}
-                onSavedEvent={model.handleSavedEvent}
-                onCloseDetails={() => model.ui.setState({ detailsId: null })}
-                onNavigateDetails={(eventId) =>
-                  model.ui.setState((current) => ({
-                    detailsId: eventId,
-                    selected: eventId,
-                    focusId: current.focusId + 1,
-                  }))
-                }
-                onOpenReceiptDetails={model.handleReceiptDetails}
-                onEditEvent={model.handleEditEvent}
-                onOpenPhotoPanel={model.handleOpenPhotos}
-                onOpenReceiptImport={model.handleOpenReceiptImport}
-              />
-            ) : (
-              <EventStreamList
-                ui={model.ui}
-                header={header}
-                journey={journey}
-                weather={weather}
-                loading={loading}
-                error={error}
-                conflict={conflict}
-                saving={saving}
-                uploads={uploads}
-                canEdit={model.canEdit}
-                isOwner={model.isOwner}
-                actions={actions}
-                panels={panels}
-                mainRef={mainRef}
-                savedScrollTopRef={savedScrollTopRef}
-                onFitDate={model.handleFitDate}
-                onInsert={model.openInsert}
-                onSelect={model.select}
-                onExpand={model.expand}
-                onEdit={model.handleEditEvent}
-                onRemove={model.handleRemoveEvent}
-                onRead={model.handleReadEvent}
-                onReceipt={model.handleReceiptDetails}
-                onInspectUploads={model.handleOpenPhotos}
-              />
-            )}
-          </ResizableMapPanel>
+          />
         )}
 
         {model.photoViewer && model.viewerPhotos.length > 0 && (

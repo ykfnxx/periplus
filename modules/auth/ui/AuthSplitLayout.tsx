@@ -2,7 +2,9 @@ import BrandMark from "./BrandMark"
 import Image from "next/image"
 import Link from "next/link"
 import type { ReactNode } from "react"
-import "@/styles/ink-entry.css"
+import "@/styles/tailwind-public.css"
+import "@/styles/ink-base.css"
+import "@/styles/ink-auth.css"
 export default function AuthSplitLayout({
   register = false,
   children,

@@ -10,7 +10,12 @@ import {
 } from "@dnd-kit/dom"
 import { isSortable } from "@dnd-kit/react/sortable"
 import { Plus, Route } from "lucide-react"
-import type { EventContent, JourneyEvent } from "@/modules/domain/contracts"
+import type {
+  EventContent,
+  JourneyEvent,
+  JourneySnapshot,
+} from "@/modules/domain/contracts"
+import type { RecordingActions } from "../../contracts"
 
 export const cardSensors = [
   PointerSensor.configure({
@@ -76,6 +81,49 @@ export function syncStreamCardsToSlots(
   }
 }
 
+export function handleStreamDragEnd({
+  event,
+  journey,
+  isOwner,
+  stream,
+  moveEvent,
+  onResetSort,
+}: {
+  event: DragEndEvent
+  journey: JourneySnapshot | null
+  isOwner: boolean
+  stream: HTMLElement | null
+  moveEvent: RecordingActions["moveEvent"]
+  onResetSort: () => void
+}) {
+  const source = event.operation.source
+  if (
+    event.canceled ||
+    !isSortable(source) ||
+    source.initialIndex === source.index ||
+    !journey ||
+    !isOwner
+  ) {
+    requestAnimationFrame(() => syncStreamCardsToSlots(stream, journey?.events))
+    return
+  }
+  const keyboard = event.operation.activatorEvent instanceof KeyboardEvent
+  const remaining = journey.events.filter((entry) => entry.id !== source.id)
+  const afterEventId =
+    source.index === 0 ? null : remaining[source.index - 1]?.id || null
+  void moveEvent(String(source.id), afterEventId)
+    .catch(onResetSort)
+    .finally(() => {
+      if (keyboard)
+        requestAnimationFrame(() =>
+          document
+            .getElementById(`record-${source.id}`)
+            ?.querySelector<HTMLButtonElement>(".journal-card-sort")
+            ?.focus({ preventScroll: true })
+        )
+    })
+}
+
 export function GapSlot({
   beforeRecordId,
   afterEventId,
@@ -117,6 +165,48 @@ export function GapSlot({
           <span>交通</span>
         </button>
       </div>
+    </div>
+  )
+}
+
+export function EmptyStreamState({
+  canEdit,
+  onInsert,
+}: {
+  canEdit: boolean
+  onInsert: (
+    afterEventId: string | null,
+    category: EventContent["category"],
+    date?: string
+  ) => void
+}) {
+  return (
+    <div className="mt-4 rounded-3xl border-journal-line bg-journal-card px-5 py-10 border border-dashed text-center">
+      <p className="font-editorial text-base font-bold text-journal-ink">
+        这本游记还是空白页
+      </p>
+      {canEdit && (
+        <div className="mt-4 gap-2 flex justify-center">
+          <button
+            type="button"
+            aria-label="在此处插入记录"
+            className="journal-gap-btn"
+            onClick={() => onInsert(null, "VISIT")}
+          >
+            <Plus size={13} />
+            <span>记录</span>
+          </button>
+          <button
+            type="button"
+            aria-label="在此处插入交通"
+            className="journal-gap-btn journal-gap-btn--transit"
+            onClick={() => onInsert(null, "TRANSIT")}
+          >
+            <Route size={13} />
+            <span>交通</span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }

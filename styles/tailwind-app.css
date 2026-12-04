@@ -1,0 +1,8 @@
+@layer theme, base, components, utilities;
+@import "./theme.css";
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "../app";
+@source "../components";
+@source "../modules";
+@source not "../app/api";

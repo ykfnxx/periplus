@@ -8,6 +8,7 @@ import type {
 } from "@/modules/domain/contracts/sharing"
 import { Button } from "@/components/kumo/components/button/button"
 import SharedJourneyDocument from "./SharedJourneyDocument"
+import "./share-manager.css"
 export default function ShareManager({
   status,
   preview,

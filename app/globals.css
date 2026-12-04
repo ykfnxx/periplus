@@ -1,12 +1,28 @@
-@import "tailwindcss";
-@import "../components/kumo/styles/kumo.css";
-@import "../styles/theme.css";
+@layer theme, base, components, utilities;
+@import "tailwindcss/preflight.css" layer(base);
+@import "../styles/theme-vars.css";
+
+@layer utilities {
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+}
 
 body {
   min-height: 100dvh;
   color: var(--color-journal-ink);
   background: var(--color-journal-canvas);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 [data-kumo-component="Button"] {

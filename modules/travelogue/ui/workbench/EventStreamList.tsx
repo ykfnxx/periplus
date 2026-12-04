@@ -11,8 +11,6 @@ import {
 } from "react"
 import { useStore } from "zustand"
 import { DragDropProvider } from "@dnd-kit/react"
-import { isSortable } from "@dnd-kit/react/sortable"
-import { Plus, Route } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import type {
   EventContent,
@@ -24,54 +22,18 @@ import { dateLabel } from "@/modules/domain/formatting"
 import type { RecordingActions, RecordUpload } from "../../contracts"
 import EventCard from "../events/EventCard"
 import type { WorkbenchStore } from "../state/workbench-store"
+import DateNavBar from "./DateNavBar"
 import type { RecordingPanels } from "./types"
 import UploadStatusBanner from "./UploadStatusBanner"
 import { useDateScrollSpy } from "./useDateScrollSpy"
 import {
   cardAccessibility,
   cardSensors,
+  EmptyStreamState,
   GapSlot,
+  handleStreamDragEnd,
   syncStreamCardsToSlots,
 } from "./stream-dnd"
-
-function DateNavBar({
-  ui,
-  days,
-  dateNavRef,
-  onSelectDay,
-}: {
-  ui: WorkbenchStore
-  days: { key: string; first: string }[]
-  dateNavRef: MutableRefObject<HTMLElement | null>
-  onSelectDay: (day: { key: string; first: string }) => void
-}) {
-  const activeDay = useStore(ui, (state) => state.activeDay)
-  if (!days.length) return null
-  return (
-    <nav
-      ref={dateNavRef}
-      aria-label="记录日期"
-      className="mt-2.5 flex gap-1.5 overflow-x-auto py-0.5"
-    >
-      {days.map((day) => {
-        const isActive = (activeDay || days[0]?.key) === day.key
-        return (
-          <Button
-            key={day.key}
-            data-day-pill={day.key}
-            size="sm"
-            variant={isActive ? "primary" : "secondary"}
-            className="shrink-0 rounded-full"
-            aria-pressed={isActive}
-            onClick={() => onSelectDay(day)}
-          >
-            {day.key ? dateLabel(day.key) : "待定"}
-          </Button>
-        )
-      })}
-    </nav>
-  )
-}
 
 export default function EventStreamList({
   ui,
@@ -188,10 +150,7 @@ export default function EventStreamList({
           </p>
         )}
         {panels.UploadBanner ? (
-          <panels.UploadBanner
-            canEdit={canEdit}
-            onInspect={onInspectUploads}
-          />
+          <panels.UploadBanner canEdit={canEdit} onInspect={onInspectUploads} />
         ) : (
           <UploadStatusBanner
             uploads={uploads}
@@ -201,33 +160,7 @@ export default function EventStreamList({
         )}
 
         {events.length === 0 && !loading ? (
-          <div className="mt-4 rounded-3xl border border-dashed border-journal-line bg-journal-card px-5 py-10 text-center">
-            <p className="font-editorial text-base font-bold text-journal-ink">
-              这本游记还是空白页
-            </p>
-            {canEdit && (
-              <div className="mt-4 flex justify-center gap-2">
-                <button
-                  type="button"
-                  aria-label="在此处插入记录"
-                  className="journal-gap-btn"
-                  onClick={() => onInsert(null, "VISIT")}
-                >
-                  <Plus size={13} />
-                  <span>记录</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="在此处插入交通"
-                  className="journal-gap-btn journal-gap-btn--transit"
-                  onClick={() => onInsert(null, "TRANSIT")}
-                >
-                  <Route size={13} />
-                  <span>交通</span>
-                </button>
-              </div>
-            )}
-          </div>
+          <EmptyStreamState canEdit={canEdit} onInsert={onInsert} />
         ) : (
           <div ref={streamRef} className="journal-stream">
             <DragDropProvider
@@ -239,48 +172,19 @@ export default function EventStreamList({
               }}
               onDragEnd={(event) => {
                 mainRef.current?.removeAttribute("data-dragging-card")
-                const source = event.operation.source
-                if (
-                  event.canceled ||
-                  !isSortable(source) ||
-                  source.initialIndex === source.index ||
-                  !journey ||
-                  !isOwner
-                ) {
-                  requestAnimationFrame(() =>
-                    syncStreamCardsToSlots(streamRef.current, journey?.events)
-                  )
-                  return
-                }
-                const keyboard =
-                  event.operation.activatorEvent instanceof KeyboardEvent
-                const remaining = journey.events.filter(
-                  (entry) => entry.id !== source.id
-                )
-                const afterEventId =
-                  source.index === 0
-                    ? null
-                    : remaining[source.index - 1]?.id || null
-                void actions
-                  .moveEvent(String(source.id), afterEventId)
-                  .catch(() => setSortReset((value) => value + 1))
-                  .finally(() => {
-                    if (keyboard)
-                      requestAnimationFrame(() =>
-                        document
-                          .getElementById(`record-${source.id}`)
-                          ?.querySelector<HTMLButtonElement>(
-                            ".journal-card-sort"
-                          )
-                          ?.focus({ preventScroll: true })
-                      )
-                  })
+                handleStreamDragEnd({
+                  event,
+                  journey,
+                  isOwner,
+                  stream: streamRef.current,
+                  moveEvent: actions.moveEvent,
+                  onResetSort: () => setSortReset((value) => value + 1),
+                })
               }}
             >
               {events.map((entry, index) => {
                 const prev = index > 0 ? events[index - 1]! : null
-                const showDateDivider =
-                  index === 0 || entry.date !== prev!.date
+                const showDateDivider = index === 0 || entry.date !== prev!.date
                 return (
                   <Fragment key={entry.id}>
                     {showDateDivider && index > 0 && (

@@ -1,0 +1,128 @@
+"use client"
+
+import type { ReactNode } from "react"
+import dynamic from "next/dynamic"
+import { ChartNoAxesColumn, List } from "lucide-react"
+import { Button } from "@/components/kumo/components/button/button"
+import type { EventLocation, JourneySnapshot } from "@/modules/domain/contracts"
+import MapControls from "../map/MapControls"
+import type {
+  RecordMapInsets,
+  RecordMapPoint,
+  RecordMapRequest,
+} from "../map/RecordMap"
+import type { MapPhoto } from "../map/usePhotoMapLayer"
+import type useMapPicker from "../map/useMapPicker"
+
+const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
+
+const fullMapInsets: RecordMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+export default function WorkbenchMapStage({
+  journey,
+  points,
+  mapPhotos,
+  hasRoutes,
+  selectedEventId,
+  insets,
+  mapRequest,
+  focusId,
+  picker,
+  canAddAtLocation,
+  hideMapControls,
+  mapPreview,
+  onOpenPhotos,
+  onSelect,
+  onAddAtLocation,
+  onRequestControl,
+}: {
+  journey: JourneySnapshot | null
+  points: RecordMapPoint[]
+  mapPhotos: MapPhoto[]
+  hasRoutes: boolean
+  selectedEventId?: string | null
+  insets: RecordMapInsets
+  mapRequest: RecordMapRequest | null
+  focusId: number
+  picker: ReturnType<typeof useMapPicker>
+  canAddAtLocation: boolean
+  hideMapControls: boolean
+  mapPreview?:
+    | ReactNode
+    | ((picker: ReturnType<typeof useMapPicker>) => ReactNode)
+  onOpenPhotos: (ids: string[]) => void
+  onSelect: (id: string) => void
+  onAddAtLocation: (location: EventLocation) => void
+  onRequestControl: (type: RecordMapRequest["type"]) => void
+}) {
+  const { picking } = picker
+
+  return (
+    <>
+      <div className="inset-0 absolute z-0">
+        {(typeof mapPreview === "function"
+          ? mapPreview(picker)
+          : mapPreview) || (
+          <RecordMap
+            events={journey?.events}
+            points={points}
+            photos={mapPhotos}
+            onOpenPhotos={onOpenPhotos}
+            selectedEventId={selectedEventId}
+            onSelect={picking ? undefined : onSelect}
+            insets={picking ? fullMapInsets : insets}
+            request={picking ? null : mapRequest}
+            focusId={focusId}
+            picking={!!picking}
+            pickedLocation={picking?.location}
+            onPick={picking ? picker.placePin : undefined}
+            onAddAtLocation={canAddAtLocation ? onAddAtLocation : undefined}
+          />
+        )}
+      </div>
+
+      <MapControls
+        canFit={points.length > 0 || mapPhotos.length > 0 || hasRoutes}
+        hidden={hideMapControls}
+        onRequest={onRequestControl}
+      />
+    </>
+  )
+}
+
+export function WorkbenchViewSwitch({
+  hidden,
+  timeline,
+  onChangeView,
+}: {
+  hidden: boolean
+  timeline: boolean
+  onChangeView: (next: "list" | "timeline") => void
+}) {
+  return (
+    <div
+      inert={hidden || undefined}
+      data-hidden={hidden || undefined}
+      className="journal-view-switch"
+      role="group"
+      aria-label="游记展示方式"
+    >
+      <Button
+        variant={timeline ? "ghost" : "primary"}
+        aria-pressed={!timeline}
+        onClick={() => onChangeView("list")}
+      >
+        <List size={17} />
+        列表
+      </Button>
+      <Button
+        variant={timeline ? "primary" : "ghost"}
+        aria-pressed={timeline}
+        onClick={() => onChangeView("timeline")}
+      >
+        <ChartNoAxesColumn size={17} />
+        时间轴
+      </Button>
+    </div>
+  )
+}

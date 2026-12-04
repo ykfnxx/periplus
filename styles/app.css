@@ -1,3 +1,5 @@
+@import "./tailwind-app.css";
+
 @media (prefers-reduced-motion: reduce) {
   .journal-workbench *,
   .journal-dialog * {

@@ -1,10 +1,14 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "../components/kumo/styles/kumo.css";
+
 @theme {
-  --font-sans: var(--font-inter), var(--font-ui-chinese), var(--font-noto), sans-serif;
+  --font-sans:
+    var(--font-inter), var(--font-ui-chinese), var(--font-noto), sans-serif;
   --font-editorial:
     "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia,
     serif;
 
-  /* 色板与 lib/ui/map-theme.ts 中的 JS 常量一一对应，改色需双改 */
+  /* 色板与 lib/ui/map-theme.ts 及 styles/theme-vars.css 一一对应，改色需双改 */
   --color-cream: #f5e6d3;
   --color-soft-white: #fffaf3;
   --color-white: #fff;
@@ -23,7 +27,6 @@
   --color-map-route: #9f4308;
   --color-selected-soft: #fff4ea;
 
-  /* ink 标准 alpha 档：描边/底色用 5/10/15，更深的蒙层用 20/30/40/70 */
   --color-ink-5: rgb(31 28 24 / 5%);
   --color-ink-10: rgb(31 28 24 / 10%);
   --color-ink-15: rgb(31 28 24 / 15%);
@@ -32,7 +35,6 @@
   --color-ink-40: rgb(31 28 24 / 40%);
   --color-ink-70: rgb(31 28 24 / 70%);
 
-  /* 温润宣纸工作台色板（与冷雾青灰地图拉开冷暖和明度层级） */
   --color-journal-canvas: #faf8f3;
   --color-journal-canvas-recess: #eee9df;
   --color-journal-canvas-line: #d8d1c4;
@@ -55,7 +57,6 @@
   --color-journal-tag-line: #e7e1d6;
   --color-journal-tag-ink: #1f1c18;
 
-  /* 浅蓝交通卡片独立色板 */
   --color-journal-transit: #ecf4f9;
   --color-journal-transit-line: #cbe0ee;
   --color-journal-transit-chip: #f7fbfd;
@@ -66,7 +67,6 @@
   --color-journal-transit-accent: #2d6284;
   --color-journal-transit-selected: #2d6284;
 
-  /* 暗场观片台 */
   --color-photo-stage: #141210;
   --color-photo-line: rgb(255 255 255 / 20%);
   --color-photo-overlay: rgb(20 18 16 / 68%);
@@ -84,22 +84,4 @@
   --shadow-periplus: 0 18px 42px var(--color-ink-15);
   --shadow-periplus-soft: 0 12px 24px var(--color-ink-15);
   --shadow-periplus-sheet: 0 -16px 40px var(--color-ink-15);
-}
-
-:root,
-[data-theme="kumo"] {
-  --color-kumo-brand: var(--color-action);
-  --color-kumo-brand-hover: var(--color-action-hover);
-  --color-kumo-base: var(--color-journal-card);
-  --color-kumo-elevated: var(--color-journal-card);
-  --color-kumo-recessed: var(--color-journal-paper-soft);
-  --color-kumo-tint: var(--color-journal-paper-soft);
-  --color-kumo-line: var(--color-journal-line);
-  --color-kumo-hairline: var(--color-journal-line);
-  --color-kumo-focus: var(--color-journal-amber);
-  --text-color-kumo-default: var(--color-journal-ink);
-  --text-color-kumo-subtle: var(--color-journal-muted);
-  --text-color-kumo-strong: var(--color-journal-ink);
-  --text-color-kumo-brand: var(--color-journal-amber);
-  --text-color-kumo-danger: var(--color-coral);
 }
