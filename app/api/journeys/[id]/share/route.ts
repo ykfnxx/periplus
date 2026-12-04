@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { recordingResponse } from "@/modules/data/journeys/recording-http"
+import { recordingResponse } from "@/modules/server/http"
 import {
   getShareStatus,
   publishShare,
@@ -8,7 +8,7 @@ import {
 import {
   shareWriteSchema,
   shareRevokeSchema,
-} from "@/modules/data-model/contracts/sharing"
+} from "@/modules/domain/contracts/sharing"
 export const dynamic = "force-dynamic"
 type Params = { params: Promise<{ id: string }> }
 async function response(action: Parameters<typeof recordingResponse>[0]) {

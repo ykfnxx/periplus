@@ -1,9 +1,9 @@
 import { ArrowRight } from "lucide-react"
-import type { JourneyEvent } from "@/modules/data-model/contracts/index"
+import type { JourneyEvent } from "@/modules/domain/contracts"
 import {
   eventCardTimes,
   eventTransitDisplay,
-} from "../../model/event-card-display"
+} from "@/modules/domain/formatting"
 
 export default function TransitEventCard({ event }: { event: JourneyEvent }) {
   const { departure, arrival, arrivalDays } = eventCardTimes(event)

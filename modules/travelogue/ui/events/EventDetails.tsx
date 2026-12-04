@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import {
   ArrowLeft,
   CalendarDays,
@@ -12,26 +13,28 @@ import {
   ReceiptText,
   X,
 } from "lucide-react"
-import { eventCalendarDate } from "@/lib/journeys/calendar"
+import { eventCalendarDate } from "@/modules/domain/calendar"
 import { Button } from "@/components/kumo/components/button/button"
 import type {
   JourneyEvent,
   EventWeather as Weather,
-} from "@/modules/data-model/contracts/index"
-import { dateLabel, eventTitle } from "../formatting/display"
+} from "@/modules/domain/contracts"
 import {
+  dateLabel,
   eventCardTimes,
   eventCategoryLabels,
+  eventTitle,
   eventTransitDisplay,
-} from "../../model/event-card-display"
+} from "@/modules/domain/formatting"
 import { photoItems } from "../photos/photo-items"
-import EventPlanning from "./EventPlanning"
 import EventWeather from "./EventWeather"
-import PhotoViewer from "../photos/PhotoViewer"
-import { ProviderImage } from "../photos/ProviderImage"
 import { ExpensePills, InlineReceiptBreakdown } from "../receipts/ReceiptCard"
 import TransitEventCard from "./TransitEventCard"
 import UserSource from "../workbench/UserSource"
+
+const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
+  ssr: false,
+})
 
 export default function EventDetails({
   entry,
@@ -84,8 +87,6 @@ export default function EventDetails({
   const stamp = transit ? null : weather
   const times = eventCardTimes(entry)
   const body = entry.body.trim() || (transit ? entry.transit?.notes || "" : "")
-  const providerCover =
-    entry.hotel?.coverImageUrl ?? entry.planning?.coverImageUrl
   const openReceipt =
     entry.receipts.find((item) => item.assetId === openReceiptId) ?? null
   const toggleReceipt = (assetId: string) =>
@@ -117,17 +118,6 @@ export default function EventDetails({
             />
           </button>
         ))}
-      </div>
-    ) : !transit && providerCover ? (
-      <div className="mt-4 aspect-[16/10] overflow-hidden rounded-2xl border border-journal-line bg-journal-card">
-        <ProviderImage
-          src={providerCover}
-          alt={title}
-          category={entry.hotel ? "HOTEL" : "SIGHT"}
-          width={640}
-          height={400}
-          className="h-full w-full object-cover"
-        />
       </div>
     ) : null
 
@@ -289,7 +279,6 @@ export default function EventDetails({
                   {body}
                 </p>
               )}
-              <EventPlanning event={entry} />
               <div className="cards-footer mt-4 border-t border-journal-line pt-3">
                 <span className="journal-category-chip">
                   {eventCategoryLabels[entry.category]}

@@ -5,9 +5,10 @@ import { ArrowLeft, Check, Copy } from "lucide-react"
 import type {
   ShareStatus,
   SharePreview,
-} from "@/modules/data-model/contracts/sharing"
+} from "@/modules/domain/contracts/sharing"
 import { Button } from "@/components/kumo/components/button/button"
 import SharedJourneyDocument from "./SharedJourneyDocument"
+import "./share-manager.css"
 export default function ShareManager({
   status,
   preview,

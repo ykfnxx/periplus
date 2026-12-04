@@ -1,15 +1,15 @@
 "use client"
 
 import { useCallback, useRef, useState, type ReactNode } from "react"
-import { useReducedMotion } from "motion/react"
+import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 import { DragDropProvider, PointerSensor, KeyboardSensor } from "@dnd-kit/react"
 import { PointerActivationConstraints } from "@dnd-kit/dom"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { ArrowLeft, Camera, GripVertical, RefreshCw, X } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import { Select } from "@/components/kumo/components/select/select"
-import type { JourneySnapshot } from "@/modules/data-model/contracts/index"
-import { eventTitle } from "../formatting/display"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
+import { eventTitle } from "@/modules/domain/formatting"
 import { useConfirmation } from "@/components/ui/Modal"
 import PhotoLocationEditor from "./PhotoLocationEditor"
 import FilePreview from "./FilePreview"
@@ -51,7 +51,7 @@ function SortablePhoto({
   canSort: boolean
   children: ReactNode
 }) {
-  const reduced = useReducedMotion()
+  const reduced = usePrefersReducedMotion()
   const { ref, handleRef, isDragging } = useSortable({
     id,
     index,

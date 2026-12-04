@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto"
-import type { Prisma, JourneyShare } from "@prisma/client"
+import type { Prisma } from "@prisma/client"
 import {
   isAdmin,
   PermissionDeniedError,
@@ -8,14 +8,14 @@ import {
 import { periplusServerConfig } from "@/config/periplus.server"
 import { prisma } from "@/modules/data/db/prisma"
 import {
-  journeySnapshotSchema,
+  parseStoredJourneySnapshot,
   eventWeatherSchema,
   sharedJourneySchema,
   type JourneySnapshot,
   type SharedJourney,
   type ShareWrite,
   type ShareRevoke,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { lockAssetRows } from "@/modules/data/assets/asset-repository"
 import { assetUrl } from "@/modules/data/assets/asset-service"
 import {
@@ -34,8 +34,8 @@ import { eventWeatherInput } from "@/modules/data/weather/weather-input"
 import {
   eventCardTimes,
   eventTransitDisplay,
-} from "@/modules/travelogue/model/event-card-display"
-import { receiptCardTotal } from "@/modules/travelogue/model/receipt-draft"
+  receiptCardTotal,
+} from "@/modules/domain/formatting"
 
 type Tx = Prisma.TransactionClient
 const photoIds = (journey: JourneySnapshot) => [
@@ -46,14 +46,44 @@ const photoIds = (journey: JourneySnapshot) => [
   ),
 ]
 
-async function ownedJourney(context: AuthContext, id: string, tx: Tx = prisma) {
-  const row = await tx.journey.findFirst({ where: { id, deletedAt: null } })
+async function ownedJourneyMeta(
+  context: AuthContext,
+  id: string,
+  tx: Tx = prisma
+) {
+  const row = await tx.journey.findFirst({
+    where: { id, deletedAt: null },
+    select: { id: true, ownerId: true, revision: true },
+  })
   if (!row) throw new RecordingNotFoundError()
   if (row.ownerId !== context.userId && !isAdmin(context))
     throw new PermissionDeniedError("只有旅程所有者或管理员可以管理分享。")
   return row
 }
-function status(row: JourneyShare | null, currentRevision: number) {
+async function ownedJourney(context: AuthContext, id: string, tx: Tx = prisma) {
+  const row = await tx.journey.findFirst({
+    where: { id, deletedAt: null },
+    select: { id: true, ownerId: true, revision: true, snapshotJson: true },
+  })
+  if (!row) throw new RecordingNotFoundError()
+  if (row.ownerId !== context.userId && !isAdmin(context))
+    throw new PermissionDeniedError("只有旅程所有者或管理员可以管理分享。")
+  return row
+}
+const shareMetaSelect = {
+  id: true,
+  token: true,
+  version: true,
+  sourceRevision: true,
+  includeCosts: true,
+  publishedAt: true,
+  revokedAt: true,
+  lastMutationId: true,
+  lastMutationSignature: true,
+} as const
+type ShareMeta = Prisma.JourneyShareGetPayload<{ select: typeof shareMetaSelect }>
+
+function status(row: ShareMeta | null, currentRevision: number) {
   return {
     version: row?.version ?? 0,
     sourceRevision: row?.sourceRevision ?? 0,
@@ -72,11 +102,14 @@ function status(row: JourneyShare | null, currentRevision: number) {
   }
 }
 export async function getShareStatus(context: AuthContext, id: string) {
-  const journey = await ownedJourney(context, id)
-  return status(
-    await prisma.journeyShare.findUnique({ where: { journeyId: id } }),
-    journey.revision
-  )
+  const [journey, share] = await Promise.all([
+    ownedJourneyMeta(context, id),
+    prisma.journeyShare.findUnique({
+      where: { journeyId: id },
+      select: shareMetaSelect,
+    }),
+  ])
+  return status(share, journey.revision)
 }
 async function project(
   tx: Tx,
@@ -178,7 +211,7 @@ export async function getSharePreview(
   return prisma.$transaction(
     async (tx) => {
       const row = await ownedJourney(context, id, tx)
-      const journey = journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
+      const journey = parseStoredJourneySnapshot(row.snapshotJson)
       return {
         includeCosts,
         revision: row.revision,
@@ -196,7 +229,7 @@ function fingerprint(action: string, input: ShareWrite | ShareRevoke) {
     .update(JSON.stringify({ action, input }))
     .digest("hex")
 }
-function replay(row: JourneyShare | null, key: string, signature: string) {
+function replay(row: ShareMeta | null, key: string, signature: string) {
   if (row?.lastMutationId !== key) return false
   if (row.lastMutationSignature !== signature)
     throw new JourneyIdempotencyConflictError(
@@ -204,7 +237,7 @@ function replay(row: JourneyShare | null, key: string, signature: string) {
     )
   return true
 }
-function checkVersion(row: JourneyShare | null, expected: number) {
+function checkVersion(row: ShareMeta | null, expected: number) {
   if ((row?.version ?? 0) !== expected)
     throw new JourneyRevisionConflictError("分享状态已变化，请刷新预览后重试。")
 }
@@ -217,6 +250,7 @@ export async function publishShare(
   const prepared = await ownedJourney(context, id)
   const previous = await prisma.journeyShare.findUnique({
     where: { journeyId: id },
+    select: shareMetaSelect,
   })
   if (replay(previous, input.idempotencyKey, signature))
     return status(previous, prepared.revision)
@@ -224,7 +258,7 @@ export async function publishShare(
     throw new JourneyRevisionConflictError(
       "旅程已有新保存内容，请刷新预览后再发布。"
     )
-  const journey = journeySnapshotSchema.parse(JSON.parse(prepared.snapshotJson))
+  const journey = parseStoredJourneySnapshot(prepared.snapshotJson)
   if (!journey.events.length)
     throw new JourneyInputError("请先保存至少一条记录。")
   const ids = photoIds(journey)
@@ -248,7 +282,10 @@ export async function publishShare(
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${id} FOR UPDATE`
     const current = await ownedJourney(context, id, tx)
-    const share = await tx.journeyShare.findUnique({ where: { journeyId: id } })
+    const share = await tx.journeyShare.findUnique({
+      where: { journeyId: id },
+      select: shareMetaSelect,
+    })
     if (replay(share, input.idempotencyKey, signature))
       return status(share, current.revision)
     checkVersion(share, input.expectedShareVersion)
@@ -276,6 +313,7 @@ export async function publishShare(
       where: { journeyId: id },
       create: { journeyId: id, ...data },
       update: data,
+      select: shareMetaSelect,
     })
     await tx.journeyShareAsset.deleteMany({ where: { shareId: saved.id } })
     if (ids.length)
@@ -293,8 +331,11 @@ export async function revokeShare(
   const signature = fingerprint("revoke", input)
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${id} FOR UPDATE`
-    const journey = await ownedJourney(context, id, tx)
-    const share = await tx.journeyShare.findUnique({ where: { journeyId: id } })
+    const journey = await ownedJourneyMeta(context, id, tx)
+    const share = await tx.journeyShare.findUnique({
+      where: { journeyId: id },
+      select: shareMetaSelect,
+    })
     if (replay(share, input.idempotencyKey, signature))
       return status(share, journey.revision)
     checkVersion(share, input.expectedShareVersion)
@@ -307,6 +348,7 @@ export async function revokeShare(
         lastMutationId: input.idempotencyKey,
         lastMutationSignature: signature,
       },
+      select: shareMetaSelect,
     })
     await tx.journeyShareAsset.deleteMany({ where: { shareId: share.id } })
     return status(saved, journey.revision)

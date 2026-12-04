@@ -1,3 +1,4 @@
+import "@/styles/app.css"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getCurrentUser } from "@/modules/auth/server/context"

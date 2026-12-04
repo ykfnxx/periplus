@@ -6,7 +6,7 @@ import {
   normalizeAdminRole,
 } from "@/modules/data/users/user-repository"
 
-import { authErrorResponse } from "@/modules/auth/server/http-errors"
+import { authErrorResponse } from "@/modules/server/http"
 
 export async function GET() {
   try {

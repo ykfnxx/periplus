@@ -8,9 +8,9 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { JourneyEvent, JourneySnapshot } from "@/modules/data-model/contracts"
-import type { PhotoDto } from "@/types/photo"
-import { recordingApi } from "@/modules/travelogue/adapters/recording-http"
+import type { JourneyEvent, JourneySnapshot } from "@/modules/domain/contracts"
+import type { PhotoDto } from "@/modules/domain/photo"
+import { recordingApi } from "@/modules/travelogue/adapters/recording-api-client"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import { formatShortUploadError } from "@/modules/travelogue/model/upload-error"
 import RecordingEditor from "@/modules/travelogue/react/RecordingController"
@@ -191,7 +191,9 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
 
     // Open photo subpage -> no duplicate 完成 button, only 返回
     fireEvent.click(screen.getByRole("button", { name: "整理照片" }))
-    expect(screen.getByRole("button", { name: "返回" })).toBeInTheDocument()
+    expect(
+      await screen.findByRole("button", { name: "返回" })
+    ).toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "完成" })
     ).not.toBeInTheDocument()
@@ -204,12 +206,15 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
 
     fireEvent.click(screen.getByRole("button", { name: "时间轴" }))
     expect(collapsedCurtainHeight).toBe(168)
+    const expandCurtain = await screen.findByRole("button", {
+      name: "展开事件卡片",
+    })
     expect(
       screen.queryByRole("button", { name: "全屏阅读事件" })
     ).not.toBeInTheDocument()
 
     // Open timeline curtain card -> top switcher hides
-    fireEvent.click(screen.getByRole("button", { name: "展开事件卡片" }))
+    fireEvent.click(expandCurtain)
     expect(switcher).toHaveAttribute("data-hidden", "true")
   })
 

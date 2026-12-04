@@ -4,7 +4,7 @@ import {
   isAdmin,
   PermissionDeniedError,
   type AuthContext,
-} from "@/modules/auth/server/context"
+} from "@/modules/auth/server/types"
 import { prisma } from "@/modules/data/db/prisma"
 import { RecordingNotFoundError } from "@/modules/data/journeys/recording-service"
 import { journeyReadScope } from "@/modules/data/journeys/recording-access"
@@ -20,6 +20,7 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 async function managedJourney(context: AuthContext, id: string) {
   const journey = await prisma.journey.findFirst({
     where: { id, deletedAt: null, ...journeyReadScope(context) },
+    select: { id: true, ownerId: true },
   })
   if (!journey) throw new RecordingNotFoundError()
   if (!isAdmin(context) && journey.ownerId !== context.userId)
@@ -28,13 +29,21 @@ async function managedJourney(context: AuthContext, id: string) {
     )
   return journey
 }
+
 export async function listJourneyMembers(context: AuthContext, id: string) {
   const journey = await prisma.journey.findFirst({
     where: { id, deletedAt: null, ...journeyReadScope(context) },
-    include: {
+    select: {
+      id: true,
+      ownerId: true,
+      createdAt: true,
       owner: { select: userSelect },
       members: {
-        include: { user: { select: userSelect } },
+        select: {
+          userId: true,
+          joinedAt: true,
+          user: { select: userSelect },
+        },
         orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
       },
     },
@@ -57,6 +66,7 @@ export async function listJourneyMembers(context: AuthContext, id: string) {
     ],
   }
 }
+
 export async function createJourneyInvitation(
   context: AuthContext,
   id: string
@@ -70,6 +80,7 @@ export async function createJourneyInvitation(
       tokenHash: hash(token),
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     },
+    select: { id: true, expiresAt: true },
   })
   return {
     invitation: {
@@ -80,6 +91,7 @@ export async function createJourneyInvitation(
     url: `${periplusServerConfig.app.baseUrl.replace(/\/$/, "")}/join/${token}`,
   }
 }
+
 export async function revokeJourneyInvitation(
   context: AuthContext,
   id: string,
@@ -93,6 +105,7 @@ export async function revokeJourneyInvitation(
   if (!result.count) throw new RecordingNotFoundError()
   return { success: true }
 }
+
 export async function previewJourneyInvitation(token: string) {
   const invitation = await prisma.journeyInvitation.findFirst({
     where: {
@@ -101,7 +114,16 @@ export async function previewJourneyInvitation(token: string) {
       expiresAt: { gt: new Date() },
       journey: { deletedAt: null },
     },
-    include: { journey: { include: { owner: { select: userSelect } } } },
+    select: {
+      journeyId: true,
+      expiresAt: true,
+      journey: {
+        select: {
+          title: true,
+          owner: { select: userSelect },
+        },
+      },
+    },
   })
   if (!invitation) throw new RecordingNotFoundError()
   return {
@@ -111,6 +133,7 @@ export async function previewJourneyInvitation(token: string) {
     expiresAt: invitation.expiresAt.toISOString(),
   }
 }
+
 export async function acceptJourneyInvitation(
   context: AuthContext,
   token: string
@@ -124,7 +147,12 @@ export async function acceptJourneyInvitation(
     const invitation = rows[0]
       ? await tx.journeyInvitation.findUnique({
           where: { id: rows[0].id },
-          include: { journey: true },
+          select: {
+            journeyId: true,
+            revokedAt: true,
+            expiresAt: true,
+            journey: { select: { ownerId: true, deletedAt: true } },
+          },
         })
       : null
     if (

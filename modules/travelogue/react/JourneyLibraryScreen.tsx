@@ -1,37 +1,82 @@
 "use client"
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
+import type { JourneyAtlas } from "@/modules/domain/contracts"
 import { authApi, authClient } from "@/modules/auth/adapters/better-auth"
+import {
+  clearClientFreshnessCache,
+  rememberClientFreshAtlas,
+  rememberClientMutatedJourney,
+  resolveClientFreshAtlas,
+} from "./client-freshness"
 import { createLibrarySession } from "../application/library"
-import { recordingApi } from "../adapters/recording-http"
+import { recordingApi } from "../adapters/recording-api-client"
 import JourneyLibrary from "../ui/library/JourneyLibrary"
 import DraftEntry from "./DraftEntry"
 import { journeyHref } from "./navigation"
 
+type LibraryAccount = { name?: string; email?: string }
+
+function ClientSessionAccount({
+  children,
+}: {
+  children: (account?: LibraryAccount) => ReactNode
+}) {
+  const { data: account } = authClient.useSession()
+  return children(account?.user)
+}
+
 export default function JourneyLibraryPage({
   userId,
   developerMode = false,
+  initialAtlas,
+  initialAccount,
 }: {
   userId: string
   developerMode?: boolean
+  initialAtlas?: JourneyAtlas
+  initialAccount?: LibraryAccount | null
 }) {
   const router = useRouter()
-  const { data: account } = authClient.useSession()
-  const [session] = useState(() => createLibrarySession(recordingApi))
+  const [resolvedInitialAtlas] = useState(() =>
+    resolveClientFreshAtlas(userId, initialAtlas)
+  )
+  const [session] = useState(() =>
+    createLibrarySession(recordingApi, resolvedInitialAtlas, {
+      onAtlasLoaded: (atlas) => rememberClientFreshAtlas(userId, atlas),
+      onJourneyMutated: (journey) =>
+        rememberClientMutatedJourney(userId, journey),
+    })
+  )
+  const initialAtlasRef = useRef(initialAtlas)
   const state = useSyncExternalStore(
     session.subscribe,
     session.getState,
     session.getState
   )
   useEffect(() => {
+    if (initialAtlasRef.current !== initialAtlas) {
+      initialAtlasRef.current = initialAtlas
+      const fresh = resolveClientFreshAtlas(userId, initialAtlas)
+      if (fresh) {
+        session.hydrate(fresh)
+        return () => session.dispose()
+      }
+      void session.load()
+      return () => session.dispose()
+    }
+    if (resolvedInitialAtlas) {
+      return () => session.dispose()
+    }
     void session.load()
     return () => session.dispose()
-  }, [session])
-  return (
+  }, [session, initialAtlas, resolvedInitialAtlas, userId])
+
+  const renderLibrary = (account?: LibraryAccount) => (
     <JourneyLibrary
       {...state}
       developerMode={developerMode}
-      account={account?.user}
+      account={account}
       draftEntry={
         <DraftEntry
           userId={userId}
@@ -39,6 +84,7 @@ export default function JourneyLibraryPage({
         />
       }
       onSignOut={async () => {
+        clearClientFreshnessCache()
         await authApi.signOut()
         window.location.assign("/")
       }}
@@ -50,4 +96,8 @@ export default function JourneyLibraryPage({
       onRename={session.rename}
     />
   )
+
+  if (initialAccount !== undefined)
+    return renderLibrary(initialAccount ?? undefined)
+  return <ClientSessionAccount>{renderLibrary}</ClientSessionAccount>
 }

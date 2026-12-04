@@ -2,7 +2,7 @@ import type {
   EventContent,
   EventInput,
   JourneyEvent,
-} from "@/modules/data-model/contracts/index"
+} from "@/modules/domain/contracts"
 
 export type EventDraft = Omit<EventContent, "startAt" | "endAt"> & {
   startAt: string | null
@@ -33,12 +33,6 @@ export function eventContent(event?: JourneyEvent): EventDraft {
           line: event.transit.line ?? null,
           durationText: event.transit.durationText ?? null,
           distanceMeters: event.transit.distanceMeters ?? null,
-          ...(event.transit.fromEventId
-            ? { fromEventId: event.transit.fromEventId }
-            : {}),
-          ...(event.transit.toEventId
-            ? { toEventId: event.transit.toEventId }
-            : {}),
         }
       : null,
   }

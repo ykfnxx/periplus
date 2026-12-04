@@ -3,7 +3,7 @@ import type {
   JourneySnapshot,
   JourneyMutation,
   JourneyMutationResult,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import type { RecordingApi } from "@/modules/travelogue/ports"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import { createEventEditor } from "@/modules/travelogue/application/event-editor"

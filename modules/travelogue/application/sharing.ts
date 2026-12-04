@@ -5,7 +5,7 @@ import type {
   SharePreview,
   ShareWrite,
   ShareRevoke,
-} from "@/modules/data-model/contracts/sharing"
+} from "@/modules/domain/contracts/sharing"
 import { RecordingApiError, type RecordingApi } from "../ports"
 type Pending =
   | { kind: "publish"; input: ShareWrite }

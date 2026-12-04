@@ -20,19 +20,21 @@ export function checkFrontendBoundaries(root = process.cwd()) {
     /^modules\/(travelogue|auth|agent)\/(?:(application|model)\/|ports\.ts$)/.test(
       relative(file)
     )
+  const domain = (file) => /^modules\/domain\//.test(relative(file))
   const frontend = (file) => ui(file) || business(file)
   const server = (file) =>
-    /^(app\/api\/|modules\/data\/|modules\/[^/]+\/server\/|config\/.*server)/.test(
+    /^(app\/api\/|modules\/data\/|modules\/server\/|modules\/[^/]+\/server\/|config\/.*server)/.test(
       relative(file)
     )
   const client = (file) =>
-    /^(components\/|modules\/[^/]+\/(ui|react|application|adapters)\/)/.test(
+    /^(components\/|modules\/[^/]+\/(ui|react|application|adapters|model)\/)/.test(
       relative(file)
     )
+  const production = (file) => !relative(file).startsWith("tests/")
   const program = ts.createProgram(files, parsed.options)
   const checker = program.getTypeChecker()
   const forbiddenUI = (file) =>
-    /^(app\/(?!ui-preview)|modules\/data\/|modules\/[^/]+\/(?:(application|adapters|react|server)\/|ports\.ts$)|modules\/providers\/|config\/.*server)/.test(
+    /^(app\/(?!ui-preview)|modules\/data\/|modules\/server\/|modules\/[^/]+\/(?:(application|adapters|react|server)\/|ports\.ts$)|modules\/providers\/|config\/.*server)/.test(
       relative(file)
     )
   const edges = new Map()
@@ -56,7 +58,7 @@ export function checkFrontendBoundaries(root = process.cwd()) {
             node.expression.text === "require"))
       ) {
         specifier = node.arguments[0]
-        if (frontend(file) && !ts.isStringLiteralLike(specifier))
+        if ((frontend(file) || domain(file)) && !ts.isStringLiteralLike(specifier))
           errors.push(
             `${relative(file)}: non-literal module loading bypasses the frontend boundary`
           )
@@ -71,6 +73,13 @@ export function checkFrontendBoundaries(root = process.cwd()) {
         ).resolvedModule
         if (business(file) && /^(react($|\/)|next($|\/)|zustand$)/.test(name))
           errors.push(`${relative(file)} imports UI runtime ${name}`)
+        if (
+          domain(file) &&
+          /^(react($|\/)|next($|\/)|zustand$|@prisma\/|node:|pg$|opendal$|better-auth)/.test(
+            name
+          )
+        )
+          errors.push(`${relative(file)} imports runtime dependency ${name}`)
         if (target && !target.isExternalLibraryImport) {
           imports.push(target.resolvedFileName)
           if (
@@ -81,17 +90,18 @@ export function checkFrontendBoundaries(root = process.cwd()) {
             errors.push(`${relative(file)} imports a development-only preview`)
         }
       }
-      if (ts.isIdentifier(node) && frontend(file)) {
-        const banned = business(file)
-          ? [
-              "window",
-              "document",
-              "HTMLElement",
-              "HTMLImageElement",
-              "indexedDB",
-              "fetch",
-            ]
-          : ["fetch", "indexedDB", "XMLHttpRequest"]
+      if (ts.isIdentifier(node) && (frontend(file) || domain(file))) {
+        const banned =
+          business(file) || domain(file)
+            ? [
+                "window",
+                "document",
+                "HTMLElement",
+                "HTMLImageElement",
+                "indexedDB",
+                "fetch",
+              ]
+            : ["fetch", "indexedDB", "XMLHttpRequest"]
         const parent = node.parent
         const propertyName =
           (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
@@ -116,7 +126,7 @@ export function checkFrontendBoundaries(root = process.cwd()) {
           ((!propertyName && !local) || globalProperty)
         )
           errors.push(
-            `${relative(file)}: ${node.text} crosses the ${business(file) ? "business" : "UI"} boundary`
+            `${relative(file)}: ${node.text} crosses the ${domain(file) ? "domain" : business(file) ? "business" : "UI"} boundary`
           )
       }
       ts.forEachChild(node, visit)
@@ -125,7 +135,9 @@ export function checkFrontendBoundaries(root = process.cwd()) {
     edges.set(file, imports)
   }
   // Resolve the complete local graph so a barrel or dynamic import cannot hide an adapter.
-  for (const entry of files.filter((file) => frontend(file) || server(file))) {
+  for (const entry of files.filter(
+    (file) => frontend(file) || server(file) || domain(file)
+  )) {
     const seen = new Set([entry])
     function walk(file) {
       for (const target of edges.get(file) || []) {
@@ -135,14 +147,16 @@ export function checkFrontendBoundaries(root = process.cwd()) {
           /^(components\/(ui|kumo)\/)/.test(relative(entry)) &&
           relative(target).startsWith("modules/")
             ? true
-            : server(entry)
-              ? client(target)
-              : ui(entry)
-                ? forbiddenUI(target)
-                : ui(target) ||
-                  /^(app\/|modules\/data\/|modules\/providers\/|config\/.*server)|modules\/[^/]+\/(adapters|react|server)\//.test(
-                    relative(target)
-                  )
+            : domain(entry)
+              ? !domain(target)
+              : server(entry)
+                ? client(target)
+                : ui(entry)
+                  ? forbiddenUI(target)
+                  : ui(target) ||
+                    /^(app\/|modules\/data\/|modules\/server\/|modules\/providers\/|config\/.*server)|modules\/[^/]+\/(adapters|react|server)\//.test(
+                      relative(target)
+                    )
         if (invalid)
           errors.push(
             `${relative(entry)} reaches ${relative(target)} through ${relative(file)}`
@@ -152,6 +166,38 @@ export function checkFrontendBoundaries(root = process.cwd()) {
     }
     walk(entry)
   }
+
+  // Reject circular dependencies across all production source files.
+  const prodFiles = files.filter(production)
+  const prodSet = new Set(prodFiles)
+  const color = new Map() // 0/undefined=unvisited, 1=visiting, 2=done
+  const stack = []
+  const reportedCycles = new Set()
+  function detectCycles(node) {
+    color.set(node, 1)
+    stack.push(node)
+    for (const target of edges.get(node) || []) {
+      if (!prodSet.has(target)) continue
+      const state = color.get(target)
+      if (state === 1) {
+        const start = stack.indexOf(target)
+        const cycle = [...stack.slice(start), target].map(relative)
+        const key = [...cycle.slice(0, -1)].sort().join("|")
+        if (!reportedCycles.has(key)) {
+          reportedCycles.add(key)
+          errors.push(`Circular dependency detected: ${cycle.join(" -> ")}`)
+        }
+      } else if (!state) {
+        detectCycles(target)
+      }
+    }
+    stack.pop()
+    color.set(node, 2)
+  }
+  for (const file of prodFiles) {
+    if (!color.get(file)) detectCycles(file)
+  }
+
   return [...new Set(errors)]
 }
 if (

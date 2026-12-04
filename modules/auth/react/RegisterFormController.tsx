@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { FormEvent, useState } from "react"
-import { normalizeInviteCode } from "../model/invite-code"
+import { normalizeInviteCode } from "@/modules/domain/invite-code"
 import { authApi } from "../adapters/better-auth"
 import { authenticate } from "../application/authenticate"
 import RegisterFormView from "../ui/RegisterForm"

@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/modules/auth/server/context"
-import { authErrorResponse } from "@/modules/auth/server/http-errors"
+import { authErrorResponse } from "@/modules/server/http"
 import {
   issueInviteCodes,
   issueOptions,

@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type {
   JourneyMutation,
   JourneySnapshot,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import {
   recordingApi,
   RecordingApiError,
-} from "@/modules/travelogue/adapters/recording-http"
+} from "@/modules/travelogue/adapters/recording-api-client"
 import {
   draftStorage,
   type LocalDraft,

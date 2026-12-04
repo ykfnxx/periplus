@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react"
 import useMapPicker, { type PickLocation } from "../ui/map/useMapPicker"
 import StandaloneDraftMap from "../ui/map/StandaloneDraftMap"
 import { createDraftSession } from "../application/draft-session"
-import { recordingApi } from "../adapters/recording-http"
+import { recordingApi } from "../adapters/recording-api-client"
 import {
   draftStorage,
   type DraftJourney,

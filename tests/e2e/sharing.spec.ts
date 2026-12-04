@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test"
 import type {
   JourneySnapshot,
   ShareStatus,
-} from "../../modules/data-model/contracts"
+} from "../../modules/domain/contracts"
 
 test("anonymous photos cannot bypass share revocation through the image optimizer", async ({
   request,
@@ -43,6 +43,21 @@ test("anonymous photos cannot bypass share revocation through the image optimize
   })
   expect(uploaded.ok()).toBeTruthy()
   const assetId: string = (await uploaded.json()).id
+  const uploadedSecond = await request.post("/api/photos", {
+    multipart: {
+      uploadId: randomUUID(),
+      file: {
+        name: "share-2.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=",
+          "base64"
+        ),
+      },
+    },
+  })
+  expect(uploadedSecond.ok()).toBeTruthy()
+  const secondAssetId: string = (await uploadedSecond.json()).id
   const saved = await request.post(`/api/journeys/${journey.id}/commands`, {
     data: {
       expectedRevision: journey.revision,
@@ -69,7 +84,10 @@ test("anonymous photos cannot bypass share revocation through the image optimize
       command: {
         name: "photos.set",
         eventId: added.eventId,
-        photos: [{ assetId, caption: "分享照片" }],
+        photos: [
+          { assetId, caption: "分享照片" },
+          { assetId: secondAssetId, caption: "第二张照片" },
+        ],
         coverAssetId: assetId,
       },
     },
@@ -95,9 +113,42 @@ test("anonymous photos cannot bypass share revocation through the image optimize
     const page = await anonymous.newPage()
     expect((await page.goto(share.url!))!.status()).toBe(200)
     await expect(page.locator(".share-body")).toHaveText("读者无需登录。")
+    await page.locator(".share-photo").first().click()
+    const dialog = page.locator(".share-photo-dialog")
+    await expect(dialog).toContainText("1 / 2")
+    const mediaBox = (await dialog.locator("[data-gallery-media]").boundingBox())!
+    // Drag vertically upward out of the photo and release outside; the very next horizontal swipe must switch immediately.
+    await page.mouse.move(mediaBox.x + mediaBox.width / 2, mediaBox.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(
+      mediaBox.x + mediaBox.width / 2,
+      Math.max(0, mediaBox.y - 30),
+      { steps: 6 }
+    )
+    await page.mouse.up()
+    await expect(dialog).toContainText("1 / 2")
+    await page.mouse.move(
+      mediaBox.x + mediaBox.width * 0.65,
+      mediaBox.y + mediaBox.height / 2
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      mediaBox.x + mediaBox.width * 0.25,
+      mediaBox.y + mediaBox.height / 2,
+      { steps: 6 }
+    )
+    await page.mouse.up()
+    await expect(dialog).toContainText("2 / 2")
+    await page.keyboard.press("Escape")
     const image = await anonymous.request.get(photo)
     expect(image.status()).toBe(200)
-    expect(image.headers()["cache-control"]).toContain("no-store")
+    expect(image.headers()["cache-control"]).toBe("private, no-cache")
+    const etag = image.headers()["etag"]
+    expect(etag).toBeTruthy()
+    const revalidated = await anonymous.request.get(photo, {
+      headers: { "if-none-match": etag },
+    })
+    expect(revalidated.status()).toBe(304)
     expect((await anonymous.request.get(optimized)).status()).toBe(404)
     expect(
       (await anonymous.request.get(`/api/assets/${assetId}/file`)).status()
@@ -110,7 +161,16 @@ test("anonymous photos cannot bypass share revocation through the image optimize
     })
     expect(revoked.ok()).toBeTruthy()
     expect((await anonymous.request.get(share.url!)).status()).toBe(404)
-    expect((await anonymous.request.get(photo)).status()).toBe(404)
+    const revokedPhoto = await anonymous.request.get(photo)
+    expect(revokedPhoto.status()).toBe(404)
+    expect(revokedPhoto.headers()["cache-control"]).toContain("no-store")
+    expect(
+      (
+        await anonymous.request.get(photo, {
+          headers: { "if-none-match": etag },
+        })
+      ).status()
+    ).toBe(404)
     const blocked = await anonymous.request.get(optimized)
     expect(blocked.status()).toBe(404)
     expect(blocked.headers()["content-type"]).not.toMatch(/^image\//)

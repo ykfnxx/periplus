@@ -11,7 +11,7 @@ vi.mock("@/modules/auth/adapters/better-auth", () => ({
   authClient: { useSession: () => ({ data: null }) },
   authApi: {},
 }))
-vi.mock("@/modules/travelogue/adapters/recording-http", () => ({
+vi.mock("@/modules/travelogue/adapters/recording-api-client", () => ({
   recordingApi: { atlas: list },
 }))
 vi.mock("@/modules/travelogue/adapters/offline", () => ({

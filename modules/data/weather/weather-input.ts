@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto"
-import type { JourneyEvent } from "@/modules/data-model/contracts"
-import { bd09ToGcj02, gcj02ToWgs84 } from "@/lib/journeys/coordinates"
+import type { JourneyEvent } from "@/modules/domain/contracts"
+import { coordinateToWgs84 } from "@/modules/domain/coordinates"
+import { localWeatherTime } from "@/modules/domain/weather-input"
+
+export { localWeatherTime }
 
 export interface WeatherInput {
   key: string
@@ -9,23 +12,6 @@ export interface WeatherInput {
   date: string
   timeZone: string
   instant: number | null
-}
-
-export function localWeatherTime(instant: number, timeZone: string) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(instant)
-      .map((part) => [part.type, part.value])
-  )
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
 }
 
 function eventInstant(event: JourneyEvent) {
@@ -68,11 +54,11 @@ export function eventWeatherInput(event: JourneyEvent): WeatherInput | null {
   const coordinates = event.location?.coordinates
   if (event.category === "TRANSIT" || !coordinates || !event.timeZone)
     return null
-  let { lng, lat } = coordinates
-  if (coordinates.coordinateSystem === "BD09")
-    [lng, lat] = bd09ToGcj02(lng, lat)
-  if (coordinates.coordinateSystem !== "WGS84")
-    [lng, lat] = gcj02ToWgs84(lng, lat)
+  const [lng, lat] = coordinateToWgs84(
+    coordinates.lng,
+    coordinates.lat,
+    coordinates.coordinateSystem
+  )
   const instant = eventInstant(event)
   if (event.time && instant === null) return null
   const key = createHash("sha256")

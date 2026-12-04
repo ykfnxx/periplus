@@ -2,9 +2,17 @@
 
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
+import {
+  rememberClientFreshDirectory,
+  rememberClientFreshJourney,
+  rememberClientMissingJourney,
+  rememberClientMutatedJourney,
+  resolveClientFreshJourney,
+} from "./client-freshness"
 import { createRecordingStore } from "../application/recording-session"
 import RecordingEditor from "./RecordingController"
-import { recordingApi } from "../adapters/recording-http"
+import { recordingApi } from "../adapters/recording-api-client"
 import { useStore } from "zustand"
 import { journeyHref, type JourneyOpenRequest } from "./navigation"
 
@@ -12,10 +20,12 @@ export default function RecordingPage({
   userId,
   journeyId,
   developerMode = false,
+  initialJourney,
 }: {
   userId: string
   journeyId: string
   developerMode?: boolean
+  initialJourney?: JourneySnapshot
 }) {
   const router = useRouter()
   const query = useSearchParams()
@@ -43,20 +53,38 @@ export default function RecordingPage({
         : {}),
     }
   })
-  const [store] = useState(() => createRecordingStore(journeyId, recordingApi))
+  const [resolvedInitialJourney] = useState(() =>
+    resolveClientFreshJourney(userId, initialJourney)
+  )
+  const [store] = useState(() =>
+    createRecordingStore(journeyId, recordingApi, resolvedInitialJourney, {
+      onJourneySaved: (journey) =>
+        rememberClientMutatedJourney(userId, journey),
+      onJourneyLoaded: (journey) => rememberClientFreshJourney(userId, journey),
+      onJourneyMissing: (id) => rememberClientMissingJourney(userId, id),
+      onDirectoryLoaded: (journeys) =>
+        rememberClientFreshDirectory(userId, journeys),
+    })
+  )
   const directory = useStore(store, (state) => state.directory)
   useEffect(() => {
     store.getState().activate()
-    void store.getState().load()
-    void store.getState().loadDirectory()
+    if (resolvedInitialJourney) void store.getState().refreshWeather()
+    else void store.getState().load()
     return () => store.getState().dispose()
-  }, [store])
+  }, [store, resolvedInitialJourney])
   return (
     <RecordingEditor
       userId={userId}
       journeys={directory.journeys}
       directoryError={directory.error}
       directoryLoading={directory.loading}
+      directoryLoaded={directory.loaded}
+      onOpenDirectory={() => {
+        const current = store.getState().directory
+        if (!current.loaded && !current.loading)
+          void store.getState().loadDirectory()
+      }}
       onRetryDirectory={() => void store.getState().loadDirectory()}
       initialRequest={initialRequest}
       onRequestHandled={() =>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { MapPin } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
-import type { JourneyEvent } from "@/modules/data-model/contracts/index"
+import type { JourneyEvent } from "@/modules/domain/contracts"
 import { useConfirmation } from "@/components/ui/Modal"
 import LocationPanel from "../map/LocationPanel"
 

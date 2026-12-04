@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { TARGET_ASSET_KINDS } from "@/modules/data-model/contracts/enums"
+import { TARGET_ASSET_KINDS } from "@/modules/domain/contracts/enums"
 
 export const assetDtoSchema = z.object({
   id: z.string(),

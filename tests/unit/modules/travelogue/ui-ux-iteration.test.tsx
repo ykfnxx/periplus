@@ -9,13 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   eventRouteBounds,
   standaloneTransitPath,
-} from "@/lib/journeys/route-paths"
+} from "@/modules/domain/route-paths"
 import type {
   JourneyEvent,
   JourneyMutation,
   JourneySnapshot,
-} from "@/modules/data-model/contracts"
-import { recordingApi, type RecordingApi } from "@/modules/travelogue/adapters/recording-http"
+} from "@/modules/domain/contracts"
+import { recordingApi, type RecordingApi } from "@/modules/travelogue/adapters/recording-api-client"
 import { publishDraft } from "@/modules/travelogue/application/publish-draft"
 import type { LocalDraft } from "@/modules/travelogue/adapters/draft-indexeddb"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
@@ -157,7 +157,6 @@ describe("workbench UI/UX iteration", () => {
           transportMode: "BUS",
           line: "7路",
           durationText: "25 分钟",
-          routeState: "EMPTY",
         },
         receipts: [
           {
@@ -288,7 +287,6 @@ describe("workbench UI/UX iteration", () => {
         fromName: "杭州东站",
         toName: "上海虹桥站",
         transportMode: "TRAIN",
-        routeState: "EMPTY",
         fromLocation: {
           name: "杭州东站",
           address: null,
@@ -366,7 +364,6 @@ describe("workbench UI/UX iteration", () => {
                 transportMode: "TRAIN",
                 line: "G7304",
                 durationText: "48 分钟",
-                routeState: "EMPTY",
               },
             }),
             initialJourney.events[1]!,

@@ -1,5 +1,5 @@
 "use client"
-import { recordingApi } from "../adapters/recording-http"
+import { recordingApi } from "../adapters/recording-api-client"
 
 import { useEffect, useState } from "react"
 import { journeyHref } from "./navigation"

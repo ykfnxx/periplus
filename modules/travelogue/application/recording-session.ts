@@ -7,11 +7,11 @@ import type {
   JourneyMutation,
   JourneyMutationResult,
   EventWeather,
-} from "@/modules/data-model/contracts/index"
-import { weatherInput } from "../model/weather-input"
+} from "@/modules/domain/contracts"
+import { isWeatherEligible, weatherInput } from "@/modules/domain/weather-input"
 import { formatShortUploadError } from "../model/upload-error"
 import { RecordingApiError, type RecordingApi } from "../ports"
-import type { ReceiptExtraction } from "@/modules/data-model/contracts/receipts"
+import type { ReceiptExtraction } from "@/modules/domain/contracts/receipts"
 import type { UploadProgress, UploadTask } from "../contracts"
 
 type PendingUpload = UploadTask
@@ -30,9 +30,11 @@ interface RecordingState {
   directory: {
     journeys: JourneySummary[]
     loading: boolean
+    loaded: boolean
     error: string | null
   }
   loadDirectory: () => Promise<void>
+  refreshWeather: () => Promise<void>
   activate: () => void
   pendingMutationKey: string | null
   confirmPending: () => Promise<JourneyMutationResult | null>
@@ -57,7 +59,17 @@ interface RecordingState {
   >
 }
 
-export function createRecordingStore(journeyId: string, api: RecordingApi) {
+export function createRecordingStore(
+  journeyId: string,
+  api: RecordingApi,
+  initialJourney?: JourneySnapshot,
+  options: {
+    onJourneySaved?: (journey: JourneySnapshot) => void
+    onJourneyLoaded?: (journey: JourneySnapshot) => void
+    onJourneyMissing?: (journeyId: string) => void
+    onDirectoryLoaded?: (journeys: JourneySummary[]) => void
+  } = {}
+) {
   let writes: Promise<unknown> = Promise.resolve()
   let uploads: Promise<unknown> = Promise.resolve()
   let unconfirmed: JourneyMutation | null = null
@@ -66,7 +78,7 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
   let directoryGeneration = 0
 
   const store = createStore<RecordingState>((set, get) => ({
-    directory: { journeys: [], loading: true, error: null },
+    directory: { journeys: [], loading: false, loaded: false, error: null },
     activate: () => {
       disposed = false
     },
@@ -81,8 +93,12 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
       set({ directory: { ...get().directory, loading: true, error: null } })
       try {
         const journeys = await api.list()
-        if (!disposed && generation === directoryGeneration)
-          set({ directory: { journeys, loading: false, error: null } })
+        if (!disposed && generation === directoryGeneration) {
+          options.onDirectoryLoaded?.(journeys)
+          set({
+            directory: { journeys, loading: false, loaded: true, error: null },
+          })
+        }
       } catch (cause) {
         if (!disposed && generation === directoryGeneration)
           set({
@@ -94,9 +110,19 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
           })
       }
     },
-    journey: null,
+    refreshWeather: async () => {
+      const current = get().journey
+      if (!current || disposed) return
+      if (
+        current.events.some(
+          (event) => isWeatherEligible(event) && !(event.id in get().weather)
+        )
+      )
+        await loadWeather(current.id)
+    },
+    journey: initialJourney ?? null,
     weather: {},
-    loading: true,
+    loading: !initialJourney,
     saving: 0,
     error: null,
     conflict: false,
@@ -119,14 +145,19 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
             return
           }
           acceptJourney(journey)
+          options.onJourneyLoaded?.(journey)
           set({ loading: false, conflict: false })
         }
       } catch (cause) {
-        if (!disposed && generation === loadGeneration)
+        if (!disposed && generation === loadGeneration) {
+          if (cause instanceof RecordingApiError && cause.status === 404) {
+            options.onJourneyMissing?.(journeyId)
+          }
           set({
             loading: false,
             error: cause instanceof Error ? cause.message : "旅程打开失败。",
           })
+        }
       }
     },
     mutate: (input, idempotencyKey = operationId()) => {
@@ -146,6 +177,10 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
             set({ pendingMutationKey: null })
             if (disposed) throw new Error("旅程页面已关闭。")
             acceptJourney(result.journey)
+            options.onJourneySaved?.(result.journey)
+            set((state) => ({
+              directory: { ...state.directory, loaded: false },
+            }))
             if (previous.idempotencyKey === idempotencyKey) return result
           }
           const journey = get().journey
@@ -162,6 +197,10 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
           set({ pendingMutationKey: null })
           if (disposed) throw new Error("旅程页面已关闭。")
           acceptJourney(result.journey)
+          options.onJourneySaved?.(result.journey)
+          set((state) => ({
+            directory: { ...state.directory, loaded: false },
+          }))
           return result
         } catch (cause) {
           const conflict =
@@ -236,13 +275,23 @@ export function createRecordingStore(journeyId: string, api: RecordingApi) {
     const weather = Object.fromEntries(
       journey.events.flatMap((event) => {
         const old = oldEvents.get(event.id)
-        return old && weatherInput(old) === weatherInput(event)
-          ? [[event.id, previous.weather[event.id] ?? null]]
-          : []
+        if (
+          old &&
+          weatherInput(old) === weatherInput(event) &&
+          event.id in previous.weather
+        )
+          return [[event.id, previous.weather[event.id]]]
+        return []
       })
     )
+    const needsWeather = journey.events.some((event) => {
+      if (!isWeatherEligible(event)) return false
+      const old = oldEvents.get(event.id)
+      if (!old || weatherInput(old) !== weatherInput(event)) return true
+      return !(event.id in previous.weather)
+    })
     store.setState({ journey, weather, error: null })
-    void loadWeather(journey.id)
+    if (needsWeather) void loadWeather(journey.id)
   }
 
   async function loadWeather(id: string) {

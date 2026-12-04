@@ -8,7 +8,7 @@ import {
 import type {
   JourneyCommand,
   JourneySnapshot,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 export function journeyReadScope(
   context: AuthContext
 ): Prisma.JourneyWhereInput {

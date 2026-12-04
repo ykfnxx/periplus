@@ -1,7 +1,7 @@
 "use client"
 
-import type { JourneyEvent } from "@/modules/data-model/contracts/index"
-import { dateLabel } from "../formatting/display"
+import type { JourneyEvent } from "@/modules/domain/contracts"
+import { dateLabel } from "@/modules/domain/formatting"
 import { receiptTotal } from "../../model/receipt-draft"
 
 type ReceiptItem = JourneyEvent["receipts"][number]

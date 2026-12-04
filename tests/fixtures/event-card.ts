@@ -1,8 +1,7 @@
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { eventFixture, journeyFixture, transitJourneyFixture } from "./journey"
 
 const transit = transitJourneyFixture().events[1]
-const plan = transit.transit!.route!.plans[0]
 
 export const eventCardJourney: JourneySnapshot = {
   ...journeyFixture(),
@@ -24,34 +23,12 @@ export const eventCardJourney: JourneySnapshot = {
       timeZone: "Asia/Shanghai",
       startAt: "2026-10-18T10:20:00+08:00",
       endAt: "2026-10-18T11:00:00+08:00",
-      planning: undefined,
       transit: {
         fromName: "长桥",
         toName: "灵隐寺",
-        fromEventId: "lake",
-        toEventId: "temple",
         transportMode: "BUS",
+        line: "7路",
         distanceMeters: 6500,
-        routeState: "READY",
-        route: {
-          requestFingerprint: plan.requestFingerprint,
-          plans: [
-            {
-              ...plan,
-              distanceMeters: 6500,
-              durationSeconds: 2400,
-              segments: [
-                {
-                  ...plan.segments[0],
-                  mode: "BUS",
-                  lineName: "7路",
-                  distanceMeters: 6500,
-                  durationSeconds: 2400,
-                },
-              ],
-            },
-          ],
-        },
       },
     },
     eventFixture("temple"),

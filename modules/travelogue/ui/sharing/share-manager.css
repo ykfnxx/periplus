@@ -1,0 +1,412 @@
+.share-management {
+  min-height: 100dvh;
+  background: var(--color-journal-paper);
+  color: var(--color-journal-ink);
+}
+.share-management h1,
+.share-settings h2,
+.share-settings h3 {
+  font-family: var(--font-editorial);
+  font-weight: 700;
+  text-wrap: balance;
+}
+.share-management ::selection {
+  background: var(--color-selected-soft);
+  color: var(--color-journal-ink);
+}
+.share-management button,
+.share-management a,
+.share-management input {
+  outline-offset: 4px;
+}
+.share-management button:focus-visible,
+.share-management a:focus-visible,
+.share-management input:focus-visible {
+  outline: 2px solid var(--color-action);
+}
+.share-management {
+  padding: 0 32px 60px;
+}
+.share-management-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 1336px;
+  margin: auto;
+  padding: 28px 0;
+}
+.share-management-heading h1 {
+  font-size: 32px;
+  line-height: 1.4;
+}
+.share-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.share-back:hover {
+  background: var(--color-journal-paper-soft);
+}
+.share-management-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 48px;
+  max-width: 1336px;
+  margin: auto;
+  align-items: start;
+}
+.share-settings {
+  position: sticky;
+  top: 24px;
+  padding-top: 16px;
+}
+.share-settings h2 {
+  font-size: 24px;
+  line-height: 1.5;
+  margin: 0 0 10px;
+}
+.share-settings h3 {
+  font-size: 23px;
+  line-height: 1.5;
+}
+.share-disclosure {
+  color: var(--color-journal-muted);
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 14px 0;
+}
+.share-summary {
+  margin: 20px 0;
+  color: var(--color-journal-muted);
+  font-size: 14px;
+}
+.share-cost-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 0;
+  border-block: 1px solid var(--color-journal-paper-line);
+  margin: 20px 0 22px;
+  cursor: pointer;
+}
+.share-cost-setting input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-action);
+  cursor: pointer;
+}
+.share-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px !important;
+  height: auto !important;
+  border: 1px solid var(--color-journal-paper-line);
+  border-radius: 10px !important;
+  padding: 9px 16px !important;
+  font-size: 14px !important;
+  line-height: 1.4;
+  gap: 8px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.share-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.share-primary {
+  width: 100%;
+  margin-top: 18px;
+}
+.share-stop {
+  color: var(--color-coral) !important;
+  margin-top: 12px;
+  width: 100%;
+}
+.share-buttons {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.share-buttons > * {
+  flex: 1;
+  white-space: nowrap;
+}
+.share-published {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--color-olive);
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.share-link-label {
+  display: block;
+  font-size: 13px;
+  color: var(--color-journal-muted);
+  margin: 20px 0 12px;
+}
+.share-link-label input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-journal-paper-line);
+  border-radius: 8px;
+  background: var(--color-soft-white);
+  padding: 12px 10px;
+  margin-top: 7px;
+  font-size: 13px;
+  caret-color: var(--color-action);
+  color: var(--color-journal-ink);
+}
+.share-management-divider {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--color-journal-paper-line);
+}
+.share-message {
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: var(--color-selected-soft);
+  color: var(--color-action);
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 14px 0;
+}
+.share-message button {
+  margin-top: 8px;
+}
+.share-notice {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--color-olive);
+  margin: 14px 0;
+}
+.share-preview-surface {
+  min-width: 0;
+}
+.share-preview {
+  padding: 0 0 32px;
+}
+.share-preview .share-brand-row {
+  padding: 14px 0;
+}
+.share-preview .share-opening {
+  padding: 26px 28px;
+  gap: 22px;
+  grid-template-columns: 1fr 1fr;
+}
+.share-preview .share-opening h1 {
+  font-size: 54px;
+}
+.share-preview .share-intro {
+  font-size: 15px;
+  line-height: 1.8;
+  margin-bottom: 16px;
+}
+.share-preview .share-byline {
+  font-size: 11px;
+  gap: 6px 10px;
+}
+.share-preview .share-days {
+  position: static;
+}
+.share-preview .share-event-reading {
+  padding: 26px 28px;
+}
+.share-preview .share-event h3 {
+  font-size: 35px;
+}
+.share-preview .share-meal h3,
+.share-preview .share-stay h3 {
+  font-size: 30px;
+}
+.share-preview .share-visit:has(.share-multi-photo) h3 {
+  font-size: 43px;
+}
+.share-preview .share-body {
+  font-size: 16px;
+}
+.share-preview .share-transit {
+  padding: 24px;
+}
+.share-preview .share-transit h3 {
+  font-size: 21px;
+}
+@media (max-width: 1100px) {
+  .share-preview .share-opening {
+    grid-template-columns: 1fr;
+  }
+  .share-preview .share-opening h1 {
+    font-size: 50px;
+  }
+  .share-preview .share-opening h1 br {
+    display: none;
+  }
+  .share-preview .share-intro {
+    max-width: 100%;
+  }
+  .share-preview .share-meal.share-has-photos,
+  .share-preview .share-stay.share-has-photos {
+    grid-template-columns: 1fr;
+  }
+  .share-preview .share-meal img,
+  .share-preview .share-stay img {
+    aspect-ratio: 1.5;
+  }
+  .share-preview .share-transit-main {
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr);
+  }
+}
+@media (max-width: 1000px) {
+  .share-management-layout {
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+@media (max-width: 760px) {
+  .share-management {
+    padding: 0 20px 40px;
+  }
+  .share-management-heading {
+    padding: 24px 0 10px;
+    gap: 8px;
+  }
+  .share-management-heading h1 {
+    font-size: 28px;
+  }
+  .share-management-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .share-settings {
+    position: static;
+    width: 100%;
+    padding: 18px 0 28px;
+    border-bottom: 1px solid var(--color-journal-paper-line);
+  }
+  .share-preview-surface {
+    width: 100%;
+  }
+  .share-preview {
+    padding: 0;
+  }
+  .share-settings h2 {
+    font-size: 25px;
+  }
+  .share-cost-setting {
+    padding: 18px 0;
+    margin-bottom: 16px;
+  }
+  .share-preview .share-opening {
+    display: block;
+    padding: 24px;
+  }
+  .share-preview .share-opening h1 {
+    font-size: 44px;
+    line-height: 1.14;
+  }
+  .share-preview .share-intro {
+    font-size: 16px;
+    line-height: 1.8;
+    margin: 18px 0;
+  }
+  .share-preview .share-byline {
+    font-size: 11px;
+    gap: 6px 12px;
+  }
+  .share-preview .share-event-reading {
+    padding: 23px 22px 26px;
+  }
+  .share-preview .share-event h3 {
+    font-size: 31px;
+  }
+  .share-preview .share-visit:has(.share-multi-photo) h3 {
+    font-size: 35px;
+  }
+  .share-preview .share-meal img,
+  .share-preview .share-stay img {
+    aspect-ratio: 1.25;
+  }
+  .share-preview .share-transit {
+    padding: 20px 16px;
+  }
+  .share-preview .share-transit h3 {
+    font-size: 17px;
+  }
+  .share-preview .share-transit-main {
+    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+@media (max-width: 340px) {
+  .share-management {
+    padding-inline: 16px;
+  }
+  .share-preview .share-opening {
+    padding: 20px;
+  }
+  .share-preview .share-opening h1 {
+    font-size: 38px;
+  }
+  .share-preview .share-event-reading {
+    padding: 21px 18px 24px;
+  }
+  .share-preview .share-event h3 {
+    font-size: 28px;
+  }
+  .share-preview .share-visit:has(.share-multi-photo) h3 {
+    font-size: 31px;
+  }
+  .share-preview .share-transit {
+    padding: 18px 12px;
+  }
+  .share-preview .share-transit-main {
+    grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .share-preview .share-transit h3 {
+    font-size: 15px;
+  }
+}
+
+.share-settings .share-action {
+  color: var(--color-journal-ink);
+}
+.share-settings .share-primary,
+.share-settings .share-emphasis {
+  --kumo-button-emphasis-ring: var(--color-action) !important;
+  --kumo-button-emphasis-bg: var(--color-action) !important;
+  --kumo-button-emphasis-gradient-start: var(--color-action) !important;
+  --kumo-button-emphasis-gradient-end: var(--color-action) !important;
+  background: var(--color-action) !important;
+  color: var(--color-soft-white) !important;
+  box-shadow: none !important;
+}
+
+.share-management h1 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 650;
+}
+.share-settings h2 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+}
+.share-settings p {
+  font-size: 14px;
+  line-height: 22px;
+}
+.share-settings input,
+.share-settings select {
+  font-size: 14px;
+  min-height: 44px;
+}

@@ -1,5 +1,6 @@
-@theme {
-  --font-sans: var(--font-inter), var(--font-ui-chinese), var(--font-noto), sans-serif;
+@theme static {
+  --font-sans:
+    var(--font-inter), var(--font-ui-chinese), var(--font-noto), sans-serif;
   --font-editorial:
     "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia,
     serif;
@@ -21,21 +22,7 @@
   --color-map-land: #dfe6e3;
   --color-map-marker: #984527;
   --color-map-route: #9f4308;
-  --color-route-blue: #5fb7ff;
-  --color-route-blue-soft: #edf3f5;
-  --color-route-blue-pending: #9dd8ff;
-  --color-route-summary: #dce5d2;
   --color-selected-soft: #fff4ea;
-  --color-marker-orange: #ff8a4c;
-  --color-marker-mint: #48c9a9;
-  --color-marker-yellow: #ffd166;
-  --color-marker-violet: #a78bfa;
-  --color-marker-coral: #ef6f6c;
-  --color-marker-sky: #3b82f6;
-  --color-marker-lime: #65a30d;
-  --color-marker-pink: #db5f9a;
-  --color-marker-indigo: #6366f1;
-  --color-marker-turquoise: #0d9488;
 
   /* ink 标准 alpha 档：描边/底色用 5/10/15，更深的蒙层用 20/30/40/70 */
   --color-ink-5: rgb(31 28 24 / 5%);
@@ -98,22 +85,4 @@
   --shadow-periplus: 0 18px 42px var(--color-ink-15);
   --shadow-periplus-soft: 0 12px 24px var(--color-ink-15);
   --shadow-periplus-sheet: 0 -16px 40px var(--color-ink-15);
-}
-
-:root,
-[data-theme="kumo"] {
-  --color-kumo-brand: var(--color-action);
-  --color-kumo-brand-hover: var(--color-action-hover);
-  --color-kumo-base: var(--color-journal-card);
-  --color-kumo-elevated: var(--color-journal-card);
-  --color-kumo-recessed: var(--color-journal-paper-soft);
-  --color-kumo-tint: var(--color-journal-paper-soft);
-  --color-kumo-line: var(--color-journal-line);
-  --color-kumo-hairline: var(--color-journal-line);
-  --color-kumo-focus: var(--color-journal-amber);
-  --text-color-kumo-default: var(--color-journal-ink);
-  --text-color-kumo-subtle: var(--color-journal-muted);
-  --text-color-kumo-strong: var(--color-journal-ink);
-  --text-color-kumo-brand: var(--color-journal-amber);
-  --text-color-kumo-danger: var(--color-coral);
 }

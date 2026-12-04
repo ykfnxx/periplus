@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   recordingApi,
   RecordingApiError,
-} from "@/modules/travelogue/adapters/recording-http"
+} from "@/modules/travelogue/adapters/recording-api-client"
 import { loadDraftContext } from "@/modules/travelogue/application/draft-context"
 import {
   draftStorage,

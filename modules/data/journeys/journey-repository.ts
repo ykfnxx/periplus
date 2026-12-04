@@ -8,10 +8,14 @@ import {
 import {
   journeySnapshotSchema,
   journeyRevisionSchema,
+  parseStoredJourneySnapshot,
+  serializeStoredJourneySnapshot,
+  stripLegacyPlanningFields,
   type JourneySnapshot,
   type JourneyRevision,
   type JourneyCommand,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
+import { weatherInput } from "@/modules/domain/weather-input"
 import { prisma } from "@/modules/data/db/prisma"
 import { invalidateEventWeather } from "@/modules/data/weather/weather-repository"
 import { lockAssetRows } from "@/modules/data/assets/asset-repository"
@@ -46,6 +50,19 @@ export interface JourneyRevisionWrite {
   idempotencyKey: string
 }
 type Tx = Prisma.TransactionClient
+type RevisionLookupRow = {
+  id: string
+  journeyId: string
+  revision: number
+  operation: string
+  actorUserId: string
+  idempotencyKey: string
+  parentRevisionId: string | null
+  createdAt: Date
+  snapshotJson: string | null
+  patchJson: string | null
+  inversePatchJson: string | null
+}
 const json = (value: unknown) => JSON.stringify(value)
 export function journeyAssetIds(journey: JourneySnapshot) {
   return [
@@ -67,22 +84,49 @@ export function canonicalJourney(input: JourneySnapshot): JourneySnapshot {
   }
   return journey
 }
-export function assertJourneyTransition(
-  before: JourneySnapshot,
-  after: JourneySnapshot
-) {
-  for (const event of before.events) {
+function indexChanged(before: JourneySnapshot, after: JourneySnapshot) {
+  if (before.events.length !== after.events.length) return true
+  for (let i = 0; i < before.events.length; i++) {
+    const prev = before.events[i]!
+    const next = after.events[i]!
     if (
-      !event.executionStatus ||
-      !["CONFIRMED", "SKIPPED", "CANCELLED"].includes(event.executionStatus)
+      prev.id !== next.id ||
+      prev.source.userId !== next.source.userId ||
+      prev.photos.length !== next.photos.length ||
+      prev.receipts.length !== next.receipts.length
     )
-      continue
-    const next = after.events.find((item) => item.id === event.id)
-    if (!next || next.executionStatus !== event.executionStatus)
-      throw new JourneyInputError(
-        "Confirmed execution facts cannot be removed or undone"
+      return true
+    for (let j = 0; j < prev.photos.length; j++) {
+      const prevPhoto = prev.photos[j]!
+      const nextPhoto = next.photos[j]!
+      if (
+        prevPhoto.assetId !== nextPhoto.assetId ||
+        prevPhoto.isCover !== nextPhoto.isCover
       )
+        return true
+    }
+    for (let j = 0; j < prev.receipts.length; j++) {
+      const prevReceipt = prev.receipts[j]!
+      const nextReceipt = next.receipts[j]!
+      if (
+        prevReceipt.id !== nextReceipt.id ||
+        prevReceipt.assetId !== nextReceipt.assetId
+      )
+        return true
+    }
   }
+  return false
+}
+function weatherInputsChanged(before: JourneySnapshot, after: JourneySnapshot) {
+  const afterById = new Map(
+    after.events.map((event) => [event.id, weatherInput(event)])
+  )
+  for (const event of before.events) {
+    const prevKey = weatherInput(event)
+    if (!afterById.has(event.id) || afterById.get(event.id) !== prevKey)
+      return true
+  }
+  return false
 }
 async function presentJourneys(
   context: AuthContext,
@@ -90,30 +134,23 @@ async function presentJourneys(
   tx: Tx = prisma
 ): Promise<JourneySnapshot[]> {
   if (!inputs.length) return []
-  const assetIds = [...new Set(inputs.flatMap(journeyAssetIds))]
-  const authorIds = [
-    ...new Set(inputs.flatMap((journey) =>
-      journey.events.map((event) => event.source.userId)
-    )),
+  const userIds = [
+    ...new Set(
+      inputs.flatMap((journey) =>
+        journey.events.flatMap((event) => [
+          event.source.userId,
+          ...event.photos.map((photo) => photo.source.userId),
+          ...event.receipts.map((receipt) => receipt.source.userId),
+        ])
+      )
+    ),
   ]
-  const [assets, users] = await Promise.all([
-    assetIds.length
-      ? tx.asset.findMany({
-          where: { id: { in: assetIds } },
-          select: {
-            id: true,
-            owner: { select: { id: true, name: true, image: true } },
-          },
-        })
-      : [],
-    authorIds.length
-      ? tx.user.findMany({
-          where: { id: { in: authorIds } },
-          select: { id: true, name: true, image: true },
-        })
-      : [],
-  ])
-  const byAsset = new Map(assets.map((asset) => [asset.id, asset]))
+  const users = userIds.length
+    ? await tx.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, name: true, image: true },
+      })
+    : []
   const byUser = new Map(users.map((user) => [user.id, user]))
   return inputs.map((input) => {
     const journey = structuredClone(input)
@@ -125,20 +162,17 @@ async function presentJourneys(
         event.source = { userId: user.id, name: user.name, image: user.image }
       event.canEdit = manager || event.source.userId === context.userId
       for (const item of [...event.photos, ...event.receipts]) {
-        const asset = byAsset.get(item.assetId)
-        if (asset)
+        const uploader = byUser.get(item.source.userId)
+        if (uploader)
           item.source = {
-            userId: asset.owner.id,
-            name: asset.owner.name,
-            image: asset.owner.image,
+            userId: uploader.id,
+            name: uploader.name,
+            image: uploader.image,
           }
         item.canEdit = manager || item.source.userId === context.userId
         item.url = `/api/assets/${encodeURIComponent(item.assetId)}/file`
       }
       event.canRemove =
-        !["CONFIRMED", "SKIPPED", "CANCELLED"].includes(
-          event.executionStatus ?? ""
-        ) &&
         event.canEdit &&
         (manager ||
           [...event.photos, ...event.receipts].every(
@@ -155,15 +189,25 @@ export async function presentJourney(
 ): Promise<JourneySnapshot> {
   return (await presentJourneys(context, [journey], tx))[0]!
 }
-function mapRevision(
-  record: Prisma.JourneyRevisionGetPayload<object>
-): JourneyRevision {
+function mapRevision(record: {
+  id: string
+  journeyId: string
+  revision: number
+  operation: string
+  snapshotJson: string
+  patchJson: string
+  inversePatchJson: string
+  actorUserId: string
+  idempotencyKey: string
+  parentRevisionId: string | null
+  createdAt: Date
+}): JourneyRevision {
   return journeyRevisionSchema.parse({
     id: record.id,
     journeyId: record.journeyId,
     revision: record.revision,
     operation: record.operation,
-    snapshot: JSON.parse(record.snapshotJson),
+    snapshot: stripLegacyPlanningFields(JSON.parse(record.snapshotJson)),
     patch: JSON.parse(record.patchJson),
     inversePatch: JSON.parse(record.inversePatchJson),
     actor: { kind: "USER", userId: record.actorUserId },
@@ -175,10 +219,49 @@ function mapRevision(
 function signature(operation: string, patch: unknown, userId: string) {
   return json({ operation, patch, userId })
 }
-async function persistIndex(tx: Tx, journey: JourneySnapshot) {
+async function lockReadableJourney(tx: Tx, context: AuthContext, id: string) {
+  const rows = isAdmin(context)
+    ? await tx.$queryRaw<
+        Array<{ id: string; revision: number; snapshotJson: string }>
+      >`SELECT "id", "revision", "snapshotJson" FROM "Journey" WHERE "id" = ${id} AND "deletedAt" IS NULL FOR UPDATE`
+    : await tx.$queryRaw<
+        Array<{ id: string; revision: number; snapshotJson: string }>
+      >`SELECT j."id", j."revision", j."snapshotJson" FROM "Journey" j WHERE j."id" = ${id} AND j."deletedAt" IS NULL AND (j."ownerId" = ${context.userId} OR EXISTS (SELECT 1 FROM "JourneyMember" m WHERE m."journeyId" = j."id" AND m."userId" = ${context.userId})) FOR UPDATE OF j`
+  return rows[0] ?? null
+}
+async function lookupReplayAndParentRevision(
+  tx: Tx,
+  journeyId: string,
+  idempotencyKey: string,
+  parentRevision: number
+) {
+  return tx.$queryRaw<RevisionLookupRow[]>`
+    SELECT
+      "id",
+      "journeyId",
+      "revision",
+      "operation",
+      "actorUserId",
+      "idempotencyKey",
+      "parentRevisionId",
+      "createdAt",
+      CASE WHEN "idempotencyKey" = ${idempotencyKey} THEN "snapshotJson" ELSE NULL END AS "snapshotJson",
+      CASE WHEN "idempotencyKey" = ${idempotencyKey} THEN "patchJson" ELSE NULL END AS "patchJson",
+      CASE WHEN "idempotencyKey" = ${idempotencyKey} THEN "inversePatchJson" ELSE NULL END AS "inversePatchJson"
+    FROM "JourneyRevision"
+    WHERE "journeyId" = ${journeyId}
+      AND ("idempotencyKey" = ${idempotencyKey} OR "revision" = ${parentRevision})
+  `
+}
+async function persistIndex(
+  tx: Tx,
+  journey: JourneySnapshot,
+  hasExistingRows = true
+) {
   // These rows are read indexes for ownership and active asset access, rebuilt
   // only here from the same canonical snapshot; they are never a graph API.
-  await tx.journeyEvent.deleteMany({ where: { journeyId: journey.id } })
+  if (hasExistingRows)
+    await tx.journeyEvent.deleteMany({ where: { journeyId: journey.id } })
   if (!journey.events.length) return
   await tx.journeyEvent.createMany({
     data: journey.events.map((event, rank) => ({
@@ -213,13 +296,54 @@ async function validateSourcesAndAssets(
   context: AuthContext,
   before: JourneySnapshot | undefined,
   after: JourneySnapshot
-) {
-  const ids = journeyAssetIds(after)
-  await lockAssetRows(tx, ids)
-  const assets = await tx.asset.findMany({ where: { id: { in: ids } } })
-  const previousAssets = new Set(before ? journeyAssetIds(before) : [])
+): Promise<void> {
+  const beforeOwnerByAsset = new Map<string, string>()
+  if (before) {
+    for (const event of before.events) {
+      for (const item of [...event.photos, ...event.receipts]) {
+        beforeOwnerByAsset.set(item.assetId, item.source.userId)
+      }
+    }
+  }
+  // Existing attachments already hold live EventAssetLink rows (protected from
+  // deletion by Asset_reference_delete and deleteAsset). Lock and re-verify
+  // only newly attached assets or any attachment whose declared owner differs.
+  const idsToValidate = [
+    ...new Set(
+      after.events.flatMap((event) =>
+        [...event.photos, ...event.receipts].flatMap((item) => {
+          const previousOwner = beforeOwnerByAsset.get(item.assetId)
+          return !before ||
+            previousOwner === undefined ||
+            previousOwner !== item.source.userId
+            ? [item.assetId]
+            : []
+        })
+      )
+    ),
+  ]
+  const assetsById = new Map<
+    string,
+    { id: string; ownerId: string; deletedAt: Date | null; kind: string }
+  >()
+  if (idsToValidate.length) {
+    await lockAssetRows(tx, idsToValidate)
+    const assets = await tx.asset.findMany({
+      where: { id: { in: idsToValidate } },
+      select: {
+        id: true,
+        ownerId: true,
+        deletedAt: true,
+        kind: true,
+      },
+    })
+    for (const asset of assets) assetsById.set(asset.id, asset)
+  }
+  const previousEvents = new Map(
+    before?.events.map((item) => [item.id, item]) ?? []
+  )
   for (const event of after.events) {
-    const previous = before?.events.find((item) => item.id === event.id)
+    const previous = previousEvents.get(event.id)
     if (
       (previous && event.source.userId !== previous.source.userId) ||
       (!previous && event.source.userId !== context.userId)
@@ -228,14 +352,21 @@ async function validateSourcesAndAssets(
         "Event source is immutable and server assigned"
       )
     for (const item of [...event.photos, ...event.receipts]) {
-      const asset = assets.find((candidate) => candidate.id === item.assetId)
+      const previousOwner = beforeOwnerByAsset.get(item.assetId)
+      if (
+        before &&
+        previousOwner !== undefined &&
+        previousOwner === item.source.userId
+      )
+        continue
+      const asset = assetsById.get(item.assetId)
       if (
         !asset ||
         asset.deletedAt ||
         asset.kind !== "IMAGE" ||
         (!isAdmin(context) &&
           asset.ownerId !== context.userId &&
-          !previousAssets.has(asset.id))
+          previousOwner === undefined)
       )
         throw new PermissionDeniedError(
           "Image is not available to this Journey"
@@ -251,7 +382,8 @@ async function writeRevision(
   tx: Tx,
   context: AuthContext,
   write: JourneyRevisionWrite,
-  before?: JourneySnapshot
+  before?: JourneySnapshot,
+  parentRevisionId?: string
 ) {
   const journey = canonicalJourney(write.journey)
   if (
@@ -263,19 +395,22 @@ async function writeRevision(
     throw new JourneyInputError("Journey identity and next revision must match")
   if (!before && journey.revision !== 1)
     throw new JourneyInputError("New Journey starts at revision 1")
-  if (before) assertJourneyTransition(before, journey)
   await validateSourcesAndAssets(tx, context, before, journey)
-  const parent = before
-    ? await tx.journeyRevision.findUniqueOrThrow({
-        where: {
-          journeyId_revision: {
-            journeyId: journey.id,
-            revision: before.revision,
+  const resolvedParentId = before
+    ? (parentRevisionId ??
+      (
+        await tx.journeyRevision.findUniqueOrThrow({
+          where: {
+            journeyId_revision: {
+              journeyId: journey.id,
+              revision: before.revision,
+            },
           },
-        },
-        select: { id: true },
-      })
-    : null
+          select: { id: true },
+        })
+      ).id)
+    : undefined
+  const serializedSnapshot = serializeStoredJourneySnapshot(journey)
   if (!before)
     await tx.journey.create({
       data: {
@@ -286,10 +421,11 @@ async function writeRevision(
         description: journey.description,
         status: journey.status,
         visibility: journey.visibility,
-        snapshotJson: json(journey),
+        snapshotJson: serializedSnapshot,
         createdAt: new Date(journey.createdAt),
         updatedAt: new Date(journey.updatedAt),
       },
+      select: { id: true },
     })
   await tx.journeyRevision.create({
     data: {
@@ -297,14 +433,15 @@ async function writeRevision(
       journeyId: journey.id,
       revision: journey.revision,
       operation: write.operation,
-      snapshotJson: json(journey),
+      snapshotJson: serializedSnapshot,
       patchJson: json(write.patch),
       inversePatchJson: json(write.inversePatch),
       actorUserId: context.userId,
       agentGrantId: context.agentGrantId,
       idempotencyKey: write.idempotencyKey,
-      parentRevisionId: parent?.id,
+      parentRevisionId: resolvedParentId,
     },
+    select: { id: true },
   })
   if (before)
     await tx.journey.update({
@@ -315,13 +452,44 @@ async function writeRevision(
         description: journey.description,
         status: journey.status,
         visibility: journey.visibility,
-        snapshotJson: json(journey),
+        snapshotJson: serializedSnapshot,
         updatedAt: new Date(journey.updatedAt),
       },
+      select: { id: true },
     })
-  if (before) await invalidateEventWeather(tx, journey)
-  await persistIndex(tx, journey)
+  if (before && weatherInputsChanged(before, journey))
+    await invalidateEventWeather(tx, journey)
+  if (!before) await persistIndex(tx, journey, false)
+  else if (indexChanged(before, journey)) await persistIndex(tx, journey, true)
   return journey
+}
+export async function listRawJourneys(
+  context: AuthContext,
+  options: { ownerId?: string } = {}
+) {
+  if (
+    options.ownerId &&
+    options.ownerId !== context.userId &&
+    !isAdmin(context)
+  )
+    throw new PermissionDeniedError("Cannot list another user's Journeys")
+  const rows = await prisma.journey.findMany({
+    where: {
+      deletedAt: null,
+      ...journeyReadScope(context),
+      ...(options.ownerId ? { ownerId: options.ownerId } : {}),
+    },
+    select: { snapshotJson: true },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+  })
+  return rows.map((row) => {
+    const journey = parseStoredJourneySnapshot(row.snapshotJson)
+    journey.role =
+      isAdmin(context) || journey.ownerId === context.userId
+        ? "OWNER"
+        : "MEMBER"
+    return journey
+  })
 }
 export async function listJourneys(
   context: AuthContext,
@@ -339,22 +507,21 @@ export async function listJourneys(
       ...journeyReadScope(context),
       ...(options.ownerId ? { ownerId: options.ownerId } : {}),
     },
+    select: { snapshotJson: true },
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
   })
   return presentJourneys(
     context,
-    rows.map((row) => journeySnapshotSchema.parse(JSON.parse(row.snapshotJson)))
+    rows.map((row) => parseStoredJourneySnapshot(row.snapshotJson))
   )
 }
 export async function getJourney(context: AuthContext, id: string) {
   const row = await prisma.journey.findFirst({
     where: { id, deletedAt: null, ...journeyReadScope(context) },
+    select: { snapshotJson: true },
   })
   return row
-    ? presentJourney(
-        context,
-        journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
-      )
+    ? presentJourney(context, parseStoredJourneySnapshot(row.snapshotJson))
     : null
 }
 export async function createJourney(
@@ -382,7 +549,10 @@ export async function createJourney(
       return revision.snapshot
     }
     if (
-      await transaction.journey.findUnique({ where: { id: write.journey.id } })
+      await transaction.journey.findUnique({
+        where: { id: write.journey.id },
+        select: { id: true },
+      })
     )
       throw new JourneyRevisionConflictError()
     return writeRevision(transaction, context, write)
@@ -408,21 +578,24 @@ export async function commitJourney(
   command: JourneyCommand
 ) {
   const run = async (tx: Tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Journey" WHERE "id" = ${id} FOR UPDATE`
-    const row = await tx.journey.findFirst({
-      where: { id, deletedAt: null, ...journeyReadScope(context) },
-    })
+    const row = await lockReadableJourney(tx, context, id)
     if (!row) return null
-    const replay = await tx.journeyRevision.findUnique({
-      where: {
-        journeyId_idempotencyKey: {
-          journeyId: id,
-          idempotencyKey: write.idempotencyKey,
-        },
-      },
-    })
-    if (replay) {
-      const revision = mapRevision(replay)
+    const revisions = await lookupReplayAndParentRevision(
+      tx,
+      id,
+      write.idempotencyKey,
+      row.revision
+    )
+    const replay = revisions.find(
+      (item) => item.idempotencyKey === write.idempotencyKey
+    )
+    if (replay && replay.snapshotJson && replay.patchJson && replay.inversePatchJson) {
+      const revision = mapRevision({
+        ...replay,
+        snapshotJson: replay.snapshotJson,
+        patchJson: replay.patchJson,
+        inversePatchJson: replay.inversePatchJson,
+      })
       if (
         signature(revision.operation, revision.patch, revision.actor.userId) !==
         signature(write.operation, write.patch, context.userId)
@@ -432,9 +605,91 @@ export async function commitJourney(
     }
     if (row.revision !== expectedRevision)
       throw new JourneyRevisionConflictError()
-    const before = journeySnapshotSchema.parse(JSON.parse(row.snapshotJson))
+    const before = parseStoredJourneySnapshot(row.snapshotJson)
     await assertJourneyCommandAccess(tx, context, before, command)
-    return writeRevision(tx, context, write, before)
+    const parentId = revisions.find((item) => item.revision === row.revision)?.id
+    return writeRevision(tx, context, write, before, parentId)
+  }
+  return prisma.$transaction(run)
+}
+export async function mutateJourneyTransaction(
+  context: AuthContext,
+  id: string,
+  request: {
+    expectedRevision: number
+    idempotencyKey: string
+    command: JourneyCommand
+  },
+  reduce: (
+    tx: Tx,
+    next: JourneySnapshot,
+    now: string
+  ) => Promise<string | undefined>
+): Promise<{
+  journey: JourneySnapshot
+  eventId?: string
+  replayed: boolean
+} | null> {
+  const run = async (tx: Tx) => {
+    const row = await lockReadableJourney(tx, context, id)
+    if (!row) return null
+    const revisions = await lookupReplayAndParentRevision(
+      tx,
+      id,
+      request.idempotencyKey,
+      row.revision
+    )
+    const replay = revisions.find(
+      (item) => item.idempotencyKey === request.idempotencyKey
+    )
+    if (replay && replay.snapshotJson && replay.patchJson && replay.inversePatchJson) {
+      const revision = mapRevision({
+        ...replay,
+        snapshotJson: replay.snapshotJson,
+        patchJson: replay.patchJson,
+        inversePatchJson: replay.inversePatchJson,
+      })
+      const patch = revision.patch as { request: unknown; eventId?: string }[]
+      if (
+        revision.actor.userId !== context.userId ||
+        JSON.stringify(patch[0]?.request) !== JSON.stringify(request)
+      )
+        throw new JourneyIdempotencyConflictError()
+      return {
+        journey: await presentJourney(context, revision.snapshot, tx),
+        ...(patch[0]?.eventId ? { eventId: patch[0].eventId } : {}),
+        replayed: true,
+      }
+    }
+    if (row.revision !== request.expectedRevision)
+      throw new JourneyRevisionConflictError()
+    const before = parseStoredJourneySnapshot(row.snapshotJson)
+    await assertJourneyCommandAccess(tx, context, before, request.command)
+    const next = structuredClone(before)
+    next.revision++
+    const now = new Date(
+      Math.max(Date.now(), Date.parse(before.updatedAt) + 1)
+    ).toISOString()
+    const eventId = await reduce(tx, next, now)
+    const parentId = revisions.find((item) => item.revision === row.revision)?.id
+    const saved = await writeRevision(
+      tx,
+      context,
+      {
+        journey: next,
+        operation: request.command.name,
+        idempotencyKey: request.idempotencyKey,
+        patch: [{ request, ...(eventId ? { eventId } : {}) }],
+        inversePatch: [],
+      },
+      before,
+      parentId
+    )
+    return {
+      journey: await presentJourney(context, saved, tx),
+      ...(eventId ? { eventId } : {}),
+      replayed: false,
+    }
   }
   return prisma.$transaction(run)
 }

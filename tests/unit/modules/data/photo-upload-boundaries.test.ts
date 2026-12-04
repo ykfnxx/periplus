@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
-import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR } from "@/types/photo"
-import { recordingApi } from "@/modules/travelogue/adapters/recording-http"
+import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR } from "@/modules/domain/photo"
+import { recordingApi } from "@/modules/travelogue/adapters/recording-api-client"
 import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
 import { POST } from "@/app/api/photos/route"
 
@@ -10,7 +10,7 @@ const { uploadResource } = vi.hoisted(() => ({ uploadResource: vi.fn() }))
 vi.mock("@/modules/data/assets/asset-service", () => ({ uploadResource }))
 vi.mock("@/modules/data/assets/asset-repository", () => ({}))
 vi.mock("@/modules/auth/server/context", () => ({ isAdmin: () => false }))
-vi.mock("@/modules/data/assets/asset-http", () => ({
+vi.mock("@/modules/server/http", () => ({
   resourceResponse: (
     action: (context: { userId: string; role: "user" }) => unknown
   ) => action({ userId: "test", role: "user" }),

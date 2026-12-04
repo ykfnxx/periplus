@@ -8,6 +8,7 @@
     "Motion animates Dialog; Base UI retains focus, modality and dismissal.",
     "Upstream hook ordering and ref updates follow the project's React rules.",
     "Unused LinkButton and FedRAMP theme are excluded.",
-    "Primary actions use the app's flat neutral palette rather than a beveled gradient."
+    "Primary actions use the app's flat neutral palette rather than a beveled gradient.",
+    "Styles are trimmed to active light-mode tokens and primitives (unused dark mode, react-day-picker, Shiki, chart, and toast rules removed)."
   ]
 }

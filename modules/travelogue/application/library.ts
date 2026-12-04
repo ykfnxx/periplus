@@ -1,17 +1,26 @@
 import { createStore } from "zustand/vanilla"
 import type {
+  JourneyAtlas,
   JourneyCreate,
+  JourneySnapshot,
   JourneySummary,
   MapPhoto,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import type { RecordingApi } from "../ports"
 import { operationId } from "./operation-id"
 
-export function createLibrarySession(api: RecordingApi) {
+export function createLibrarySession(
+  api: RecordingApi,
+  initialAtlas?: JourneyAtlas,
+  options: {
+    onAtlasLoaded?: (atlas: JourneyAtlas) => void
+    onJourneyMutated?: (journey: JourneySnapshot) => void
+  } = {}
+) {
   const state = createStore(() => ({
-    journeys: [] as JourneySummary[],
-    photos: [] as MapPhoto[],
-    loading: true,
+    journeys: (initialAtlas?.journeys ?? []) as JourneySummary[],
+    photos: (initialAtlas?.photos ?? []) as MapPhoto[],
+    loading: !initialAtlas,
     error: null as string | null,
   }))
   let generation = 0
@@ -19,12 +28,19 @@ export function createLibrarySession(api: RecordingApi) {
   return {
     getState: state.getState,
     subscribe: state.subscribe,
+    hydrate(atlas: JourneyAtlas) {
+      generation++
+      state.setState({ ...atlas, loading: false, error: null })
+    },
     async load() {
       const current = ++generation
       state.setState({ loading: true, error: null })
       try {
         const atlas = await api.atlas()
-        if (current === generation) state.setState({ ...atlas, loading: false })
+        if (current === generation) {
+          options.onAtlasLoaded?.(atlas)
+          state.setState({ ...atlas, loading: false })
+        }
       } catch (cause) {
         if (current === generation)
           state.setState({
@@ -40,14 +56,18 @@ export function createLibrarySession(api: RecordingApi) {
     async create(title: string) {
       pendingCreate ||= { idempotencyKey: operationId(), title }
       const result = await api.create(pendingCreate)
-      if (result.journey.title !== title)
-        await api.command(result.journey.id, {
+      let latest = result.journey
+      if (result.journey.title !== title) {
+        const renamed = await api.command(result.journey.id, {
           expectedRevision: result.journey.revision,
           idempotencyKey: operationId(),
           command: { name: "journey.update", patch: { title } },
         })
+        latest = renamed.journey
+      }
       pendingCreate = null
-      return result.journey.id
+      options.onJourneyMutated?.(latest)
+      return latest.id
     },
     async rename(id: string, title: string) {
       const journey = await api.get(id)
@@ -56,6 +76,7 @@ export function createLibrarySession(api: RecordingApi) {
         idempotencyKey: operationId(),
         command: { name: "journey.update", patch: { title } },
       })
+      options.onJourneyMutated?.(result.journey)
       state.setState(({ journeys }) => ({
         journeys: journeys.map((item) =>
           item.id === id

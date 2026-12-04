@@ -43,7 +43,7 @@ it("restores entered title and endpoints when switching categories before saving
   expect(screen.getByLabelText("出发地")).toHaveValue("苏州北")
 })
 
-it("swaps linked endpoint identities together with their names and coordinates", () => {
+it("swaps endpoint names together with their coordinates", () => {
   const station = {
     name: "苏州北",
     address: null,
@@ -58,8 +58,6 @@ it("swaps linked endpoint identities together with their names and coordinates",
     transit: {
       fromName: "苏州北",
       toName: "湖州",
-      fromEventId: "one",
-      toEventId: "two",
       fromLocation: station,
       toLocation: null,
       transportMode: "TRAIN",
@@ -69,8 +67,6 @@ it("swaps linked endpoint identities together with their names and coordinates",
   expect(change.mock.lastCall?.[0].transit).toMatchObject({
     fromName: "湖州",
     toName: "苏州北",
-    fromEventId: "two",
-    toEventId: "one",
     fromLocation: null,
     toLocation: station,
   })

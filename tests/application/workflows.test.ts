@@ -3,7 +3,7 @@ import type {
   JourneySnapshot,
   SharePreview,
   ShareStatus,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import {
   RecordingApiError,
   type RecordingApi,

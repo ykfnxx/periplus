@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { recordingResponse } from "@/modules/data/journeys/recording-http"
+import { recordingResponse } from "@/modules/server/http"
 import { getJourneyWeather } from "@/modules/data/weather/weather-service"
 
 export function POST(

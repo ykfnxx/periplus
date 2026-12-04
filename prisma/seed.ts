@@ -3,7 +3,7 @@ import { hashPassword } from "better-auth/crypto"
 import { loadProjectEnv } from "@/config/env.server"
 import { createJourney } from "@/modules/data/journeys/journey-repository"
 import { blankEvent } from "@/modules/data/journeys/recording-reducer"
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 loadProjectEnv()
 const prisma = new PrismaClient()
 async function main() {

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { Plus, X } from "lucide-react"
-import type { EventPhoto } from "@/modules/data-model/contracts/index"
+import type { EventPhoto } from "@/modules/domain/contracts"
 import type { DraftPhotoProgress, RecordUpload } from "../../contracts"
 import FilePreview from "../photos/FilePreview"
 

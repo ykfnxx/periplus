@@ -6,7 +6,7 @@ import {
 } from "@/modules/agent/server/access"
 import { AgentAuthorizationError } from "@/modules/agent/contracts"
 import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
-import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR } from "@/types/photo"
+import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR } from "@/modules/domain/photo"
 import {
   AssetInputError,
   AssetStorageError,

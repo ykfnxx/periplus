@@ -16,9 +16,12 @@ import {
   useReducedMotion,
 } from "motion/react"
 
-export const collapsedCurtainHeight = 168
-export const expandedCurtainHeight = (height: number) =>
-  Math.round(height * 0.62)
+import {
+  collapsedCurtainHeight,
+  expandedCurtainHeight,
+} from "./timeline-layout"
+
+export { collapsedCurtainHeight, expandedCurtainHeight }
 
 export default function MobileTimelineCurtain({
   open,

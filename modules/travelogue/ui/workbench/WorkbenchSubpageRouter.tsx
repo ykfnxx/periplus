@@ -1,0 +1,188 @@
+"use client"
+
+import dynamic from "next/dynamic"
+import type {
+  EventWeather,
+  JourneyEvent,
+  JourneySnapshot,
+} from "@/modules/domain/contracts"
+import { eventTitle } from "@/modules/domain/formatting"
+import type { RecordingActions } from "../../contracts"
+import type { PickLocation } from "../map/useMapPicker"
+import type { WorkbenchSubpage } from "../state/workbench-store"
+import EventDetailsView from "./EventDetailsView"
+import type { RecordingPanels } from "./types"
+
+const JourneySettings = dynamic(() => import("./JourneySettings"), {
+  ssr: false,
+})
+
+export default function WorkbenchSubpageRouter({
+  subpage,
+  details,
+  detailsIndex,
+  journey,
+  weather,
+  canEdit,
+  isOwner,
+  panels,
+  actions,
+  onPickLocation,
+  onCloseSubpage,
+  onClosePhotoSubpage,
+  onPhotoDirtyChange,
+  onSavedEvent,
+  onCloseDetails,
+  onNavigateDetails,
+  onOpenReceiptDetails,
+  onEditEvent,
+  onOpenPhotoPanel,
+  onOpenReceiptImport,
+}: {
+  subpage: WorkbenchSubpage | null
+  details?: JourneyEvent
+  detailsIndex: number
+  journey: JourneySnapshot | null
+  weather: Record<string, EventWeather | null>
+  canEdit: boolean
+  isOwner: boolean
+  panels: RecordingPanels
+  actions: RecordingActions
+  onPickLocation: PickLocation
+  onCloseSubpage: () => void
+  onClosePhotoSubpage: (eventId: string) => void
+  onPhotoDirtyChange: (dirty: boolean) => void
+  onSavedEvent: (eventId: string) => void
+  onCloseDetails: () => void
+  onNavigateDetails: (eventId: string) => void
+  onOpenReceiptDetails: (eventId: string, assetId: string) => void
+  onEditEvent: (eventId: string) => void
+  onOpenPhotoPanel: (eventId: string) => void
+  onOpenReceiptImport: (eventId: string) => void
+}) {
+  if (subpage) {
+    switch (subpage.kind) {
+      case "receipt-details": {
+        const receiptEvent = journey?.events.find(
+          (entry) => entry.id === subpage.eventId
+        )
+        const activeReceipt = receiptEvent?.receipts?.find(
+          (receipt) => receipt.assetId === subpage.assetId
+        )
+        if (activeReceipt && receiptEvent) {
+          return (
+            <panels.ReceiptDetails
+              key={`${receiptEvent.id}:${activeReceipt.assetId}`}
+              receipt={activeReceipt}
+              eventId={receiptEvent.id}
+              canEdit={canEdit}
+              onClose={onCloseSubpage}
+            />
+          )
+        }
+        break
+      }
+      case "receipt-import":
+        if (journey && canEdit) {
+          return (
+            <panels.ReceiptImport
+              events={journey.events.map((entry) => ({
+                id: entry.id,
+                title: eventTitle(entry),
+              }))}
+              initialEventId={subpage.eventId}
+              onClose={onCloseSubpage}
+              onSaved={(eventId) => {
+                onCloseSubpage()
+                onSavedEvent(eventId)
+              }}
+            />
+          )
+        }
+        break
+      case "photos": {
+        const photoEntry = journey?.events.find(
+          (entry) => entry.id === subpage.eventId
+        )
+        if (photoEntry && canEdit) {
+          return (
+            <panels.PhotoPanel
+              subpage
+              eventId={photoEntry.id}
+              onDirtyChange={onPhotoDirtyChange}
+              onClose={() => onClosePhotoSubpage(photoEntry.id)}
+            />
+          )
+        }
+        break
+      }
+      case "event-editor":
+        if (canEdit) {
+          return (
+            <panels.EventEditor
+              request={subpage.request}
+              onPickLocation={onPickLocation}
+              onClose={onCloseSubpage}
+              onSaved={onSavedEvent}
+            />
+          )
+        }
+        break
+      case "members":
+        if (journey && canEdit) {
+          return (
+            <panels.JourneyMembers
+              journeyId={journey.id}
+              title={journey.title}
+              owner={isOwner}
+              onClose={onCloseSubpage}
+            />
+          )
+        }
+        break
+      case "settings":
+        if (journey && isOwner) {
+          return (
+            <JourneySettings
+              journey={journey}
+              onSave={actions.saveJourney}
+              revisionNotice={<panels.RevisionReload />}
+              onClose={onCloseSubpage}
+            />
+          )
+        }
+        break
+    }
+  }
+
+  if (details) {
+    return (
+      <EventDetailsView
+        entry={details}
+        weather={weather[details.id]}
+        canEdit={canEdit}
+        currentIndex={detailsIndex >= 0 ? detailsIndex : undefined}
+        totalCount={journey?.events.length}
+        onPrev={
+          detailsIndex > 0
+            ? () => onNavigateDetails(journey!.events[detailsIndex - 1]!.id)
+            : undefined
+        }
+        onNext={
+          journey &&
+          detailsIndex >= 0 &&
+          detailsIndex < journey.events.length - 1
+            ? () => onNavigateDetails(journey.events[detailsIndex + 1]!.id)
+            : undefined
+        }
+        onClose={onCloseDetails}
+        onReceipt={onOpenReceiptDetails}
+        onEdit={onEditEvent}
+        onAddPhotos={onOpenPhotoPanel}
+        onAddReceipt={onOpenReceiptImport}
+      />
+    )
+  }
+
+  return null
+}

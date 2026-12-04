@@ -11,11 +11,11 @@ import type {
   EventWeather,
   JourneySnapshot,
   JourneyWeatherResult,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import {
   recordingApi,
   type RecordingApi,
-} from "@/modules/travelogue/adapters/recording-http"
+} from "@/modules/travelogue/adapters/recording-api-client"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import WeatherStamp, {
   WeatherAttribution,
@@ -188,26 +188,41 @@ describe("independent event weather", () => {
     store.getState().dispose()
   })
 
-  it("keeps valid weather through a body-only save, then honors an unavailable result", async () => {
+  it("skips redundant weather fetches on body-only saves and honors unavailable results after input changes", async () => {
     const value = journey()
     const api = client(value)
     const store = createRecordingStore(value.id, api)
     await store.getState().load()
-    const pending = deferred<JourneyWeatherResult>()
-    const saved = {
+    const savedBody = {
       ...value,
       revision: 2,
       events: value.events.map((event) => ({ ...event, body: "新正文" })),
     }
-    api.weather = vi.fn(() => pending.promise)
-    api.command = vi.fn(async () => ({ journey: saved, replayed: false }))
+    api.weather = vi.fn()
+    api.command = vi.fn(async () => ({ journey: savedBody, replayed: false }))
     await store.getState().mutate({
       name: "event.update",
       eventId: "event",
       patch: { body: "新正文" },
     })
     expect(store.getState().weather.event).toEqual(hourly)
-    pending.resolve(response(saved, null))
+    expect(api.weather).not.toHaveBeenCalled()
+
+    const pending = deferred<JourneyWeatherResult>()
+    const savedTime = {
+      ...savedBody,
+      revision: 3,
+      events: savedBody.events.map((event) => ({ ...event, time: "12:00" })),
+    }
+    api.weather = vi.fn(() => pending.promise)
+    api.command = vi.fn(async () => ({ journey: savedTime, replayed: false }))
+    await store.getState().mutate({
+      name: "event.update",
+      eventId: "event",
+      patch: { time: "12:00" },
+    })
+    expect(api.weather).toHaveBeenCalledOnce()
+    pending.resolve(response(savedTime, null))
     await pending.promise
     expect(store.getState().weather.event).toBeNull()
     store.getState().dispose()

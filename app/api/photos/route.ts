@@ -1,21 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import { AssetInputError } from "@/modules/data/assets/asset-contract"
-import { resourceResponse } from "@/modules/data/assets/asset-http"
-import {
-  listPhotos,
-  uploadPhotoResource,
-} from "@/modules/data/photos/photo-repository"
+import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
+import { resourceResponse } from "@/modules/server/http"
 
 export const runtime = "nodejs"
+
 function coordinate(value: FormDataEntryValue | null) {
   if (value === null) return undefined
   return typeof value === "string" && value.trim() ? Number(value) : Number.NaN
 }
-export function GET() {
-  return resourceResponse(async (context) =>
-    NextResponse.json(await listPhotos(context))
-  )
-}
+
 export function POST(request: NextRequest) {
   return resourceResponse(async (context) => {
     let formData: FormData

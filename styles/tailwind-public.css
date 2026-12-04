@@ -1,0 +1,14 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "../components/kumo/styles/kumo.css";
+@import "./theme.css" reference;
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "../modules/auth/ui";
+@source "../modules/travelogue/ui/sharing";
+@source "../modules/travelogue/ui/photos/MediaGallery.tsx";
+@source "../modules/travelogue/ui/events/EventWeather.tsx";
+@source "../modules/travelogue/ui/workbench/ContextInfo.tsx";
+@source "../components/ui";
+@source "../components/kumo/components";
+@source not "../**/*.preview.tsx";

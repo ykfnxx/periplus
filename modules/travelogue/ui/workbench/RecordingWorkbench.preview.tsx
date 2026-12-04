@@ -46,7 +46,6 @@ const previewEvents = [
       transportMode: "TRAIN" as const,
       line: "G7302",
       durationText: "48 分钟",
-      routeState: "EMPTY" as const,
     },
   },
 ]

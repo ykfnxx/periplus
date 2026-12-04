@@ -6,7 +6,7 @@ import { Button } from "@/components/kumo/components/button/button"
 import { Input } from "@/components/kumo/components/input/input"
 import { InputArea } from "@/components/kumo/components/input/input-area"
 import { Select } from "@/components/kumo/components/select/select"
-import type { JourneySnapshot } from "@/modules/data-model/contracts"
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { useConfirmation } from "../../../../components/ui/Modal"
 
 export default function JourneySettings({

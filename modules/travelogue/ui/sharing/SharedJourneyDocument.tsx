@@ -9,15 +9,16 @@ import {
   MapPin,
   TrainFront,
 } from "lucide-react"
-import type { SharedJourney } from "@/modules/data-model/contracts/sharing"
-import { eventCategoryLabels } from "../../model/event-card-display"
-import { dateLabel } from "../formatting/display"
+import type { SharedJourney } from "@/modules/domain/contracts/sharing"
+import { eventCategoryLabels } from "@/modules/domain/formatting"
+import { dateLabel } from "@/modules/domain/formatting"
 import EventWeather from "../events/EventWeather"
 import ShareGallery, {
   SharePhoto,
   type ShareGalleryPhoto,
 } from "./ShareGallery"
-import "./sharing.css"
+import "@/styles/tailwind-public.css"
+import "./share-document.css"
 
 export default function SharedJourneyDocument({
   document,

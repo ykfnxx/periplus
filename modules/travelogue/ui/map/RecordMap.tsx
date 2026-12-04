@@ -1,11 +1,12 @@
 "use client"
 
+import "maplibre-gl/dist/maplibre-gl.css"
 import { useEffect, useRef, useState } from "react"
 import type {
   JourneyEvent,
   EventLocation,
-} from "@/modules/data-model/contracts/index"
-import { recordingCoordinateToMap } from "../formatting/display"
+} from "@/modules/domain/contracts"
+import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
 import { Button } from "@/components/kumo/components/button/button"
 import { MapPin, Plus } from "lucide-react"
 import {
@@ -16,30 +17,19 @@ import {
 } from "maplibre-gl"
 import { journalMapStyle } from "@/lib/ui/map-style"
 import { MAP_STYLE, fitMapPoints } from "@/lib/map"
-import usePhotoMapLayer, { type MapPhoto } from "./usePhotoMapLayer"
+import usePhotoMapLayer from "./usePhotoMapLayer"
 import type { MapViewport } from "../state/atlas-view-store"
 import useJourneyRoutes from "./useJourneyRoutes"
-import { eventRouteBounds } from "@/lib/journeys/route-paths"
+import { eventRouteBounds } from "@/modules/domain/route-paths"
 import { periplusColors } from "@/lib/ui/map-theme"
+import type {
+  MapPhoto,
+  RecordMapInsets,
+  RecordMapPoint,
+  RecordMapRequest,
+} from "./types"
 
-export interface RecordMapPoint {
-  eventId: string
-  title: string
-  lat: number
-  lng: number
-  ordinal?: number
-}
-export interface RecordMapInsets {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-export interface RecordMapRequest {
-  id: number
-  type: "zoom-in" | "zoom-out" | "fit" | "fit-date"
-  date?: string
-}
+export type { RecordMapInsets, RecordMapPoint, RecordMapRequest }
 const emptyPhotos: MapPhoto[] = []
 const emptyEvents: JourneyEvent[] = []
 const defaultInsets: RecordMapInsets = {
@@ -224,16 +214,22 @@ export default function RecordMap({
     onOpenPhotos,
     !picking
   )
+  const ordinalMarkersRef = useRef<
+    Array<{ eventId: string; button: HTMLButtonElement; marker: Marker }>
+  >([])
   useEffect(() => {
-    if (!map) return
-    const markers = points
+    if (!map) {
+      ordinalMarkersRef.current = []
+      return
+    }
+    const entries = points
       .filter(
         (point) => !photos.some((photo) => photo.eventId === point.eventId)
       )
       .map((point, index) => {
         const button = document.createElement("button")
         button.type = "button"
-        button.className = `periplus-map-marker periplus-map-marker--ordinal${point.eventId === selectedEventId ? " periplus-map-marker--selected" : ""}`
+        button.className = `periplus-map-marker periplus-map-marker--ordinal${point.eventId === latest.current.selectedEventId ? " periplus-map-marker--selected" : ""}`
         button.style.background = periplusColors.mapMarker
         button.textContent = String(point.ordinal || index + 1)
         button.setAttribute("aria-label", `地图地点：${point.title}`)
@@ -243,19 +239,31 @@ export default function RecordMap({
         button.onclick = (event) => {
           event.stopPropagation()
           if (latest.current.onPick) {
-            const entry = latest.current.events.find((item) => item.id === point.eventId)
+            const entry = latest.current.events.find(
+              (item) => item.id === point.eventId
+            )
             latest.current.onPick(
               { lat: point.lat, lng: point.lng },
               entry?.location?.name || point.title
             )
           } else latest.current.onSelect?.(point.eventId)
         }
-        return marker
+        return { eventId: point.eventId, button, marker }
       })
+    ordinalMarkersRef.current = entries
     return () => {
-      markers.forEach((marker) => marker.remove())
+      entries.forEach(({ marker }) => marker.remove())
+      ordinalMarkersRef.current = []
     }
-  }, [map, points, selectedEventId, photoMode, photos])
+  }, [map, points, photos])
+  useEffect(() => {
+    for (const { eventId, button } of ordinalMarkersRef.current) {
+      button.classList.toggle(
+        "periplus-map-marker--selected",
+        eventId === selectedEventId
+      )
+    }
+  }, [selectedEventId])
   useEffect(() => {
     const coordinate =
       context ||

@@ -1,7 +1,6 @@
-import { routeMatchesCurrent } from "@/lib/journeys/planning"
 import { createHash } from "node:crypto"
 import type { Prisma } from "@prisma/client"
-import { isAdmin, type AuthContext } from "@/modules/auth/server/context"
+import { isAdmin, type AuthContext } from "@/modules/auth/server/types"
 import {
   type JourneySnapshot,
   type JourneyCommand,
@@ -10,7 +9,7 @@ import {
   type EventInput,
   MAX_PHOTO_CAPTION_LENGTH,
   eventTransitSchema,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import { prisma } from "@/modules/data/db/prisma"
 import { JourneyInputError } from "./journey-repository"
 export function recordingId(journeyId: string, key: string, label: string) {
@@ -46,29 +45,12 @@ export function blankEvent(
   }
 }
 export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
-  const previousLocation = JSON.stringify(event.location)
   const clockChanged = (["date", "time", "timeZone"] as const).some(
     (field) => patch[field] !== undefined && patch[field] !== event[field]
   )
   const category =
     patch.category === undefined ? event.category : patch.category
   for (const [field, value] of Object.entries(patch)) {
-    if (field === "planning" && value !== null) {
-      event.planning = { ...event.planning, ...patch.planning }
-      continue
-    }
-    if (field === "hotel" && value !== null) {
-      if (!event.hotel || category !== "STAY")
-        throw new JourneyInputError(
-          "Choose a verified hotel before editing its details"
-        )
-      if (patch.hotel?.checkInNote === null) delete event.hotel.checkInNote
-      else
-        event.hotel = { ...event.hotel, ...patch.hotel } as NonNullable<
-          JourneyEvent["hotel"]
-        >
-      continue
-    }
     if (field === "transit" && value !== null) {
       if (category !== "TRANSIT")
         throw new JourneyInputError("Transit details require a transit event")
@@ -81,7 +63,6 @@ export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
         ...fields
       } = patch.transit!
       const transit: Record<string, unknown> = {
-        routeState: "EMPTY",
         ...event.transit,
         ...fields,
       }
@@ -97,82 +78,17 @@ export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
       if (durationText === null || durationText === "")
         delete transit.durationText
       else if (durationText !== undefined) transit.durationText = durationText
-      if (
-        (fromLocation !== undefined || toLocation !== undefined) &&
-        transit.route
-      ) {
-        transit.routeState = "ROUTE_STALE"
-        delete transit.route
-      }
       event.transit = eventTransitSchema.parse(transit)
       continue
     }
-    if (
-      value === null &&
-      [
-        "startAt",
-        "endAt",
-        "planning",
-        "hotel",
-        "transit",
-        "cuisine",
-        "bookingReference",
-      ].includes(field)
-    )
+    if (value === null && ["startAt", "endAt", "transit"].includes(field))
       delete (event as unknown as Record<string, unknown>)[field]
     else (event as unknown as Record<string, unknown>)[field] = value
   }
   // A resolved instant belongs to this local clock. An edit without a newly
   // resolved start must not retain the previous clock's instant.
   if (clockChanged && patch.startAt === undefined) delete event.startAt
-  if (JSON.stringify(event.location) !== previousLocation) {
-    if (event.planning)
-      for (const field of [
-        "placeId",
-        "provider",
-        "providerPlaceId",
-        "coverImageUrl",
-      ] as const)
-        delete event.planning[field]
-    delete event.hotel
-  }
-  if (event.category !== "STAY") delete event.hotel
   if (event.category !== "TRANSIT") delete event.transit
-}
-function validateTransitReferences(
-  journey: JourneySnapshot,
-  event: JourneyEvent,
-  input: EventInput
-) {
-  if (!input.transit) return
-  for (const id of [input.transit.fromEventId, input.transit.toEventId]) {
-    if (
-      id !== undefined &&
-      (id === event.id || !journey.events.some((item) => item.id === id))
-    )
-      throw new JourneyInputError(
-        "Transit endpoints must exist in this Journey and differ from the transit event"
-      )
-  }
-  if (
-    (input.transit.fromEventId !== undefined ||
-      input.transit.toEventId !== undefined) &&
-    event.transit?.fromEventId === event.transit?.toEventId
-  )
-    throw new JourneyInputError("Transit endpoints must differ")
-}
-function invalidateChangedRoutes(journey: JourneySnapshot) {
-  for (const [index, event] of journey.events.entries()) {
-    if (!event.transit?.route) continue
-    if (
-      journey.events[index - 1]?.id !== event.transit.fromEventId ||
-      journey.events[index + 1]?.id !== event.transit.toEventId ||
-      !routeMatchesCurrent(event, journey.events)
-    ) {
-      event.transit.routeState = "ROUTE_STALE"
-      delete event.transit.route
-    }
-  }
 }
 export async function reduceJourneyCommand(
   context: AuthContext,
@@ -184,20 +100,24 @@ export async function reduceJourneyCommand(
 ) {
   const before = structuredClone(journey)
   let eventId: string | undefined
-  const sourceUser = await tx.user.findUniqueOrThrow({
-    where: { id: context.userId },
-    select: { id: true, name: true, image: true },
-  })
-  const source = {
-    userId: sourceUser.id,
-    name: sourceUser.name,
-    image: sourceUser.image,
-  }
-  const image = async (assetId: string, existingEventId?: string) => {
-    const asset = await tx.asset.findUnique({
-      where: { id: assetId },
+  type AssetRecord = Prisma.AssetGetPayload<{
+    include: { owner: { select: { id: true; name: true; image: true } } }
+  }>
+  const loadAssets = async (assetIds: string[]) => {
+    const unique = [...new Set(assetIds)]
+    if (!unique.length) return new Map<string, AssetRecord>()
+    const rows = await tx.asset.findMany({
+      where: { id: { in: unique } },
       include: { owner: { select: { id: true, name: true, image: true } } },
     })
+    return new Map(rows.map((asset) => [asset.id, asset]))
+  }
+  const resolveImage = (
+    assetId: string,
+    assets: Map<string, AssetRecord>,
+    existingEventId?: string
+  ) => {
+    const asset = assets.get(assetId)
     const shared = before.events.some((event) =>
       [...event.photos, ...event.receipts].some(
         (item) => item.assetId === assetId
@@ -264,21 +184,29 @@ export async function reduceJourneyCommand(
       Object.assign(journey, command.patch)
       break
     case "event.add": {
+      const sourceUser = await tx.user.findUniqueOrThrow({
+        where: { id: context.userId },
+        select: { id: true, name: true, image: true },
+      })
       const event = blankEvent(
         recordingId(journey.id, key, "event"),
-        source,
+        {
+          userId: sourceUser.id,
+          name: sourceUser.name,
+          image: sourceUser.image,
+        },
         now,
         command.content.date
       )
       applyEventPatch(event, command.content)
-      validateTransitReferences(journey, event, command.content)
       insert(event, command.afterEventId)
       eventId = event.id
       if (command.receipt) {
         const { assetId, ...fields } = command.receipt
+        const assets = await loadAssets([assetId])
         event.receipts.push({
           ...fields,
-          ...(await image(assetId)).link,
+          ...resolveImage(assetId, assets).link,
           id: recordingId(journey.id, key, `receipt:${assetId}`),
         })
       }
@@ -287,7 +215,6 @@ export async function reduceJourneyCommand(
     case "event.update": {
       const event = requireJourneyEvent(journey, command.eventId)
       applyEventPatch(event, command.patch)
-      validateTransitReferences(journey, event, command.patch)
       event.updatedAt = now
       eventId = event.id
       break
@@ -320,6 +247,7 @@ export async function reduceJourneyCommand(
         !command.photos.some((item) => item.assetId === command.coverAssetId)
       )
         throw new JourneyInputError("Cover must belong to this event")
+      const assets = await loadAssets(command.photos.map((item) => item.assetId))
       const photos = []
       for (const photo of command.photos) {
         const previous = event.photos.find(
@@ -332,7 +260,7 @@ export async function reduceJourneyCommand(
           throw new JourneyInputError(
             "Photo descriptions allow at most 100 characters"
           )
-        const asset = await image(photo.assetId, event.id)
+        const asset = resolveImage(photo.assetId, assets, event.id)
         photos.push({
           ...asset.link,
           caption: photo.caption,
@@ -391,9 +319,10 @@ export async function reduceJourneyCommand(
       )
         throw new JourneyInputError("Receipt cannot be attached to this event")
       const { assetId, ...fields } = command.receipt
+      const assets = await loadAssets([assetId])
       event.receipts.push({
         ...fields,
-        ...(await image(assetId)).link,
+        ...resolveImage(assetId, assets).link,
         id: recordingId(journey.id, key, `receipt:${assetId}`),
       })
       event.updatedAt = now
@@ -420,6 +349,5 @@ export async function reduceJourneyCommand(
     }
   }
   journey.updatedAt = now
-  invalidateChangedRoutes(journey)
   return eventId
 }

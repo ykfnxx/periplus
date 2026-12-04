@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/modules/data/db/prisma"
-import type { AuthContext } from "@/modules/auth/server/context"
+import type { AuthContext } from "@/modules/auth/server/types"
 import { AgentAuthorizationError, type AgentScope } from "../contracts"
 
 type Database = Prisma.TransactionClient

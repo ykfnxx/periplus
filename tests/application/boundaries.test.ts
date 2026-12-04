@@ -122,7 +122,9 @@ it("rejects qualified global browser access", () => {
 it.each([
   ["components/ui/button.ts", "modules/travelogue/contracts.ts"],
   ["app/api/journeys/route.ts", "modules/travelogue/ui/card.ts"],
+  ["modules/data/sharing/share.ts", "modules/travelogue/model/display.ts"],
   ["app/ui-preview/gallery.ts", "modules/travelogue/adapters/http.ts"],
+  ["modules/domain/coords.ts", "modules/data/db/prisma.ts"],
 ])("rejects reverse or preview boundary from %s to %s", (source, target) => {
   expect(
     checkFrontendBoundaries(
@@ -132,4 +134,14 @@ it.each([
       })
     )
   ).toContainEqual(expect.stringContaining(`${source} reaches ${target}`))
+})
+
+it("rejects circular dependencies in production source files", () => {
+  const root = fixture({
+    "modules/server/a.ts": 'import { b } from "./b"\nexport const a = () => b',
+    "modules/server/b.ts": 'import { a } from "./a"\nexport const b = () => a',
+  })
+  expect(checkFrontendBoundaries(root)).toContainEqual(
+    expect.stringContaining("Circular dependency detected:")
+  )
 })

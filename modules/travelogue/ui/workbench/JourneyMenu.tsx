@@ -7,8 +7,8 @@ import {
   Plus,
 } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
-import type { JourneySummary } from "@/modules/data-model/contracts"
-import { journeyDateLabel } from "../formatting/display"
+import type { JourneySummary } from "@/modules/domain/contracts"
+import { journeyDateLabel } from "@/modules/domain/formatting"
 
 export default function JourneyMenu({
   title = "全部游记",

@@ -37,7 +37,7 @@ import { GET as fileRoute } from "@/app/api/assets/[id]/file/route"
 import type {
   JourneyCommand,
   JourneySnapshot,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 
 const contexts = ["owner", "friend", "stranger"].map((label) => ({
   userId: `${label}-${randomUUID()}`,

@@ -1,37 +1,32 @@
+import { cache } from "react"
 import { headers } from "next/headers"
 import { auth } from "@/modules/auth/server/auth"
 import { getDeveloperContext } from "./developer-mode"
+import {
+  AuthRequiredError,
+  PermissionDeniedError,
+  isAdmin,
+  type AuthContext,
+  type UserRole,
+} from "./types"
 
-export type UserRole = "user" | "admin"
-
-export interface AuthContext {
-  userId: string
-  role: UserRole
-  agentGrantId?: string
+export {
+  AuthRequiredError,
+  PermissionDeniedError,
+  isAdmin,
+  type AuthContext,
+  type UserRole,
 }
 
-export class AuthRequiredError extends Error {
-  constructor(message = "Authentication required") {
-    super(message)
-    this.name = "AuthRequiredError"
-  }
-}
-
-export class PermissionDeniedError extends Error {
-  constructor(message = "Permission denied") {
-    super(message)
-    this.name = "PermissionDeniedError"
-  }
+export interface CurrentUserProfile extends AuthContext {
+  name?: string | null
+  email?: string | null
 }
 
 let testAuthContext: AuthContext | null | undefined
 
 function normalizeRole(role: unknown): UserRole {
   return role === "admin" ? "admin" : "user"
-}
-
-export function isAdmin(context: AuthContext): boolean {
-  return context.role === "admin"
 }
 
 export function setTestAuthContext(context: AuthContext | null | undefined) {
@@ -41,11 +36,7 @@ export function setTestAuthContext(context: AuthContext | null | undefined) {
   testAuthContext = context
 }
 
-export async function getCurrentUser(): Promise<AuthContext | null> {
-  if (process.env.NODE_ENV === "test" && testAuthContext !== undefined) {
-    return testAuthContext
-  }
-
+const resolveRequestUser = cache(async (): Promise<CurrentUserProfile | null> => {
   const developer = await getDeveloperContext()
   if (developer) return developer
 
@@ -58,6 +49,25 @@ export async function getCurrentUser(): Promise<AuthContext | null> {
   return {
     userId: session.user.id,
     role: normalizeRole(session.user.role),
+    name: session.user.name,
+    email: session.user.email,
+  }
+})
+
+export async function getCurrentUserProfile(): Promise<CurrentUserProfile | null> {
+  if (process.env.NODE_ENV === "test" && testAuthContext !== undefined) {
+    return testAuthContext
+  }
+  return resolveRequestUser()
+}
+
+export async function getCurrentUser(): Promise<AuthContext | null> {
+  const profile = await getCurrentUserProfile()
+  if (!profile) return null
+  return {
+    userId: profile.userId,
+    role: profile.role,
+    ...(profile.agentGrantId ? { agentGrantId: profile.agentGrantId } : {}),
   }
 }
 

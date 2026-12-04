@@ -1,27 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
-import {
-  AuthRequiredError,
-  PermissionDeniedError,
-  requireAdmin,
-} from "@/modules/auth/server/context"
+import { requireAdmin } from "@/modules/auth/server/context"
 import {
   disableAdminUser,
   normalizeAdminRole,
   updateAdminUser,
 } from "@/modules/data/users/user-repository"
-
-function authErrorResponse(error: unknown) {
-  if (error instanceof AuthRequiredError) {
-    return NextResponse.json(
-      { error: "Authentication required" },
-      { status: 401 }
-    )
-  }
-  if (error instanceof PermissionDeniedError) {
-    return NextResponse.json({ error: error.message }, { status: 403 })
-  }
-  return null
-}
+import { authErrorResponse } from "@/modules/server/http"
 
 export async function PATCH(
   request: NextRequest,
@@ -56,9 +40,7 @@ export async function PATCH(
 
     return NextResponse.json(user)
   } catch (error) {
-    const response = authErrorResponse(error)
-    if (response) return response
-    throw error
+    return authErrorResponse(error)
   }
 }
 
@@ -73,8 +55,6 @@ export async function DELETE(
     const user = await disableAdminUser(id)
     return NextResponse.json(user)
   } catch (error) {
-    const response = authErrorResponse(error)
-    if (response) return response
-    throw error
+    return authErrorResponse(error)
   }
 }

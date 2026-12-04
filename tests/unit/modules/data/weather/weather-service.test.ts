@@ -14,7 +14,7 @@ import {
   journeyWeatherResultSchema,
   type JourneyCommand,
   type JourneySnapshot,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 
 const owner = { userId: `weather-owner-${randomUUID()}`, role: "user" as const }
 const member = {

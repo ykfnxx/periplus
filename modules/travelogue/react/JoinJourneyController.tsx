@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/kumo/components/button/button"
-import type { JourneyInvitationPreview } from "@/modules/data-model/contracts/collaboration"
+import type { JourneyInvitationPreview } from "@/modules/domain/contracts/collaboration"
 import LoginForm from "@/modules/auth/react/LoginFormController"
 import RegisterForm from "@/modules/auth/react/RegisterFormController"
-import { recordingApi, type RecordingApi } from "../adapters/recording-http"
+import { recordingApi, type RecordingApi } from "../adapters/recording-api-client"
 import InvitationView from "../ui/collaboration/InvitationView"
 import { createInvitationActions } from "../application/invitation"
 

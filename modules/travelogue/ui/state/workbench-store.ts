@@ -1,7 +1,7 @@
 import type {
   EventContent,
   EventLocation,
-} from "@/modules/data-model/contracts/index"
+} from "@/modules/domain/contracts"
 import { createStore } from "zustand/vanilla"
 
 export type EventWindowRequest = {
@@ -12,20 +12,25 @@ export type EventWindowRequest = {
   location?: EventLocation
 }
 
+export type WorkbenchSubpage =
+  | { kind: "event-editor"; request: EventWindowRequest }
+  | { kind: "photos"; eventId: string }
+  | { kind: "receipt-import"; eventId: string | null }
+  | { kind: "receipt-details"; eventId: string; assetId: string }
+  | { kind: "members" }
+  | { kind: "settings" }
+
 export const createWorkbenchStore = () =>
   createStore(() => ({
     selected: null as string | null,
     view: "list" as "list" | "timeline",
     focusId: 0,
     activeDay: null as string | null,
-    dialog: null as EventWindowRequest | null,
     detailsId: null as string | null,
+    subpage: null as WorkbenchSubpage | null,
     photoViewer: null as { ids: string[]; index: number } | null,
-    metadata: false,
-    members: false,
-    receiptImport: null as { eventId: string | null } | null,
-    receiptDetails: null as { eventId: string; assetId: string } | null,
-    photoPanelId: null as string | null,
     sheetRatio: 0.55,
     panelWidth: 428,
   }))
+
+export type WorkbenchStore = ReturnType<typeof createWorkbenchStore>

@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/modules/auth/server/context"
-import { authErrorResponse } from "@/modules/auth/server/http-errors"
+import { authErrorResponse } from "@/modules/server/http"
 import { prisma } from "@/modules/data/db/prisma"
 
 export async function DELETE(

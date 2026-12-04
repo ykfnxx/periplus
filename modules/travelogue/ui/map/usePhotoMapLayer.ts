@@ -3,10 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import Supercluster from "supercluster"
 import { Marker, type Map } from "maplibre-gl"
 import { fitMapPoints } from "@/lib/map"
-import type { PhotoItem } from "../photos/photo-items"
-import type { RecordMapInsets } from "./RecordMap"
+import type { MapPhoto, RecordMapInsets } from "./types"
 
-export type MapPhoto = PhotoItem & { coordinate: { lat: number; lng: number } }
+export type { MapPhoto }
 function paperButton(
   photos: MapPhoto[],
   selected: string | null | undefined,
@@ -52,6 +51,16 @@ function paperButton(
     button.append(count)
   }
   return button
+}
+
+function syncMarkerState(
+  button: HTMLButtonElement,
+  isSelected: boolean,
+  interactive: boolean
+) {
+  button.setAttribute("aria-pressed", String(isSelected))
+  button.style.setProperty("z-index", isSelected ? "120" : "100")
+  button.setAttribute("tabindex", interactive ? "0" : "-1")
 }
 
 export default function usePhotoMapLayer(
@@ -138,12 +147,25 @@ export default function usePhotoMapLayer(
         map.off(event, update)
     }
   }, [map, photos, insets])
+  const markersRef = useRef<
+    Array<{
+      marker: Marker
+      button: HTMLButtonElement
+      eventIds: Set<string>
+    }>
+  >([])
   useEffect(() => {
-    if (!map || !photos.length) return
-    let markers: Marker[] = []
+    if (!map || !photos.length) {
+      markersRef.current = []
+      return
+    }
+    let renderedZoom: number | null = null
     const render = () => {
+      const zoom = Math.floor(map.getZoom())
+      if (renderedZoom === zoom && markersRef.current.length > 0) return
+      renderedZoom = zoom
       const next = index
-        .getClusters([-180, -85, 180, 85], Math.floor(map.getZoom()))
+        .getClusters([-180, -85, 180, 85], zoom)
         .map((feature) => {
           const members =
             "cluster_id" in feature.properties
@@ -152,12 +174,13 @@ export default function usePhotoMapLayer(
                   .sort((a, b) => a.properties.order - b.properties.order)
                   .map((point) => point.properties.photo)
               : [feature.properties.photo]
+          const eventIds = new Set(members.map((photo) => photo.eventId))
           const button = paperButton(
             members,
             latest.current.selectedEventId,
             photoMode
           )
-          button.tabIndex = interactive ? 0 : -1
+          button.tabIndex = latest.current.interactive ? 0 : -1
           button.onclick = (event) => {
             event.stopPropagation()
             if (!latest.current.interactive) return
@@ -182,25 +205,35 @@ export default function usePhotoMapLayer(
               )
             } else latest.current.onOpen?.(members.map((photo) => photo.id))
           }
-          button.style.zIndex = members.some(
-            (photo) => photo.eventId === latest.current.selectedEventId
+          const isSelected = Boolean(
+            latest.current.selectedEventId &&
+              eventIds.has(latest.current.selectedEventId)
           )
-            ? "120"
-            : "100"
+          button.style.zIndex = isSelected ? "120" : "100"
           const marker = new Marker({ element: button, anchor: "bottom" })
             .setLngLat(feature.geometry.coordinates as [number, number])
             .addTo(map)
-          return marker
+          return { marker, button, eventIds }
         })
-      markers.forEach((marker) => marker.remove())
-      markers = next
+      markersRef.current.forEach(({ marker }) => marker.remove())
+      markersRef.current = next
     }
     render()
     map.on("zoomend", render)
     return () => {
       map.off("zoomend", render)
-      markers.forEach((marker) => marker.remove())
+      markersRef.current.forEach(({ marker }) => marker.remove())
+      markersRef.current = []
     }
-  }, [map, photoMode, index, photos, selectedEventId, interactive])
+  }, [map, photoMode, index, photos])
+
+  useEffect(() => {
+    for (const { button, eventIds } of markersRef.current) {
+      const isSelected = Boolean(
+        selectedEventId && eventIds.has(selectedEventId)
+      )
+      syncMarkerState(button, isSelected, interactive)
+    }
+  }, [selectedEventId, interactive])
   return photoMode
 }

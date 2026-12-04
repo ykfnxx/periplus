@@ -10,7 +10,7 @@ import {
   type CallToolResult,
 } from "@modelcontextprotocol/server"
 import { z } from "zod"
-import { targetDateTimeSchema } from "@/modules/data-model/contracts/common"
+import { targetDateTimeSchema } from "@/modules/domain/contracts/common"
 import {
   journeyCommandSchema,
   journeyEventSchema,
@@ -20,7 +20,7 @@ import {
   type JourneyCommand,
   type JourneyEvent,
   type JourneySnapshot,
-} from "@/modules/data-model/contracts"
+} from "@/modules/domain/contracts"
 import {
   getRecordingJourney,
   mutateRecordingJourney,
@@ -38,13 +38,13 @@ import { agentResource } from "./oauth"
 
 const id = z.string().min(1).max(200)
 const readInput = z.object({ journeyId: id }).strict()
-const agentEventInput = eventInputSchema.omit({ bookingReference: true })
+const agentEventInput = eventInputSchema
 const photoSchema = z
   .object(journeyEventSchema.shape.photos.element.shape)
   .omit({ url: true })
 const eventSchema = z
   .object(journeyEventSchema.shape)
-  .omit({ receipts: true, bookingReference: true })
+  .omit({ receipts: true })
   .extend({ photos: z.array(photoSchema) })
 const indexSchema = z.object({
   id,
@@ -54,7 +54,6 @@ const indexSchema = z.object({
   canEdit: z.boolean(),
   canRemove: z.boolean(),
   photoCount: z.number(),
-  routeState: z.string().optional(),
 })
 const metadataSchema = z.object({
   id,
@@ -80,9 +79,8 @@ const errorSchema = z.object({
 })
 
 function eventProjection(event: JourneyEvent) {
-  const { receipts, bookingReference, photos, ...fields } = event
+  const { receipts, photos, ...fields } = event
   void receipts
-  void bookingReference
   return {
     ...fields,
     photos: photos.map(({ url, ...photo }) => {
@@ -100,7 +98,6 @@ function eventIndex(journey: JourneySnapshot) {
     canEdit: event.canEdit,
     canRemove: event.canRemove,
     photoCount: event.photos.length,
-    routeState: event.transit?.routeState,
   }))
 }
 function metadata(journey: JourneySnapshot) {

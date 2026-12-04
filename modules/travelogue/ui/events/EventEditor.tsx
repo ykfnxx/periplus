@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { ChevronLeft } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
-import type { JourneyEvent } from "@/modules/data-model/contracts/index"
+import type { JourneyEvent } from "@/modules/domain/contracts"
 import type { EventDraft } from "../../model/event-draft"
 import EventComposer from "./EventComposer"
 import EditorShell from "./EditorShell"
