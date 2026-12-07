@@ -14,7 +14,7 @@ import type { JourneyOpenRequest } from "../../contracts"
 import { atlasViewStore } from "../state/atlas-view-store"
 import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
 import { dateLabel } from "@/modules/domain/formatting"
-import type { RecordMapRequest } from "../map/RecordMap"
+import type { RecordMapPoint, RecordMapRequest } from "../map/RecordMap"
 import type { MapPhoto } from "../map/usePhotoMapLayer"
 import useRecordingViewport from "../workbench/useRecordingViewport"
 import MapControls from "../map/MapControls"
@@ -32,6 +32,7 @@ const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
 
 export type JourneyLibraryItem = JourneySummary
 const emptyPhotos: AtlasPhoto[] = []
+const emptyPoints: RecordMapPoint[] = []
 
 function journeyDateRange(item: JourneySummary) {
   if (item.startDate && item.endDate) {
@@ -90,6 +91,7 @@ export default function JourneyLibrary({
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [mapRequest, setMapRequest] = useState<RecordMapRequest | null>(null)
+  const [hoveredJourneyId, setHoveredJourneyId] = useState<string | null>(null)
   const { ask, confirmation } = useConfirmation()
 
   const items = useMemo(
@@ -162,10 +164,11 @@ export default function JourneyLibrary({
     >
       <div className="absolute inset-0">
         <RecordMap
-          points={[]}
+          points={emptyPoints}
           initialViewport={initialViewport}
           onViewport={(viewport) => atlasViewStore.setState({ viewport })}
           photos={mapPhotos}
+          highlightedJourneyId={hoveredJourneyId}
           insets={insets}
           request={mapRequest}
           onOpenPhotos={setViewer}
@@ -394,6 +397,27 @@ export default function JourneyLibrary({
                     <article
                       key={item.id}
                       className="journal-card group cursor-pointer"
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse")
+                          setHoveredJourneyId(item.id)
+                      }}
+                      onPointerLeave={() =>
+                        setHoveredJourneyId((current) =>
+                          current === item.id ? null : current
+                        )
+                      }
+                      onFocus={() => setHoveredJourneyId(item.id)}
+                      onBlur={(event) => {
+                        if (
+                          !event.currentTarget.contains(
+                            event.relatedTarget as Node | null
+                          )
+                        ) {
+                          setHoveredJourneyId((current) =>
+                            current === item.id ? null : current
+                          )
+                        }
+                      }}
                       onClick={() => onOpen(item.id, destination || undefined)}
                     >
                       {item.coverUrl && (

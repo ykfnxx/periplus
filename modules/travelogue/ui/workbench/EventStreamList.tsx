@@ -54,6 +54,7 @@ export default function EventStreamList({
   onFitDate,
   onInsert,
   onSelect,
+  onLocate,
   onExpand,
   onEdit,
   onRemove,
@@ -83,6 +84,7 @@ export default function EventStreamList({
     date?: string
   ) => void
   onSelect: (eventId: string) => void
+  onLocate?: (eventId: string) => void
   onExpand: (eventId: string, index?: number) => void
   onEdit: (eventId: string) => void
   onRemove: (entry: JourneyEvent) => void
@@ -223,6 +225,7 @@ export default function EventStreamList({
                       moveDisabled={saving > 0 || conflict}
                       onReceipt={onReceipt}
                       onSelect={onSelect}
+                      onLocate={onLocate}
                       onExpand={onExpand}
                       onEdit={onEdit}
                       onRemove={onRemove}

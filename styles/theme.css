@@ -21,7 +21,9 @@
   --color-coral: #a84643;
   --color-map-land: #dfe6e3;
   --color-map-marker: #984527;
-  --color-map-route: #9f4308;
+  --color-map-route: #376685;
+  --color-map-route-selected: #1b4868;
+  --color-map-route-casing: #faf8f3;
   --color-selected-soft: #fff4ea;
 
   /* ink 标准 alpha 档：描边/底色用 5/10/15，更深的蒙层用 20/30/40/70 */

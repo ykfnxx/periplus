@@ -157,6 +157,7 @@ export default function RecordingEditor({
         insets={model.insets}
         mapRequest={model.mapRequest}
         focusId={model.focusId}
+        focusMode={model.focusMode}
         picker={picker}
         canAddAtLocation={Boolean(
           model.canEdit && journey && !model.editorOpen && !picking

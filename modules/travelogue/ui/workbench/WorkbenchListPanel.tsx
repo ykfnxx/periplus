@@ -70,6 +70,7 @@ export default function WorkbenchListPanel({
               detailsId: eventId,
               selected: eventId,
               focusId: current.focusId + 1,
+              focusMode: "event",
             }))
           }
           onOpenReceiptDetails={model.handleReceiptDetails}
@@ -97,6 +98,7 @@ export default function WorkbenchListPanel({
           onFitDate={model.handleFitDate}
           onInsert={model.openInsert}
           onSelect={model.select}
+          onLocate={model.locate}
           onExpand={model.expand}
           onEdit={model.handleEditEvent}
           onRemove={model.handleRemoveEvent}

@@ -7,50 +7,6 @@
   }
 }
 
-.periplus-map-marker {
-  align-items: center;
-  border-radius: 8px;
-  border: 3px solid var(--color-soft-white);
-  box-shadow: 0 8px 18px var(--color-ink-20);
-  color: var(--color-white);
-  cursor: pointer;
-  display: flex;
-  font-size: 10px;
-  font-weight: 900;
-  height: 30px;
-  justify-content: center;
-  line-height: 1;
-  min-width: 36px;
-  padding: 0 7px;
-  transition: transform 0.2s ease;
-  white-space: nowrap;
-}
-
-.periplus-map-marker:hover {
-  box-shadow:
-    0 0 0 5px rgb(95 183 255 / 35%),
-    0 10px 22px var(--color-ink-20);
-  transform: scale(1.08);
-}
-
-.periplus-map-marker--selected {
-  border-color: var(--color-map-marker);
-  border-width: 3px;
-  box-shadow: 0 10px 22px var(--color-ink-30);
-  transform: scale(1.2);
-}
-
-.periplus-map-marker--ordinal {
-  border-radius: 50%;
-  font-size: 13px;
-  font-weight: 900;
-  height: 34px;
-  line-height: 1;
-  min-width: 34px;
-  padding: 0;
-  width: 34px;
-}
-
 .journal-workbench,
 .journal-dialog {
   font-family: var(--font-sans);
@@ -485,6 +441,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+.journal-card-location-btn {
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+
+.journal-card-location-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.journal-card-location-btn:focus-visible {
+  outline: 2px solid var(--color-journal-amber);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .journal-card-actions {
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  .journal-card:is(:hover, :focus-within, [aria-current="true"])
+    .journal-card-actions {
+    opacity: 1;
+  }
+}
+
 .journal-weather > svg {
   flex-shrink: 0;
 }
@@ -768,7 +750,18 @@
 
 .journal-transit-line i {
   flex: 1;
-  border-bottom: 1.5px dashed var(--color-journal-transit-line);
+  height: 1.5px;
+  border-radius: 999px;
+  background: var(--color-map-route);
+  opacity: 0.72;
+  transition:
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.journal-card-transit[aria-current="true"] .journal-transit-line i {
+  background: var(--color-map-route-selected);
+  opacity: 1;
 }
 
 .journal-transit-line svg {
@@ -1291,22 +1284,42 @@
 
 .journal-timeline-date {
   position: absolute;
-  bottom: 10px;
+  bottom: 8px;
   left: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  max-width: min(360px, calc(100% - 32px));
   transform: translateX(-50%);
   color: var(--color-journal-muted);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
   pointer-events: none;
+}
+
+.journal-timeline-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-journal-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.journal-timeline-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .journal-timeline-time {
   color: var(--color-journal-ink);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -1522,11 +1535,16 @@
   position: absolute;
   display: block;
   width: 132px;
-  height: 130px;
+  height: 126px;
   border: 0;
   padding: 0;
   background: transparent;
   cursor: pointer;
+  transition: opacity 180ms ease;
+}
+
+.journal-map-photo[data-dimmed="true"] {
+  opacity: 0.42;
 }
 
 .journal-photo-print {
@@ -1549,6 +1567,44 @@
   object-fit: cover;
 }
 
+.journal-photo-print--note {
+  padding: 5px 5px 6px;
+}
+
+.journal-photo-note-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border: 1px solid var(--color-journal-paper-line);
+  background: var(--color-journal-paper-soft);
+  color: var(--color-journal-amber);
+}
+
+.journal-photo-note-frame svg {
+  width: 22px;
+  height: 22px;
+}
+
+.journal-photo-print--transit .journal-photo-note-frame {
+  border-color: var(--color-journal-transit-line);
+  background: var(--color-journal-transit);
+  color: var(--color-map-route-selected);
+}
+
+.journal-photo-note-label {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--color-journal-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
 .journal-photo-print--back-1 {
   transform: translate(5px, 3px) rotate(6deg);
 }
@@ -1561,13 +1617,19 @@
   transform: rotate(-2deg);
 }
 
-.journal-map-photo[aria-pressed="true"] .journal-photo-print--front {
-  outline: 2px solid var(--color-journal-amber);
-}
-
 .journal-map-photo:hover .journal-photo-print--front,
 .journal-map-photo:focus-visible .journal-photo-print--front {
-  transform: translateY(-3px);
+  transform: translateY(-3px) rotate(-1deg);
+}
+
+.journal-map-photo[aria-pressed="true"] .journal-photo-print--front,
+.journal-map-photo[data-highlighted="true"] .journal-photo-print--front {
+  outline: 2px solid var(--color-journal-amber);
+  transform: translateY(-4px) rotate(0deg);
+}
+
+.journal-map-photo--transit[aria-pressed="true"] .journal-photo-print--front {
+  outline: 2px solid var(--color-map-route-selected);
 }
 
 .journal-map-photo:focus-visible {
@@ -1579,13 +1641,18 @@
   content: "";
   position: absolute;
   bottom: 0;
-  left: 60px;
+  left: 50%;
   width: 12px;
   height: 12px;
+  transform: translateX(-50%);
   border: 2px solid var(--color-white);
   border-radius: 50%;
   background: var(--color-journal-amber);
   box-shadow: var(--shadow-periplus-soft);
+}
+
+.journal-map-photo--transit::after {
+  background: var(--color-map-route-selected);
 }
 
 .journal-photo-count {
@@ -1597,10 +1664,11 @@
   height: 26px;
   padding: 0 5px;
   place-items: center;
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--color-journal-ink);
   color: var(--color-white);
   font: 500 13px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .journal-photo-viewer [data-gallery-media] {
@@ -1619,20 +1687,98 @@
   line-height: 20px;
 }
 
+/* 远景紧凑态改用微缩相纸叠片，不再退化为数字圆点 */
 .journal-map-photo--compact {
-  width: 34px;
-  height: 34px;
-  border: 2px solid var(--color-white);
-  border-radius: 50%;
-  background: var(--color-map-marker);
-  color: var(--color-white);
-  box-shadow: var(--shadow-periplus-soft);
-  font: 600 13px/30px var(--font-sans);
-  text-align: center;
+  width: 56px;
+  height: 58px;
 }
 
 .journal-map-photo--compact::after {
-  display: none;
+  width: 8px;
+  height: 8px;
+  border-width: 1.5px;
+}
+
+.journal-mini-print {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  display: block;
+  width: 46px;
+  padding: 3px 3px 7px;
+  border-radius: 2px;
+  background: var(--color-white);
+  box-shadow: var(--shadow-photo-paper);
+  transition: transform 160ms ease;
+}
+
+.journal-mini-print img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.journal-mini-print--back {
+  transform: translate(3px, 2px) rotate(6deg);
+}
+
+.journal-mini-print--front {
+  transform: rotate(-2deg);
+}
+
+.journal-map-photo--compact:hover .journal-mini-print--front,
+.journal-map-photo--compact:focus-visible .journal-mini-print--front {
+  transform: translateY(-2px) rotate(-1deg);
+}
+
+.journal-map-photo--compact[aria-pressed="true"] .journal-mini-print--front,
+.journal-map-photo--compact[data-highlighted="true"]
+  .journal-mini-print--front {
+  outline: 2px solid var(--color-journal-amber);
+  transform: translateY(-2px) rotate(0deg);
+}
+
+.journal-map-photo--compact.journal-map-photo--transit[aria-pressed="true"]
+  .journal-mini-print--front {
+  outline: 2px solid var(--color-map-route-selected);
+}
+
+.journal-mini-note-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--color-journal-paper-line);
+  background: var(--color-journal-paper-soft);
+  color: var(--color-journal-amber);
+}
+
+.journal-mini-note-frame--transit {
+  border-color: var(--color-journal-transit-line);
+  background: var(--color-journal-transit);
+  color: var(--color-map-route-selected);
+}
+
+.journal-mini-note-frame svg {
+  width: 14px;
+  height: 14px;
+}
+
+.journal-mini-count {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--color-journal-ink);
+  color: var(--color-white);
+  font: 600 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .journal-picked-pin {
@@ -1667,7 +1813,8 @@
   transform: rotate(-45deg);
 }
 
-[data-map-picking="true"] .journal-map-photo {
+/* Keep known no-photo place papers clickable during picking so users select stored coordinates cleanly. */
+[data-map-picking="true"] .journal-map-photo[data-marker-kind="photo"] {
   pointer-events: none;
 }
 
@@ -1789,10 +1936,14 @@
   }
   .journal-timeline-date {
     bottom: 6px;
-    font-size: 12px;
+    font-size: 11.5px;
+  }
+  .journal-timeline-title {
+    font-size: 12.5px;
+    line-height: 17px;
   }
   .journal-timeline-time {
-    font-size: 13px;
+    font-size: 11.5px;
   }
   .journal-timeline-detail {
     top: calc(env(safe-area-inset-top, 0px) + 124px);
@@ -1855,8 +2006,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .journal-card,
+  .journal-card-actions,
+  .journal-card-location-btn,
+  .journal-transit-line i,
+  .journal-map-photo,
   .journal-photo-nav,
   .journal-photo-print,
+  .journal-mini-print,
   .journal-gap-slot,
   .journal-gap-reveal,
   .journal-view-switch,

@@ -51,6 +51,7 @@ export function useWorkbenchModel({
       selected: state.selected,
       view: state.view,
       focusId: state.focusId,
+      focusMode: state.focusMode,
       detailsId: state.detailsId,
       subpage: state.subpage,
       sheetRatio: state.sheetRatio,
