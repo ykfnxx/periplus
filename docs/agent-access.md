@@ -57,6 +57,11 @@ resource; do not send a `resources` field to this HTTP endpoint. The
 Registration permits the client to request scopes; only the user's later consent
 grants access. The configured client-registration privilege requires an administrator.
 
+On upgrade, the server synchronizes the supported scopes of its own MCP resource.
+Existing client registrations and user grants retain their original scopes.
+For creation access, register a client allowing `journey:create` and obtain a new
+creation grant; existing Journey grants remain valid for their original operations.
+
 ## Runnable Node client
 
 The repository includes `scripts/agent-client.mjs`, using the MCP TypeScript

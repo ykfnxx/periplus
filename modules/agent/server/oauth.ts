@@ -61,6 +61,7 @@ export const agentOAuthOptions = {
   accessTokenExpiresIn: 15 * 60,
   refreshTokenExpiresIn: 30 * 24 * 60 * 60,
   resources: [{ identifier: agentResource, allowedScopes: oauthScopes }],
+  resourceSeedMode: "merge",
   clientRegistrationDefaultResources: [agentResource],
   clientRegistrationDefaultScopes: oauthScopes,
   clientPrivileges: async ({ user }) => user?.role === "admin",

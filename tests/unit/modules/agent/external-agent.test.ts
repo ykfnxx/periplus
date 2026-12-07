@@ -10,6 +10,8 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client"
+import { betterAuth } from "better-auth"
+import { oauthProvider } from "@better-auth/oauth-provider"
 import { auth } from "@/modules/auth/server/auth"
 import { prisma } from "@/modules/data/db/prisma"
 import {
@@ -25,6 +27,7 @@ import { authenticateAgent } from "@/modules/agent/server/access"
 import { authorizationKey } from "@/modules/agent/server/grants"
 import {
   agentIssuer,
+  agentOAuthOptions,
   agentResource,
   oauthScopes,
 } from "@/modules/agent/server/oauth"
@@ -339,6 +342,128 @@ describe("external Agent authorization and editing", () => {
         })
       }
       expect((await getRecordingJourney(owner, snapshot.id)).revision).toBe(3)
+    } finally {
+      await client.close()
+    }
+  }, 15000)
+
+  it("upgrades persisted resource scopes at the same origin without broadening existing clients or grants", async () => {
+    const oldClient = await auth.api.adminCreateOAuthClient({
+      headers: cookies(ownerCookie),
+      body: {
+        client_name: "Existing integration",
+        application_type: "native",
+        token_endpoint_auth_method: "none",
+        redirect_uris: ["http://localhost:49871/callback"],
+        grant_types: ["authorization_code", "refresh_token"],
+        scope: journeyScopes.join(" "),
+        resources: [agentResource],
+      },
+    })
+    const currentClientId = clientId
+    clientId = oldClient.client_id!
+    let oldAccess: Awaited<ReturnType<typeof authorize>>
+    try {
+      oldAccess = await authorize(await journey())
+    } finally {
+      clientId = currentClientId
+    }
+    const oldRegistration = await prisma.oauthClient.findUniqueOrThrow({
+      where: { clientId: oldClient.client_id! },
+    })
+    const oldGrant = await prisma.agentGrant.findUniqueOrThrow({
+      where: { id: oldAccess.identity.grant.id },
+    })
+    const oldConsents = await prisma.oauthConsent.findMany({
+      where: { clientId: oldClient.client_id! },
+    })
+    const otherResource = await prisma.oauthResource.create({
+      data: {
+        id: randomUUID(),
+        identifier: `${origin}/other-${randomUUID()}`,
+        name: "Other resource",
+        allowedScopes: ["other:read"],
+      },
+    })
+    const oldResource = await prisma.oauthResource.update({
+      where: { identifier: agentResource },
+      data: { allowedScopes: journeyScopes },
+    })
+    await betterAuth({
+      ...auth.options,
+      plugins: [oauthProvider(agentOAuthOptions)],
+    }).$context
+    expect(
+      await prisma.oauthResource.findUniqueOrThrow({
+        where: { identifier: agentResource },
+      })
+    ).toEqual({
+      ...oldResource,
+      allowedScopes: oauthScopes,
+      updatedAt: expect.any(Date),
+    })
+    expect(
+      await prisma.oauthResource.findUnique({ where: { id: otherResource.id } })
+    ).toEqual(otherResource)
+    expect(
+      await prisma.oauthClient.findUnique({
+        where: { clientId: oldClient.client_id! },
+      })
+    ).toEqual(oldRegistration)
+    expect(
+      await prisma.agentGrant.findUnique({ where: { id: oldGrant.id } })
+    ).toEqual(oldGrant)
+    expect(
+      await prisma.oauthConsent.findMany({
+        where: { clientId: oldClient.client_id! },
+      })
+    ).toEqual(oldConsents)
+    const oldIdentity = await authenticateAgent(
+      new Request(agentResource, {
+        headers: { authorization: `Bearer ${oldAccess.access_token}` },
+      })
+    )
+    expect(oldIdentity.grant.id).toBe(oldGrant.id)
+    expect(oldIdentity.grant.scopes).not.toContain("journey:create")
+
+    const flow = await begin(ownerCookie, ["journey:create", "offline_access"])
+    const consent = await authorizeCreation(
+      new Request(`${origin}/api/agent/authorize-creation`, {
+        method: "POST",
+        headers: {
+          ...Object.fromEntries(cookies(ownerCookie)),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ oauthQuery: flow.oauthQuery, accept: true }),
+      })
+    )
+    expect(consent.status).toBe(200)
+    const redirect = await consent.json()
+    const response = await tokens({
+      grant_type: "authorization_code",
+      code: new URL(redirect.url).searchParams.get("code")!,
+      code_verifier: flow.verifier,
+      redirect_uri: "http://localhost:49871/callback",
+    })
+    expect(response.status).toBe(200)
+    const access = await response.json()
+    expect(access.scope.split(" ")).toContain("journey:create")
+    const client = await connect(access.access_token)
+    try {
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(
+        ["periplus_create_journey"]
+      )
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_create_journey",
+            arguments: {
+              title: "After upgrade",
+              idempotencyKey: randomUUID(),
+            },
+          })
+        ).isError
+      ).not.toBe(true)
     } finally {
       await client.close()
     }
