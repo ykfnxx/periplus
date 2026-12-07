@@ -331,7 +331,7 @@
   width: 100%;
   height: 11px;
   position: relative;
-  border-bottom: 1px dashed var(--color-journal-ink);
+  border-bottom: 1.5px solid var(--color-journal-ink);
 }
 .share-route > div svg {
   position: absolute;

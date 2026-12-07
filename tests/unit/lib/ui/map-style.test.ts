@@ -180,6 +180,10 @@ describe("journal workbench and map palette", () => {
         `mapRoute @0.94 vs ${surfaceName} (${surfaceHex})`
       ).toBeGreaterThanOrEqual(3)
       expect(
+        contrastRatio(periplusColors.mapRouteSelected, surfaceHex),
+        `mapRouteSelected opaque vs ${surfaceName} (${surfaceHex})`
+      ).toBeGreaterThanOrEqual(3)
+      expect(
         contrastRatio(periplusColors.journalTransitAccent, surfaceHex),
         `journalTransitAccent opaque vs ${surfaceName} (${surfaceHex})`
       ).toBeGreaterThanOrEqual(3)

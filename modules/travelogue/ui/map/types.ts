@@ -1,11 +1,12 @@
+import type { JourneyEvent } from "@/modules/domain/contracts"
 import type { PhotoItem } from "../photos/photo-items"
 
 export interface RecordMapPoint {
   eventId: string
   title: string
+  category?: JourneyEvent["category"]
   lat: number
   lng: number
-  ordinal?: number
 }
 
 export interface RecordMapInsets {
@@ -21,4 +22,7 @@ export interface RecordMapRequest {
   date?: string
 }
 
-export type MapPhoto = PhotoItem & { coordinate: { lat: number; lng: number } }
+export type MapPhoto = PhotoItem & {
+  coordinate: { lat: number; lng: number }
+  journeyId?: string
+}

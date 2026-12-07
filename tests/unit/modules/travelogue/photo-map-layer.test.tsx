@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react"
 import type { Map } from "maplibre-gl"
 import { beforeEach, expect, it, vi } from "vitest"
-import type { MapPhoto } from "@/modules/travelogue/ui/map/types"
+import type { MapPhoto, RecordMapPoint } from "@/modules/travelogue/ui/map/types"
 
 const createdMarkers: Array<{
   element: HTMLElement
@@ -10,6 +10,11 @@ const createdMarkers: Array<{
 
 vi.mock("maplibre-gl", () => ({
   setWorkerUrl: vi.fn(),
+  LngLatBounds: class MockBounds {
+    extend() {
+      return this
+    }
+  },
   Marker: class MockMarker {
     element: HTMLElement
     removed = false
@@ -38,6 +43,7 @@ const photos: MapPhoto[] = [
     url: "/api/assets/p1/file",
     caption: "西湖日落",
     eventId: "e1",
+    journeyId: "j1",
     eventTitle: "西湖",
     location: null,
     inherited: false,
@@ -52,6 +58,7 @@ const photos: MapPhoto[] = [
     url: "/api/assets/p2/file",
     caption: "灵隐寺",
     eventId: "e2",
+    journeyId: "j2",
     eventTitle: "灵隐",
     location: null,
     inherited: false,
@@ -62,17 +69,33 @@ const photos: MapPhoto[] = [
   },
 ]
 
-function mockMap() {
+const noPhotoPoints: RecordMapPoint[] = [
+  {
+    eventId: "e3",
+    title: "楼外楼午饭",
+    category: "MEAL",
+    lng: 120.125,
+    lat: 30.255,
+  },
+]
+
+function mockMap(options?: { zoom?: number; width?: number; height?: number }) {
   const container = document.createElement("div")
-  Object.defineProperty(container, "clientWidth", { value: 1200 })
-  Object.defineProperty(container, "clientHeight", { value: 800 })
+  Object.defineProperty(container, "clientWidth", {
+    value: options?.width ?? 1200,
+  })
+  Object.defineProperty(container, "clientHeight", {
+    value: options?.height ?? 800,
+  })
+  const zoom = options?.zoom ?? 15
   return {
     getContainer: () => container,
-    getZoom: () => 15,
+    getZoom: () => zoom,
     project: ([lng, lat]: [number, number]) => ({
       x: (lng - 120) * 5000,
       y: (lat - 30) * 5000,
     }),
+    fitBounds: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
   } as unknown as Map
@@ -82,16 +105,18 @@ beforeEach(() => {
   createdMarkers.length = 0
 })
 
-it("updates photo marker selection and interactivity in-place without recreating img DOM nodes", () => {
+it("updates photo marker selection, journey highlight, and interactivity in-place without recreating img DOM nodes", () => {
   const map = mockMap()
   const insets = { top: 40, right: 64, bottom: 28, left: 464 }
   const { rerender, unmount } = renderHook(
     ({
       selectedEventId,
       interactive,
+      highlightedJourneyId,
     }: {
       selectedEventId: string | null
       interactive: boolean
+      highlightedJourneyId: string | null
     }) =>
       usePhotoMapLayer(
         map,
@@ -99,9 +124,16 @@ it("updates photo marker selection and interactivity in-place without recreating
         insets,
         selectedEventId,
         undefined,
-        interactive
+        interactive,
+        { highlightedJourneyId }
       ),
-    { initialProps: { selectedEventId: "e1" as string | null, interactive: true } }
+    {
+      initialProps: {
+        selectedEventId: "e1" as string | null,
+        interactive: true,
+        highlightedJourneyId: null as string | null,
+      },
+    }
   )
 
   const activeMarkers = () => createdMarkers.filter((entry) => !entry.removed)
@@ -120,7 +152,11 @@ it("updates photo marker selection and interactivity in-place without recreating
   expect(initialButtons[e1Index].getAttribute("aria-pressed")).toBe("true")
   expect(initialButtons[e1Index].style.zIndex).toBe("120")
 
-  rerender({ selectedEventId: "e2", interactive: true })
+  rerender({
+    selectedEventId: "e2",
+    interactive: true,
+    highlightedJourneyId: null,
+  })
 
   expect(createdMarkers).toHaveLength(totalCreated)
   expect(initialActive.every((entry) => !entry.removed)).toBe(true)
@@ -132,7 +168,22 @@ it("updates photo marker selection and interactivity in-place without recreating
     initialImgs
   )
 
-  rerender({ selectedEventId: "e2", interactive: false })
+  // Highlighting a journey spotlights its markers and dims others without DOM churn.
+  rerender({
+    selectedEventId: null,
+    interactive: true,
+    highlightedJourneyId: "j1",
+  })
+  expect(createdMarkers).toHaveLength(totalCreated)
+  expect(initialButtons[e1Index].dataset.highlighted).toBe("true")
+  expect(initialButtons[e1Index].dataset.dimmed).toBeUndefined()
+  expect(initialButtons[e2Index].dataset.dimmed).toBe("true")
+
+  rerender({
+    selectedEventId: "e2",
+    interactive: false,
+    highlightedJourneyId: null,
+  })
   expect(createdMarkers).toHaveLength(totalCreated)
   expect(
     initialButtons.every((button) => button.getAttribute("tabindex") === "-1")
@@ -140,4 +191,91 @@ it("updates photo marker selection and interactivity in-place without recreating
 
   unmount()
   expect(activeMarkers()).toHaveLength(0)
+})
+
+it("renders no-photo points as default note prints in the same layer and uses mini-prints in compact mode", () => {
+  const map = mockMap()
+  const insets = { top: 40, right: 64, bottom: 28, left: 464 }
+  const { unmount } = renderHook(() =>
+    usePhotoMapLayer(map, photos, insets, null, undefined, true, {
+      points: noPhotoPoints,
+    })
+  )
+
+  const active = createdMarkers.filter((entry) => !entry.removed)
+  expect(active).toHaveLength(3)
+  const noteBtn = active
+    .map((entry) => entry.element)
+    .find((el) => el.getAttribute("aria-label") === "地图地点：楼外楼午饭")
+  expect(noteBtn).toBeDefined()
+  expect(noteBtn?.querySelector(".journal-photo-print--note")).not.toBeNull()
+  expect(noteBtn?.querySelector(".journal-photo-note-frame svg")).not.toBeNull()
+  expect(noteBtn?.querySelector(".journal-photo-note-label")?.textContent).toBe(
+    "楼外楼午饭"
+  )
+  unmount()
+
+  // Short exposed viewport forces compact mode -> mini Polaroid prints, no numeric dot.
+  createdMarkers.length = 0
+  const shortMap = mockMap({ height: 180 })
+  renderHook(() =>
+    usePhotoMapLayer(
+      shortMap,
+      photos,
+      { top: 40, right: 20, bottom: 40, left: 20 },
+      null,
+      undefined,
+      true,
+      { points: noPhotoPoints }
+    )
+  )
+  const compactActive = createdMarkers.filter((entry) => !entry.removed)
+  expect(compactActive.length).toBeGreaterThan(0)
+  for (const entry of compactActive) {
+    expect(entry.element.classList.contains("journal-map-photo--compact")).toBe(
+      true
+    )
+    expect(entry.element.querySelector(".journal-mini-print--front")).not.toBeNull()
+  }
+})
+
+it("selects unselected map prints first and opens photo viewer on second click or badge click", () => {
+  const map = mockMap()
+  const insets = { top: 40, right: 64, bottom: 28, left: 464 }
+  const onSelect = vi.fn()
+  const onOpen = vi.fn()
+
+  const { rerender } = renderHook(
+    ({ selectedEventId }: { selectedEventId: string | null }) =>
+      usePhotoMapLayer(map, photos, insets, selectedEventId, onOpen, true, {
+        points: noPhotoPoints,
+        onSelect,
+      }),
+    { initialProps: { selectedEventId: null as string | null } }
+  )
+
+  const active = createdMarkers.filter((entry) => !entry.removed)
+  const e1Btn = active.find((entry) =>
+    entry.element.getAttribute("aria-label")?.includes("西湖日落")
+  )!.element
+
+  // First click selects the event without popping the fullscreen photo viewer.
+  e1Btn.click()
+  expect(onSelect).toHaveBeenCalledWith("e1")
+  expect(onOpen).not.toHaveBeenCalled()
+
+  // Second click once selected opens the fullscreen photo viewer.
+  rerender({ selectedEventId: "e1" })
+  e1Btn.click()
+  expect(onOpen).toHaveBeenCalledWith(["p1"])
+
+  // Clicking a no-photo print selects it and never opens PhotoViewer.
+  onSelect.mockClear()
+  onOpen.mockClear()
+  const e3Btn = active.find(
+    (entry) => entry.element.getAttribute("aria-label") === "地图地点：楼外楼午饭"
+  )!.element
+  e3Btn.click()
+  expect(onSelect).toHaveBeenCalledWith("e3")
+  expect(onOpen).not.toHaveBeenCalled()
 })

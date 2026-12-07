@@ -107,7 +107,11 @@ export function useWorkbenchActions({
   const changeView = useCallback(
     (next: "list" | "timeline") => {
       if (next === ui.getState().view) return
-      ui.setState({ view: next, detailsId: null })
+      ui.setState((current) => ({
+        view: next,
+        detailsId: null,
+        ...(next === "timeline" ? { focusId: current.focusId + 1 } : {}),
+      }))
       const currentSelected = ui.getState().selected
       if (next === "list" && currentSelected)
         requestAnimationFrame(() =>
@@ -145,7 +149,12 @@ export function useWorkbenchActions({
     [openEditor]
   )
   const handleReadEvent = useCallback(
-    (eventId: string) => ui.setState({ detailsId: eventId }),
+    (eventId: string) =>
+      ui.setState((current) => ({
+        detailsId: eventId,
+        selected: eventId,
+        focusId: current.focusId + 1,
+      })),
     [ui]
   )
   const handleReceiptDetails = useCallback(

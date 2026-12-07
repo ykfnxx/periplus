@@ -24,6 +24,13 @@ const categoryIcons = {
   STAY: BedDouble,
   TRANSIT: TrainFront,
 }
+
+function timelineEventTitle(event: JourneyEvent) {
+  if (event.category === "TRANSIT" && event.transit) {
+    return `${event.transit.fromName} → ${event.transit.toName}`
+  }
+  return eventTitle(event)
+}
 const ticks = Array.from({ length: 25 }, (_, index) => {
   const x = 24 + index * 31.75
   const y = 18 + 30 * ((x - 405) / 381) ** 2
@@ -214,13 +221,17 @@ export default function EventTimeline({
             aria-live="polite"
             aria-atomic="true"
           >
-            <span className="sr-only">{eventTitle(current)}，</span>
-            {eventCardTimes(current).departure && (
-              <span className="journal-timeline-time">
-                {eventCardTimes(current).departure}
-              </span>
-            )}
-            <time dateTime={current.date}>{dateLabel(current.date)}</time>
+            <span className="journal-timeline-title">
+              {timelineEventTitle(current)}
+            </span>
+            <span className="journal-timeline-meta">
+              {eventCardTimes(current).departure && (
+                <span className="journal-timeline-time">
+                  {eventCardTimes(current).departure}
+                </span>
+              )}
+              <time dateTime={current.date}>{dateLabel(current.date)}</time>
+            </span>
           </div>
         </>
       ) : (
@@ -309,9 +320,9 @@ function TimelineItem({
         }}
         tabIndex={selected ? 0 : -1}
         aria-hidden={animation.opacity === 0 || undefined}
-        aria-label={`${eventCategoryLabels[entry.category]}：${eventTitle(entry)}`}
+        aria-label={`${eventCategoryLabels[entry.category]}：${timelineEventTitle(entry)}`}
         aria-current={selected ? "step" : undefined}
-        title={eventTitle(entry)}
+        title={timelineEventTitle(entry)}
         onKeyDown={(event) => {
           if (
             (!canEdit && !canRemove) ||

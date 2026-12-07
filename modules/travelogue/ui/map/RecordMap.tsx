@@ -17,11 +17,17 @@ import {
 } from "maplibre-gl"
 import { journalMapStyle } from "@/lib/ui/map-style"
 import { MAP_STYLE, fitMapPoints } from "@/lib/map"
+import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 import usePhotoMapLayer from "./usePhotoMapLayer"
 import type { MapViewport } from "../state/atlas-view-store"
 import useJourneyRoutes from "./useJourneyRoutes"
 import { eventRouteBounds } from "@/modules/domain/route-paths"
-import { periplusColors } from "@/lib/ui/map-theme"
+import {
+  buildCameraPadding,
+  collectEventFocusTarget,
+  executeCameraPlan,
+  planFocusCamera,
+} from "./camera"
 import type {
   MapPhoto,
   RecordMapInsets,
@@ -39,10 +45,14 @@ const defaultInsets: RecordMapInsets = {
   bottom: 40,
 }
 
+const RAPID_FOCUS_WINDOW_MS = 160
+const RAPID_FOCUS_DEBOUNCE_MS = 120
+
 export default function RecordMap({
   points,
   events = emptyEvents,
   selectedEventId,
+  highlightedJourneyId = null,
   onSelect,
   onPick,
   picking = false,
@@ -63,6 +73,7 @@ export default function RecordMap({
   photos?: MapPhoto[]
   onOpenPhotos?: (ids: string[]) => void
   selectedEventId?: string | null
+  highlightedJourneyId?: string | null
   onSelect?: (eventId: string) => void
   onPick?: (coordinate: { lat: number; lng: number }, name?: string) => void
   picking?: boolean
@@ -72,9 +83,13 @@ export default function RecordMap({
   request?: RecordMapRequest | null
   focusId?: number
 }) {
+  const reducedMotion = usePrefersReducedMotion()
   const restoredViewport = useRef(initialViewport)
   const framed = useRef(false)
+  const handledFocusId = useRef<number>(focusId)
   const handledRequest = useRef<number | null>(null)
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastFocusAtRef = useRef(0)
   const viewportListener = useRef(onViewport)
   useEffect(() => {
     viewportListener.current = onViewport
@@ -89,21 +104,45 @@ export default function RecordMap({
     y: number
   } | null>(null)
   const contextButton = useRef<HTMLButtonElement>(null)
+
   const latest = useRef({
     points,
     events,
     photos,
     selectedEventId,
+    insets,
+    reducedMotion,
+    photoMode: false,
     onSelect,
     onPick,
     onAddAtLocation,
   })
+
+  useJourneyRoutes(map, events, selectedEventId, onSelect, !picking)
+  const photoMode = usePhotoMapLayer(
+    map,
+    photos,
+    insets,
+    selectedEventId,
+    onOpenPhotos,
+    !picking,
+    {
+      points,
+      onSelect,
+      onPick,
+      highlightedJourneyId,
+    }
+  )
+
   useEffect(() => {
     latest.current = {
       points,
       events,
       photos,
       selectedEventId,
+      insets,
+      reducedMotion,
+      photoMode,
       onSelect,
       onPick,
       onAddAtLocation,
@@ -113,15 +152,25 @@ export default function RecordMap({
     events,
     photos,
     selectedEventId,
+    insets,
+    reducedMotion,
+    photoMode,
     onSelect,
     onPick,
     onAddAtLocation,
   ])
+
   useEffect(() => {
     if (!container.current) return
     let instance: LibreMap | null = null
     let attributionTimer: ReturnType<typeof setTimeout> | undefined
     const resize = new ResizeObserver(() => instance?.resize())
+    const cancelPendingFocus = () => {
+      if (focusTimerRef.current) {
+        clearTimeout(focusTimerRef.current)
+        focusTimerRef.current = null
+      }
+    }
     try {
       instance = new LibreMap({
         container: container.current,
@@ -160,6 +209,8 @@ export default function RecordMap({
           ),
         })
       })
+      current.on("dragstart", cancelPendingFocus)
+      current.on("wheel", cancelPendingFocus)
       current.on("movestart", () => setContext(null))
       current.on("moveend", () => {
         const center = current.getCenter()
@@ -182,9 +233,12 @@ export default function RecordMap({
           )
         }
       })
-      // Layers must be added only after the remote style has loaded.
-      current.on("load", () => {
+      // Layers and markers can mount as soon as the remote style specification loads,
+      // without blocking on initial zoom-4 tiles outside the journey's viewport.
+      current.once("style.load", () => {
         setMap(current)
+      })
+      current.once("load", () => {
         attributionTimer = setTimeout(() => {
           current
             .getContainer()
@@ -199,71 +253,13 @@ export default function RecordMap({
       setError("地图暂时无法显示，文字和照片仍可正常保存。")
     }
     return () => {
+      cancelPendingFocus()
       clearTimeout(attributionTimer)
       resize.disconnect()
       instance?.remove()
     }
   }, [])
 
-  useJourneyRoutes(map, events, selectedEventId, onSelect)
-  const photoMode = usePhotoMapLayer(
-    map,
-    photos,
-    insets,
-    selectedEventId,
-    onOpenPhotos,
-    !picking
-  )
-  const ordinalMarkersRef = useRef<
-    Array<{ eventId: string; button: HTMLButtonElement; marker: Marker }>
-  >([])
-  useEffect(() => {
-    if (!map) {
-      ordinalMarkersRef.current = []
-      return
-    }
-    const entries = points
-      .filter(
-        (point) => !photos.some((photo) => photo.eventId === point.eventId)
-      )
-      .map((point, index) => {
-        const button = document.createElement("button")
-        button.type = "button"
-        button.className = `periplus-map-marker periplus-map-marker--ordinal${point.eventId === latest.current.selectedEventId ? " periplus-map-marker--selected" : ""}`
-        button.style.background = periplusColors.mapMarker
-        button.textContent = String(point.ordinal || index + 1)
-        button.setAttribute("aria-label", `地图地点：${point.title}`)
-        const marker = new Marker({ element: button, anchor: "center" })
-          .setLngLat([point.lng, point.lat])
-          .addTo(map)
-        button.onclick = (event) => {
-          event.stopPropagation()
-          if (latest.current.onPick) {
-            const entry = latest.current.events.find(
-              (item) => item.id === point.eventId
-            )
-            latest.current.onPick(
-              { lat: point.lat, lng: point.lng },
-              entry?.location?.name || point.title
-            )
-          } else latest.current.onSelect?.(point.eventId)
-        }
-        return { eventId: point.eventId, button, marker }
-      })
-    ordinalMarkersRef.current = entries
-    return () => {
-      entries.forEach(({ marker }) => marker.remove())
-      ordinalMarkersRef.current = []
-    }
-  }, [map, points, photos])
-  useEffect(() => {
-    for (const { eventId, button } of ordinalMarkersRef.current) {
-      button.classList.toggle(
-        "periplus-map-marker--selected",
-        eventId === selectedEventId
-      )
-    }
-  }, [selectedEventId])
   useEffect(() => {
     const coordinate =
       context ||
@@ -290,6 +286,7 @@ export default function RecordMap({
       marker.remove()
     }
   }, [map, picking, pickedLocation, context])
+
   useEffect(() => {
     if (!map) return
     map.getCanvas().style.cursor = picking ? "crosshair" : ""
@@ -308,6 +305,7 @@ export default function RecordMap({
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, picking])
+
   useEffect(() => {
     if (!context) return
     contextButton.current?.focus({ preventScroll: true })
@@ -328,6 +326,7 @@ export default function RecordMap({
       document.removeEventListener("keydown", escape)
     }
   }, [context])
+
   const fitPoints = [
     ...points,
     ...events.flatMap((event) =>
@@ -342,9 +341,7 @@ export default function RecordMap({
   const positionKey = fitPoints
     .map((point) => `${point.eventId}:${point.lng}:${point.lat}`)
     .join("|")
-  const { left, right, top, bottom } = insets
-  const photoPadding =
-    map && map.getContainer().clientHeight - top - bottom < 160 ? 30 : 130
+
   useEffect(() => {
     // The style can finish loading after the editor has already entered picking.
     // Frame that first view from the journey unless a chosen pin supplied the camera.
@@ -352,73 +349,112 @@ export default function RecordMap({
       !map ||
       restoredViewport.current ||
       (picking && (framed.current || pickedLocation?.coordinates))
-    ) return
-    const { points, events, photos, selectedEventId } = latest.current
-    const all = [
-      ...points,
-      ...photos.map((photo) => photo.coordinate),
-      ...events.flatMap((event) =>
-        eventRouteBounds(event).map(([lng, lat]) => ({ lng, lat }))
-      ),
-    ]
-    const selectedRoute = events.find((event) => event.id === selectedEventId)
-    const routeBounds = selectedRoute ? eventRouteBounds(selectedRoute) : []
-    const selected = points.find((point) => point.eventId === selectedEventId)
-    // 无定位的记录保留当前镜头；有独立照片位置时优先使用该记录的照片。
-    const selectedPhoto = photos.find(
-      (photo) => photo.eventId === selectedEventId
     )
-    if (routeBounds.length) {
-      framed.current = true
-      fitMapPoints(
-        map,
-        routeBounds.map(([lng, lat]) => ({ lng, lat })),
-        {
-          top: top + 24,
-          bottom: bottom + 24,
-          left: left + 72,
-          right: right + 72,
-        },
-        14
-      )
+      return
 
+    const isFocusChange = focusId !== handledFocusId.current
+    if (framed.current && !isFocusChange) return
+    handledFocusId.current = focusId
+
+    const applyFocus = () => {
+      const {
+        points: curPoints,
+        events: curEvents,
+        photos: curPhotos,
+        selectedEventId: curSelectedId,
+        insets: curInsets,
+        reducedMotion: curReduced,
+        photoMode: curPhotoMode,
+      } = latest.current
+      const el = map.getContainer()
+      const viewport = { width: el.clientWidth, height: el.clientHeight }
+      const target = collectEventFocusTarget({
+        eventId: curSelectedId,
+        events: curEvents,
+        points: curPoints,
+        photos: curPhotos,
+      })
+
+      if (target) {
+        const center = map.getCenter()
+        const projected =
+          target.points.length === 1
+            ? map.project([target.points[0].lng, target.points[0].lat])
+            : null
+        const plan = planFocusCamera({
+          target,
+          currentCenter: { lng: center.lng, lat: center.lat },
+          currentZoom: map.getZoom(),
+          projectedPoint: projected,
+          viewport,
+          insets: curInsets,
+          photoMode: curPhotoMode,
+          framed: framed.current,
+          reducedMotion: curReduced,
+        })
+        framed.current = true
+        executeCameraPlan(map, plan)
+        return
+      }
+
+      // 无定位的记录保留当前镜头；首次加载时兜底框选全部旅程点。
+      if (curSelectedId && framed.current) return
+
+      const all = [
+        ...curPoints,
+        ...curPhotos.map((photo) => photo.coordinate),
+        ...curEvents.flatMap((event) =>
+          eventRouteBounds(event).map(([lng, lat]) => ({ lng, lat }))
+        ),
+      ]
+      if (!all.length) return
+      framed.current = true
+      const padding = buildCameraPadding(
+        curInsets,
+        viewport.width,
+        viewport.height,
+        { printHeadroom: curPhotos.length > 0 || curPoints.length > 0 }
+      )
+      if (all.length === 1) {
+        map.jumpTo({
+          center: [all[0].lng, all[0].lat],
+          zoom: 14.4,
+          padding,
+        })
+      } else {
+        fitMapPoints(map, all, padding, 14, 0)
+      }
+    }
+
+    if (focusTimerRef.current) {
+      clearTimeout(focusTimerRef.current)
+      focusTimerRef.current = null
+    }
+
+    // Immediate response on first click/load; 120ms trailing debounce during rapid timeline scrubbing.
+    const now = performance.now()
+    if (framed.current && isFocusChange && now - lastFocusAtRef.current < RAPID_FOCUS_WINDOW_MS) {
+      lastFocusAtRef.current = now
+      if (typeof map.stop === "function") map.stop()
+      focusTimerRef.current = setTimeout(() => {
+        focusTimerRef.current = null
+        applyFocus()
+      }, RAPID_FOCUS_DEBOUNCE_MS)
       return
     }
-    if (selectedEventId && !selected && !selectedPhoto && framed.current) return
-    // 将定位点放进浮窗外的可见地图区域；列表滚动、正文修订不触发重新定位。
-    if (selected || selectedPhoto || all.length === 1) {
-      framed.current = true
-      const point = selected || selectedPhoto?.coordinate || all[0]
-      map.easeTo({
-        center: [point.lng, point.lat],
-        zoom: 14,
-        duration: 0,
-        offset: [
-          (left - right) / 2,
-          (top + (selectedPhoto ? photoPadding : 0) - bottom) / 2,
-        ],
-      })
-    } else if (all.length) {
-      framed.current = true
-      fitMapPoints(
-        map,
-        all,
-        {
-          top: top + (photos.length ? photoPadding : 0),
-          bottom: bottom + 24,
-          left: left + 72,
-          right: right + 72,
-        },
-        14
-      )
-    }
+
+    if (isFocusChange) lastFocusAtRef.current = now
+    applyFocus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, positionKey, focusId, left, right, top, bottom, photoPadding])
+  }, [map, positionKey, focusId])
+
   useEffect(() => {
     if (!map || !request || handledRequest.current === request.id) return
     handledRequest.current = request.id
-    if (request.type === "zoom-in") map.zoomIn()
-    else if (request.type === "zoom-out") map.zoomOut()
+    const duration = latest.current.reducedMotion ? 0 : 480
+    if (request.type === "zoom-in") map.zoomIn({ duration: duration ? 240 : 0 })
+    else if (request.type === "zoom-out")
+      map.zoomOut({ duration: duration ? 240 : 0 })
     else if (request.type === "fit-date") {
       const dayEvents = latest.current.events.filter(
         (event) => event.date === request.date
@@ -434,18 +470,21 @@ export default function RecordMap({
         ),
         ...dayPhotos.map((photo) => photo.coordinate),
       ]
-      if (dayPoints.length)
+      if (dayPoints.length) {
+        const el = map.getContainer()
         fitMapPoints(
           map,
           dayPoints,
-          {
-            top: top + (dayPhotos.length ? photoPadding : 24),
-            bottom: bottom + 24,
-            left: left + 72,
-            right: right + 72,
-          },
-          14
+          buildCameraPadding(
+            latest.current.insets,
+            el.clientWidth,
+            el.clientHeight,
+            { printHeadroom: dayPhotos.length > 0 || dayPoints.length > 0 }
+          ),
+          14.4,
+          duration
         )
+      }
     } else {
       const all = [
         ...latest.current.points,
@@ -454,20 +493,28 @@ export default function RecordMap({
         ),
         ...latest.current.photos.map((photo) => photo.coordinate),
       ]
-      if (all.length)
+      if (all.length) {
+        const el = map.getContainer()
         fitMapPoints(
           map,
           all,
-          {
-            top: top + (latest.current.photos.length ? photoPadding : 0),
-            bottom: bottom + 24,
-            left: left + 72,
-            right: right + 72,
-          },
-          14
+          buildCameraPadding(
+            latest.current.insets,
+            el.clientWidth,
+            el.clientHeight,
+            {
+              printHeadroom:
+                latest.current.photos.length > 0 ||
+                latest.current.points.length > 0,
+            }
+          ),
+          14.4,
+          duration
         )
+      }
     }
-  }, [map, request, top, right, bottom, left, photoPadding])
+  }, [map, request])
+
   return (
     <div
       data-map-picking={picking}

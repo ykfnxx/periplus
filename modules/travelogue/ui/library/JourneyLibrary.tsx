@@ -90,6 +90,7 @@ export default function JourneyLibrary({
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [mapRequest, setMapRequest] = useState<RecordMapRequest | null>(null)
+  const [hoveredJourneyId, setHoveredJourneyId] = useState<string | null>(null)
   const { ask, confirmation } = useConfirmation()
 
   const items = useMemo(
@@ -166,6 +167,7 @@ export default function JourneyLibrary({
           initialViewport={initialViewport}
           onViewport={(viewport) => atlasViewStore.setState({ viewport })}
           photos={mapPhotos}
+          highlightedJourneyId={hoveredJourneyId}
           insets={insets}
           request={mapRequest}
           onOpenPhotos={setViewer}
@@ -394,6 +396,27 @@ export default function JourneyLibrary({
                     <article
                       key={item.id}
                       className="journal-card group cursor-pointer"
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse")
+                          setHoveredJourneyId(item.id)
+                      }}
+                      onPointerLeave={() =>
+                        setHoveredJourneyId((current) =>
+                          current === item.id ? null : current
+                        )
+                      }
+                      onFocus={() => setHoveredJourneyId(item.id)}
+                      onBlur={(event) => {
+                        if (
+                          !event.currentTarget.contains(
+                            event.relatedTarget as Node | null
+                          )
+                        ) {
+                          setHoveredJourneyId((current) =>
+                            current === item.id ? null : current
+                          )
+                        }
+                      }}
                       onClick={() => onOpen(item.id, destination || undefined)}
                     >
                       {item.coverUrl && (

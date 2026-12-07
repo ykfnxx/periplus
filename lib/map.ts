@@ -15,9 +15,10 @@ export function fitMapPoints(
   map: Map,
   points: { lng: number; lat: number }[],
   padding: PaddingOptions,
-  maxZoom: number
+  maxZoom: number,
+  duration = 0
 ) {
   const bounds = new LngLatBounds()
   for (const point of points) bounds.extend([point.lng, point.lat])
-  map.fitBounds(bounds, { padding, maxZoom, duration: 0 })
+  map.fitBounds(bounds, { padding, maxZoom, duration })
 }

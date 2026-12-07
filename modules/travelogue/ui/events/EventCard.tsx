@@ -221,34 +221,36 @@ function EventCard({
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5 text-journal-transit-muted">
                   {sortHandle}
-                  {canEdit && (
+                  <div className="journal-card-actions flex items-center gap-0.5">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        aria-label={`编辑${title}`}
+                        title="编辑"
+                        className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-journal-transit-chip hover:text-journal-transit-ink"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onEdit(entry.id)
+                        }}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      aria-label={`编辑${title}`}
-                      title="编辑"
+                      aria-label={`展开${title}的详情`}
+                      title="展开"
                       className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-journal-transit-chip hover:text-journal-transit-ink"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
                         event.stopPropagation()
-                        onEdit(entry.id)
+                        onRead(entry.id)
                       }}
                     >
-                      <Pencil size={14} />
+                      <ArrowUpRight size={15} />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`展开${title}的详情`}
-                    title="展开"
-                    className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-journal-transit-chip hover:text-journal-transit-ink"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onRead(entry.id)
-                    }}
-                  >
-                    <ArrowUpRight size={15} />
-                  </button>
+                  </div>
                 </div>
               </div>
               <TransitEventCard event={entry} />
@@ -279,12 +281,28 @@ function EventCard({
             <>
               {(entry.location || times.range || stamp) && (
                 <div className="journal-card-meta">
-                  {entry.location && (
-                    <span className="inline-flex min-w-0 items-center gap-1 font-medium text-journal-amber">
-                      <MapPin size={12} className="shrink-0" />
-                      <span className="truncate">{entry.location.name}</span>
-                    </span>
-                  )}
+                  {entry.location &&
+                    (entry.location.coordinates ? (
+                      <button
+                        type="button"
+                        className="journal-card-location-btn inline-flex min-w-0 items-center gap-1 rounded font-medium text-journal-amber"
+                        title="在地图上定位"
+                        aria-label={`定位到${entry.location.name}`}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onSelect(entry.id)
+                        }}
+                      >
+                        <MapPin size={12} className="shrink-0" />
+                        <span className="truncate">{entry.location.name}</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex min-w-0 items-center gap-1 font-medium text-journal-amber">
+                        <MapPin size={12} className="shrink-0" />
+                        <span className="truncate">{entry.location.name}</span>
+                      </span>
+                    ))}
                   {times.range && (
                     <span className="journal-card-time">
                       <Clock3 size={12} aria-hidden="true" />
@@ -307,7 +325,7 @@ function EventCard({
                     {title}
                   </button>
                 </h2>
-                <div className="flex shrink-0 items-center gap-0.5 text-journal-muted">
+                <div className="journal-card-actions flex shrink-0 items-center gap-0.5 text-journal-muted">
                   {canEdit && (
                     <button
                       type="button"

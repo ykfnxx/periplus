@@ -38,13 +38,13 @@ export function useWorkbenchMapData({
 
   const points = useMemo<RecordMapPoint[]>(() => {
     const events = journey?.events || []
-    return events.flatMap((event, index) =>
+    return events.flatMap((event) =>
       event.location?.coordinates
         ? [
             {
               eventId: event.id,
               title: eventTitle(event),
-              ordinal: index + 1,
+              category: event.category,
               ...recordingCoordinateToMap(event.location.coordinates),
             },
           ]
