@@ -1,0 +1,1 @@
+ALTER TABLE "AgentGrant" ALTER COLUMN "journeyId" DROP NOT NULL;

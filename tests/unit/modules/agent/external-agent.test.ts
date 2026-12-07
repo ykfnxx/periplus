@@ -1,4 +1,8 @@
 // @vitest-environment node
+import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/api/mcp/route"
+import { createJourney } from "@/modules/data/journeys/journey-repository"
+import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
+import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import { registrationCode } from "@/tests/fixtures/registration"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { beforeAll, describe, expect, it, vi } from "vitest"
@@ -217,6 +221,129 @@ beforeAll(async () => {
 }, 30000)
 
 describe("external Agent authorization and editing", () => {
+  it("advertises creation permission in protected resource discovery", async () => {
+    const metadata = await protectedResource().json()
+    expect(metadata.scopes_supported).toEqual(oauthScopes)
+    expect(metadata.scopes_supported).toContain("journey:create")
+  })
+
+  it("preserves unchanged historical captions through MCP membership writes while rejecting oversized edits", async () => {
+    const { photo } = await uploadPhotoResource(
+      owner,
+      new File([new Uint8Array(png)], "historical.png", { type: "image/png" }),
+      randomUUID(),
+      {}
+    )
+    const event = eventFixture(randomUUID(), owner.userId)
+    const caption = "旧".repeat(160)
+    event.photos = [
+      {
+        assetId: photo.id,
+        url: photo.url,
+        source: event.source,
+        canEdit: true,
+        caption,
+        location: null,
+        isCover: false,
+      },
+    ]
+    const snapshot = journeyFixture(owner.userId, randomUUID())
+    snapshot.events = [event]
+    await createJourney(owner, {
+      journey: snapshot,
+      operation: "fixture.caption",
+      idempotencyKey: randomUUID(),
+      patch: [],
+      inversePatch: [],
+    })
+    const access = await authorize(snapshot),
+      client = await connect(access.access_token)
+    const added = await (await sendPhoto(access.access_token, snapshot)).json()
+    const args = {
+      journeyId: snapshot.id,
+      eventId: event.id,
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      photos: [
+        { assetId: added.assetId, caption: "新增" },
+        { assetId: photo.id, caption },
+      ],
+      coverAssetId: photo.id,
+    }
+    try {
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_set_event_photos",
+            arguments: {
+              ...args,
+              idempotencyKey: randomUUID(),
+              photos: [
+                { assetId: added.assetId, caption: "x".repeat(101) },
+                { assetId: photo.id, caption },
+              ],
+            },
+          })
+        ).structuredContent
+      ).toMatchObject({ code: "INVALID_INPUT" })
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_set_event_photos",
+            arguments: args,
+          })
+        ).isError
+      ).not.toBe(true)
+      const reordered = {
+        ...args,
+        expectedRevision: 2,
+        idempotencyKey: randomUUID(),
+        photos: [...args.photos].reverse(),
+        coverAssetId: added.assetId,
+      }
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_set_event_photos",
+            arguments: reordered,
+          })
+        ).isError
+      ).not.toBe(true)
+      const saved = await getRecordingJourney(owner, snapshot.id)
+      expect(
+        saved.events[0].photos.map((item) => [
+          item.assetId,
+          item.caption,
+          item.isCover,
+        ])
+      ).toEqual([
+        [photo.id, caption, false],
+        [added.assetId, "新增", true],
+      ])
+      for (const assetId of [photo.id, added.assetId]) {
+        const invalid = await client.callTool({
+          name: "periplus_set_event_photos",
+          arguments: {
+            ...reordered,
+            expectedRevision: 3,
+            idempotencyKey: randomUUID(),
+            photos: reordered.photos.map((item) =>
+              item.assetId === assetId
+                ? { ...item, caption: "x".repeat(101) }
+                : item
+            ),
+          },
+        })
+        expect(invalid.structuredContent).toMatchObject({
+          code: "INVALID_INPUT",
+        })
+      }
+      expect((await getRecordingJourney(owner, snapshot.id)).revision).toBe(3)
+    } finally {
+      await client.close()
+    }
+  }, 15000)
+
   it("authorizes an empty account without creating, then creates once and requires separate editing consent", async () => {
     const empty = await account("Empty account")
     const flow = await begin(empty.cookie, ["journey:create", "offline_access"])
