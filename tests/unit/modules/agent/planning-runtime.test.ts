@@ -246,6 +246,39 @@ describe("built-in planning", () => {
     }
   )
 
+  it("retains Pi validation errors with empty details and structured successful results", async () => {
+    const journey = await create()
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Plan a stop",
+        revision: 1,
+      },
+      scripted(
+        () => call("periplus_batch_events", {}),
+        () => batch(journey.id, 1, [add("lake")]),
+        () => say("Saved.")
+      )
+    )
+    expect(result.error).toBeNull()
+    expect(result.toolTraces[0]).toMatchObject({
+      toolName: "periplus_batch_events",
+      args: {},
+      isError: true,
+      result: { message: expect.stringContaining("expectedRevision") },
+    })
+    expect(result.toolTraces[1]).toMatchObject({
+      isError: false,
+      result: { revision: 2, replayed: false },
+    })
+    expect(result.appliedRevision).toBe(2)
+    expect((await getRecordingJourney(owner, journey.id)).events).toHaveLength(
+      1
+    )
+  })
+
   it("keeps the saved revision when a concurrent older read finishes later", async () => {
     const journey = await create(),
       read = gate(),
