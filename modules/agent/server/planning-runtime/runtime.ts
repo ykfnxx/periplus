@@ -203,9 +203,9 @@ export async function runPlanningTurn(
         await emit({ type: "tool_start", toolName: event.toolName })
       }
       if (event.type === "tool_execution_end") {
-        const result = event.result.details ?? {
-          message: contentText(event.result.content),
-        }
+        const result = Object.keys(event.result.details ?? {}).length
+          ? event.result.details
+          : { message: contentText(event.result.content) }
         traces.push({
           turnIndex: input.turnIndex ?? 1,
           toolName: event.toolName,
