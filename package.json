@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "test:schema": "vitest --project=unit --run tests/unit/modules/data/schema-baseline.test.ts",
     "db:seed": "tsx prisma/seed.ts",
+    "eval:agent": "tsx evals/agent/cli.ts",
     "invite:create": "tsx scripts/create-invite.ts"
   },
   "dependencies": {

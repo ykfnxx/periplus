@@ -309,6 +309,8 @@ export const evalCaseGradeSchema = z
 export const evalRunReportSchema = z
   .object({
     runId: z.string().min(1),
+    judgeModel: z.string().optional(),
+    sameModelJudge: z.boolean().optional(),
     suiteName: z.enum(["dev", "holdout"]),
     model: z.string().min(1),
     geoMode: z.enum(["recorded_geo", "live_geo", "scripted_ci"]),
