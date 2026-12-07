@@ -41,6 +41,10 @@ import {
 import { POST as upload } from "@/app/api/agent/v1/journeys/[journeyId]/photos/route"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 
+import { runPlanningTurn } from "@/modules/agent/server/planning-runtime/runtime"
+import { scripted, call, say, batch, add, lastTool } from "./planning-fixture"
+import * as travelTools from "@/modules/agent/server/travel-tools"
+
 const origin = new URL(agentResource).origin
 const journeyScopes = oauthScopes.filter((scope) => scope !== "journey:create")
 let owner: { userId: string; role: "user" }, member: typeof owner
@@ -982,13 +986,146 @@ describe("external Agent authorization and editing", () => {
     expect(identity.grant.journeyId).toBe(left.id)
   })
 
+  it("runs Pi batches through authenticated HTTP MCP and exposes shared read-only travel tools", async () => {
+    const target = await journey(),
+      access = await authorize(target)
+    const client = await connect(access.access_token)
+    const outputs = [
+      { status: "not_found" as const, places: [] },
+      {
+        status: "not_found" as const,
+        mode: "WALK" as const,
+        distanceMeters: null,
+        durationSeconds: null,
+        durationText: null,
+      },
+      { status: "not_found" as const, source: "12306" as const, trains: [] },
+      {
+        status: "not_found" as const,
+        scheduleSource: "estimated" as const,
+        fromAirport: null,
+        toAirport: null,
+        directAvailable: null,
+        flights: [],
+      },
+      {
+        status: "not_found",
+        mode: "WALK",
+        matrix: [
+          [null, null],
+          [null, null],
+        ],
+      },
+    ] as const
+    const mocks = [
+      vi
+        .spyOn(travelTools, "searchPlace")
+        .mockResolvedValue(travelTools.placeOutput.parse(outputs[0])),
+      vi
+        .spyOn(travelTools, "planRoute")
+        .mockResolvedValue(travelTools.routeOutput.parse(outputs[1])),
+      vi
+        .spyOn(travelTools, "searchTrains")
+        .mockResolvedValue(travelTools.trainOutput.parse(outputs[2])),
+      vi
+        .spyOn(travelTools, "searchFlights")
+        .mockResolvedValue(travelTools.flightOutput.parse(outputs[3])),
+      vi
+        .spyOn(travelTools, "planRouteMatrix")
+        .mockResolvedValue(travelTools.matrixOutput.parse(outputs[4])),
+    ]
+    try {
+      const calls: { name: string; arguments: Record<string, unknown> }[] = [
+        {
+          name: "periplus_search_place",
+          arguments: { query: "Gardens", city: "Singapore" },
+        },
+        {
+          name: "periplus_plan_route",
+          arguments: {
+            from: { lat: 1, lng: 103 },
+            to: { lat: 1.1, lng: 103.1 },
+            mode: "WALK",
+          },
+        },
+        {
+          name: "periplus_search_trains",
+          arguments: { fromCity: "上海", toCity: "杭州", date: "2026-12-15" },
+        },
+        {
+          name: "periplus_search_flights",
+          arguments: {
+            fromCity: "Singapore",
+            toCity: "Tokyo",
+            date: "2026-12-15",
+          },
+        },
+      ]
+      calls.push({
+        name: "periplus_plan_route_matrix",
+        arguments: {
+          locations: [
+            { lat: 1, lng: 103 },
+            { lat: 1.1, lng: 103.1 },
+          ],
+          mode: "WALK",
+        },
+      })
+      for (const [index, request] of calls.entries()) {
+        const result = await client.callTool(request)
+        expect(result.structuredContent).toEqual(outputs[index])
+      }
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (url, init) => mcp(new Request(url, init)))
+      try {
+        const result = await runPlanningTurn(
+          {
+            context: owner,
+            journeyId: target.id,
+            sessionId: randomUUID(),
+            message: "Plan one stop",
+            revision: target.revision,
+            transport: {
+              mode: "http_mcp",
+              url: agentResource,
+              token: access.access_token,
+            },
+          },
+          scripted(
+            () => call("periplus_get_journey", { journeyId: target.id }),
+            (context) =>
+              batch(target.id, lastTool(context).journey.revision, [
+                add("lake"),
+              ]),
+            () => say("Saved via HTTP.")
+          )
+        )
+        expect(result.error).toBeNull()
+        expect(result.toolTraces.map((trace) => trace.transport)).toEqual([
+          "http_mcp",
+          "http_mcp",
+        ])
+        expect(result.appliedRevision).toBe(target.revision + 1)
+        expect(
+          (await getRecordingJourney(owner, target.id)).events[0].stage
+        ).toBe("PLANNED")
+      } finally {
+        fetchMock.mockRestore()
+      }
+    } finally {
+      mocks.forEach((mock) => mock.mockRestore())
+      await client.close()
+    }
+  }, 20000)
+
   it("creates all four categories through MCP and preserves revision and replay semantics", async () => {
     const target = await journey(),
       access = await authorize(target),
       client = await connect(access.access_token)
     try {
       const tools = await client.listTools()
-      expect(tools.tools).toHaveLength(18)
+      expect(tools.tools).toHaveLength(23)
       let revision = target.revision,
         afterEventId: string | null = null
       for (const category of ["VISIT", "MEAL", "STAY", "TRANSIT"]) {
@@ -1072,6 +1209,11 @@ describe("external Agent authorization and editing", () => {
         "periplus_list_journeys",
         "periplus_get_journey",
         "periplus_get_event",
+        "periplus_search_place",
+        "periplus_plan_route",
+        "periplus_plan_route_matrix",
+        "periplus_search_trains",
+        "periplus_search_flights",
         "periplus_extract_receipt",
         "periplus_get_photo",
       ])
