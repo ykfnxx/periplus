@@ -51,6 +51,8 @@ jobs:
       - run: npm ci
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run typecheck && npm run lint && npm run test:unit -- --run
+      - name: Deterministic Agent evaluation pipeline
+        run: npm run eval:agent -- --model scripted --judge off --cases ambiguity-underspecified-trip --k 2 --concurrency 2 --output /tmp/periplus-eval-ci
       - run: python3 -m unittest discover -s deploy/flight-sidecar
       - name: Build beta image
         run: |

@@ -70,6 +70,20 @@ export const periplusServerConfig = {
       return envString("PERIPLUS_FLIGHT_SIDECAR_URL", "http://127.0.0.1:24803")
     },
   },
+  evalJudge: {
+    get provider() {
+      return envString("PERIPLUS_EVAL_JUDGE_PROVIDER")
+    },
+    get model() {
+      return envString("PERIPLUS_EVAL_JUDGE_MODEL")
+    },
+    get apiKey() {
+      return envString("PERIPLUS_EVAL_JUDGE_API_KEY")
+    },
+    get baseUrl() {
+      return envString("PERIPLUS_EVAL_JUDGE_BASE_URL")
+    },
+  },
   agent: {
     get provider() {
       return envString("PERIPLUS_AGENT_PROVIDER", "deepseek")
