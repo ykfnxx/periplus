@@ -140,6 +140,21 @@ export default function WorkbenchSubpageRouter({
           )
         }
         break
+      case "planning":
+        if (journey && canEdit && panels.Planning)
+          return (
+            <panels.Planning
+              key={journey.id}
+              journey={journey}
+              onClose={() => {
+                onCloseSubpage()
+                requestAnimationFrame(() =>
+                  document.getElementById("open-planning")?.focus()
+                )
+              }}
+            />
+          )
+        break
       case "settings":
         if (journey && isOwner) {
           return (

@@ -1,8 +1,10 @@
 "use client"
-import { useCallback, useMemo, type ComponentProps } from "react"
+import { useCallback, useEffect, useMemo, type ComponentProps } from "react"
 import dynamic from "next/dynamic"
 import { useStore } from "zustand"
 import { useShallow } from "zustand/react/shallow"
+import { createPlanningSession } from "@/modules/agent/application/planning-session"
+import { planningApi } from "@/modules/agent/adapters/planning-api"
 import type { RecordingStore } from "../application/recording-session"
 import { createRecordingActions } from "../application/recording-actions"
 import { createReceiptActions } from "../application/receipts"
@@ -13,6 +15,10 @@ import UploadStatusBanner from "../ui/workbench/UploadStatusBanner"
 import DraftEntry from "./DraftEntry"
 import RevisionReload from "./RevisionReload"
 
+const PlanningController = dynamic(
+  () => import("@/modules/agent/react/PlanningController"),
+  { ssr: false }
+)
 const EventEditor = dynamic(() => import("./EventEditorController"), {
   ssr: false,
 })
@@ -96,9 +102,32 @@ export default function RecordingController({
     [store]
   )
   const actions = useMemo(() => createRecordingActions(store), [store])
+  const journeyId = journey?.id
+  const planner = useMemo(
+    () =>
+      journeyId
+        ? createPlanningSession(journeyId, planningApi, () => {
+            void store.getState().load()
+            if (store.getState().directory.loaded)
+              void store.getState().loadDirectory()
+          })
+        : null,
+    [journeyId, store]
+  )
+  useEffect(() => () => planner?.dispose(), [planner])
   const panels = useMemo<RecordingPanels>(() => {
     const receipts = createReceiptActions(store)
     return {
+      Planning: ({ journey, onClose }) =>
+        planner && (
+          <PlanningController
+            session={planner}
+            revision={journey.revision}
+            canUndo={journey.role === "OWNER" && !store.getState().saving}
+            onUndo={actions.undo}
+            onClose={onClose}
+          />
+        ),
       EventEditor: (panelProps) => (
         <EventEditor {...panelProps} store={store} userId={userId} />
       ),
@@ -121,7 +150,7 @@ export default function RecordingController({
         <StoreUploadBanner {...bannerProps} store={store} />
       ),
     }
-  }, [store, userId])
+  }, [store, userId, actions, planner])
   return (
     <RecordingWorkbench
       {...props}

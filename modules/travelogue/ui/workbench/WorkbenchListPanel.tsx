@@ -42,7 +42,7 @@ export default function WorkbenchListPanel({
       width={model.panelWidth}
       onWidth={(nextWidth) => model.ui.setState({ panelWidth: nextWidth })}
       sheetRatio={model.visibleSheetRatio}
-      hideDragHandle={model.editorOpen}
+      hideDragHandle={model.editorOpen || model.subpage?.kind === "planning"}
       onSheetRatio={(nextRatio) => model.ui.setState({ sheetRatio: nextRatio })}
       onObscuringTopChange={onObscuringTopChange}
     >

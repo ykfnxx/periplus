@@ -7,7 +7,7 @@ import { Input } from "@/components/kumo/components/input/input"
 import { InputArea } from "@/components/kumo/components/input/input-area"
 import { Select } from "@/components/kumo/components/select/select"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
-import { useConfirmation } from "../../../../components/ui/Modal"
+import { Modal, useConfirmation } from "../../../../components/ui/Modal"
 
 export default function JourneySettings({
   journey,
@@ -17,7 +17,8 @@ export default function JourneySettings({
 }: {
   journey: JourneySnapshot
   onSave: (
-    patch: Pick<JourneySnapshot, "title" | "description" | "status">
+    patch: Pick<JourneySnapshot, "title" | "description" | "status">,
+    cleanupRevision?: number
   ) => Promise<unknown>
   revisionNotice: ReactNode
   onClose: () => void
@@ -32,6 +33,27 @@ export default function JourneySettings({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { ask, confirmation } = useConfirmation()
+
+  const plannedCount = journey.events.filter(
+    (e) => e.stage === "PLANNED"
+  ).length
+  const [finishing, setFinishing] = useState<{
+    revision: number
+    count: number
+  } | null>(null)
+  async function save(cleanupRevision?: number) {
+    setFinishing(null)
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave(draft, cleanupRevision)
+      setSaved(true)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "保存失败")
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function attemptClose() {
     if (saving) return
@@ -78,16 +100,16 @@ export default function JourneySettings({
             className="space-y-4 rounded-3xl border border-journal-line bg-journal-card p-5 shadow-journal-card"
             onSubmit={async (event) => {
               event.preventDefault()
-              setSaving(true)
-              setError(null)
-              try {
-                await onSave(draft)
-                setSaved(true)
-                setSaving(false)
-              } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "保存失败")
-                setSaving(false)
-              }
+              if (
+                journey.status !== "COMPLETED" &&
+                draft.status === "COMPLETED" &&
+                plannedCount
+              ) {
+                setFinishing({
+                  revision: journey.revision,
+                  count: plannedCount,
+                })
+              } else await save()
             }}
           >
             <Input
@@ -143,6 +165,30 @@ export default function JourneySettings({
           </form>
         </div>
       </section>
+      {finishing && (
+        <Modal title="结束这段行程？" onClose={() => setFinishing(null)}>
+          {() => (
+            <>
+              <p className="mb-4 text-sm text-journal-muted">
+                还有 {finishing.count} 段计划尚未成行。
+                {finishing.count > 99 && "请先分批跳过，或保留这些计划。"}
+              </p>
+              <div className="gap-2 flex justify-end">
+                <Button variant="secondary" onClick={() => void save()}>
+                  保留计划并结束
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={finishing.count > 99}
+                  onClick={() => void save(finishing.revision)}
+                >
+                  清理计划并结束
+                </Button>
+              </div>
+            </>
+          )}
+        </Modal>
+      )}
       {confirmation}
     </>
   )

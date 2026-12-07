@@ -136,6 +136,7 @@ describe("workbench and library map UI interactions", () => {
           load: async () => {},
           removeEvent: async () => {},
           moveEvent: async () => {},
+          arrive: vi.fn(), skip: vi.fn(), undo: vi.fn(), readRevision: vi.fn(),
           saveJourney: async () => {},
         }}
         panels={{

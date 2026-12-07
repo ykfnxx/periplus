@@ -35,6 +35,7 @@ interface RecordingState {
   }
   loadDirectory: () => Promise<void>
   refreshWeather: () => Promise<void>
+  readRevision: (revision: number) => Promise<JourneySnapshot>
   activate: () => void
   pendingMutationKey: string | null
   confirmPending: () => Promise<JourneyMutationResult | null>
@@ -128,6 +129,7 @@ export function createRecordingStore(
     conflict: false,
     uploads: [],
     collaboration: api,
+    readRevision: (revision) => api.revision(journeyId, revision),
     uploadReceipt: async (file, uploadId, onProgress) => {
       const asset = await api.upload(file, uploadId, onProgress)
       return asset.id
@@ -140,7 +142,7 @@ export function createRecordingStore(
       try {
         const journey = await api.get(journeyId)
         if (!disposed && generation === loadGeneration) {
-          if (unconfirmed) {
+          if (unconfirmed || (get().journey?.revision ?? 0) > journey.revision) {
             set({ loading: false })
             return
           }

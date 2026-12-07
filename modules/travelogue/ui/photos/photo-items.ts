@@ -10,6 +10,7 @@ export function photoItems(events: JourneySnapshot["events"]) {
         ...photo,
         id: `${entry.id}:${photo.assetId}`,
         eventId: entry.id,
+        stage: entry.stage,
         eventTitle: eventTitle(entry),
         location,
         inherited: photo.location === null,
@@ -20,6 +21,7 @@ export function photoItems(events: JourneySnapshot["events"]) {
     })
   )
 }
-export type PhotoItem = ReturnType<typeof photoItems>[number] & {
+export type PhotoItem = Omit<ReturnType<typeof photoItems>[number], "stage"> & {
+  stage?: JourneySnapshot["events"][number]["stage"]
   journeyTitle?: string
 }

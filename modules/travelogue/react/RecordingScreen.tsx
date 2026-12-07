@@ -41,6 +41,7 @@ export default function RecordingPage({
       Math.abs(lng) <= 180
     return {
       eventId: query.get("event") || undefined,
+      plan: query.get("plan") === "1",
       add: query.get("add") === "1",
       ...(hasCoordinate
         ? {

@@ -2,6 +2,7 @@
 
 import {
   Fragment,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -93,6 +94,23 @@ export default function EventStreamList({
   onInspectUploads: (eventId: string) => void
 }) {
   const selected = useStore(ui, (state) => state.selected)
+  const skippedRevision = useStore(ui, (state) => state.skippedRevision)
+  // Recording actions publish failures to the existing alert above the cards.
+  const arrive = useCallback(
+    (id: string) => {
+      void actions.arrive(id).catch(() => undefined)
+    },
+    [actions]
+  )
+  const skip = useCallback(
+    (id: string) => {
+      void actions
+        .skip(id)
+        .then((revision) => ui.setState({ skippedRevision: revision }))
+        .catch(() => undefined)
+    },
+    [actions, ui]
+  )
   const [sortReset, setSortReset] = useState(0)
   const streamRef = useRef<HTMLDivElement>(null)
   const events = useMemo(() => journey?.events || [], [journey?.events])
@@ -143,6 +161,23 @@ export default function EventStreamList({
               onClick={() => void actions.load()}
             >
               重新读取
+            </Button>
+          </div>
+        )}
+        {isOwner && skippedRevision === journey?.revision && (
+          <div role="status" className="gap-3 py-2 text-sm flex items-center">
+            已跳过计划{" "}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving > 0 || conflict}
+              onClick={() =>
+                void actions.undo(skippedRevision).catch(() => {
+                  /* The store displays the failure. */
+                })
+              }
+            >
+              撤销跳过
             </Button>
           </div>
         )}
@@ -227,6 +262,8 @@ export default function EventStreamList({
                       onSelect={onSelect}
                       onLocate={onLocate}
                       onExpand={onExpand}
+                      onArrive={arrive}
+                      onSkip={skip}
                       onEdit={onEdit}
                       onRemove={onRemove}
                       onRead={onRead}

@@ -37,6 +37,7 @@ export type RecordUpload = Omit<UploadTask, "assetId">
 export type JourneyOpenRequest = {
   eventId?: string
   add?: boolean
+  plan?: boolean
   location?: EventLocation
 }
 
@@ -63,8 +64,13 @@ export interface RecordingSnapshot {
 export interface RecordingActions {
   load(): Promise<void>
   removeEvent(eventId: string): Promise<unknown>
+  arrive(eventId: string): Promise<unknown>
+  skip(eventId: string): Promise<number>
+  undo(revision: number): Promise<unknown>
+  readRevision(revision: number): Promise<JourneySnapshot>
   moveEvent(eventId: string, afterEventId: string | null): Promise<unknown>
   saveJourney(
-    patch: Pick<JourneySnapshot, "title" | "description" | "status">
+    patch: Pick<JourneySnapshot, "title" | "description" | "status">,
+    cleanupRevision?: number
   ): Promise<unknown>
 }

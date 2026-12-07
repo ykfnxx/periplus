@@ -44,7 +44,11 @@ function EventCard({
   onEdit,
   onRemove,
   onRead,
+  onArrive,
+  onSkip,
 }: {
+  onArrive: (id: string) => void
+  onSkip: (id: string) => void
   entry: JourneyEvent
   weather?: Weather | null
   index: number
@@ -128,6 +132,7 @@ function EventCard({
         render={<article />}
         ref={canMove ? ref : undefined}
         id={`record-${entry.id}`}
+        data-stage={entry.stage}
         data-record-id={entry.id}
         data-dragging={isDragging || undefined}
         data-event-category={entry.category || "VISIT"}
@@ -378,6 +383,31 @@ function EventCard({
                 />
               )}
             </>
+          )}
+          {entry.stage === "PLANNED" && (
+            <div className="gap-4 pt-2 text-xs flex items-center text-journal-muted">
+              <span className="sr-only">计划中</span>
+              {canEdit && (
+                <button
+                  type="button"
+                  className="py-1 underline-offset-4 hover:underline"
+                  disabled={moveDisabled}
+                  onClick={() => onArrive(entry.id)}
+                >
+                  已到达
+                </button>
+              )}
+              {canRemove && (
+                <button
+                  type="button"
+                  className="py-1 underline-offset-4 hover:underline"
+                  disabled={moveDisabled}
+                  onClick={() => onSkip(entry.id)}
+                >
+                  跳过
+                </button>
+              )}
+            </div>
           )}
         </div>
       </ContextMenu.Trigger>
