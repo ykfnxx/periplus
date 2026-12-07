@@ -149,7 +149,7 @@ export async function runPlanningTurn(
         })),
       },
       streamFn: dependencies.streamFn,
-      toolExecution: "sequential",
+      toolExecution: "parallel",
       sessionId: input.sessionId,
       prepareRequest: () => {
         abort.signal.throwIfAborted()
@@ -224,7 +224,7 @@ export async function runPlanningTurn(
         })
         if (!event.isError) {
           if (event.toolName === "periplus_get_journey")
-            revision = result.journey.revision
+            revision = Math.max(revision, result.journey.revision)
           if (event.toolName === "periplus_batch_events") {
             revision = result.revision
             if (!result.replayed) {

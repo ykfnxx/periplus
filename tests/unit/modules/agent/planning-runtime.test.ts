@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai"
 import type { StreamFn } from "@earendil-works/pi-agent-core"
+import { Client } from "@modelcontextprotocol/client"
+import { z } from "zod"
+import * as mcp from "@/modules/agent/server/mcp"
+import { planningTransport } from "@/modules/agent/server/planning-runtime/transport"
 import { prisma } from "@/modules/data/db/prisma"
 import {
   createRecordingJourney,
@@ -35,6 +39,14 @@ import {
   add,
   lastTool,
 } from "./planning-fixture"
+
+function gate() {
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
 
 const owner = { userId: `planner-${randomUUID()}`, role: "user" as const }
 const other = { userId: `other-${randomUUID()}`, role: "user" as const }
@@ -135,6 +147,200 @@ describe("built-in planning", () => {
     ])
     expect(session.messages[3].content).toBe("Lunch notes updated.")
     expect(session.messages[3].appliedRevision).toBe(3)
+  })
+
+  it.each(["in_process", "http_mcp"] as const)(
+    "runs independent reads concurrently while serializing writes over %s",
+    async (mode) => {
+      const firstWrite = gate(),
+        secondWrite = gate(),
+        reads = gate()
+      const started = gate(),
+        nextWrite = gate()
+      const calls: string[] = []
+      const execute = async (name: string, args: Record<string, unknown>) => {
+        const label = `${name}:${args.id}`
+        calls.push(label)
+        if (calls.length === 3) started.release()
+        if (label === "write:1") await firstWrite.promise
+        else if (name === "read") await reads.promise
+        else {
+          nextWrite.release()
+          await secondWrite.promise
+        }
+        return { label }
+      }
+      const tools = ["read", "write"].map((name) => ({
+        name,
+        description: name,
+        inputSchema: z.object({ id: z.string() }),
+        outputSchema: z.object({ label: z.string() }),
+        write: name === "write",
+        execute: (args: unknown) =>
+          execute(name, args as Record<string, unknown>),
+      }))
+      vi.spyOn(mcp, "createPlanningTools").mockReturnValue(tools)
+      const close = vi.spyOn(Client.prototype, "close").mockResolvedValue()
+      vi.spyOn(Client.prototype, "connect").mockResolvedValue()
+      vi.spyOn(Client.prototype, "listTools").mockResolvedValue({
+        tools: tools.map((tool) => ({
+          name: tool.name,
+          inputSchema: {
+            type: "object" as const,
+            properties: { id: { type: "string" } },
+            required: ["id"],
+          },
+        })),
+      })
+      vi.spyOn(Client.prototype, "callTool").mockImplementation(
+        async (request) => ({
+          content: [],
+          structuredContent: await execute(request.name, request.arguments!),
+        })
+      )
+      const pending = runPlanningTurn(
+        {
+          context: owner,
+          journeyId: randomUUID(),
+          sessionId: randomUUID(),
+          message: "Read and save",
+          revision: 1,
+          transport:
+            mode === "in_process"
+              ? { mode }
+              : { mode, url: "http://localhost/api/mcp", token: "test" },
+        },
+        scripted(
+          () =>
+            message(
+              [
+                ...call("write", { id: "1" }).content,
+                ...call("read", { id: "1" }).content,
+                ...call("read", { id: "2" }).content,
+                ...call("write", { id: "2" }).content,
+              ],
+              "toolUse"
+            ),
+          () => say("Saved.")
+        )
+      )
+      try {
+        await started.promise
+        expect(calls).toHaveLength(3)
+        expect(calls).toEqual(
+          expect.arrayContaining(["write:1", "read:1", "read:2"])
+        )
+        firstWrite.release()
+        await nextWrite.promise
+        expect(calls.at(-1)).toBe("write:2")
+      } finally {
+        firstWrite.release()
+        secondWrite.release()
+        reads.release()
+      }
+      const result = await pending
+      expect(result.error).toBeNull()
+      expect(result.toolTraces).toHaveLength(4)
+      expect(result.toolTraces.every((trace) => !trace.isError)).toBe(true)
+      if (mode === "http_mcp") expect(close).toHaveBeenCalledOnce()
+    }
+  )
+
+  it("keeps the saved revision when a concurrent older read finishes later", async () => {
+    const journey = await create(),
+      read = gate(),
+      saved = gate()
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Plan",
+        revision: 1,
+        async toolInterceptor(name, _args, next) {
+          if (name === "periplus_get_journey") {
+            const output = await next()
+            read.release()
+            await saved.promise
+            return output
+          }
+          await read.promise
+          return next()
+        },
+        onEvent(event) {
+          if (event.type === "journey_updated") saved.release()
+        },
+      },
+      scripted(
+        () =>
+          message(
+            [
+              ...call("periplus_get_journey", { journeyId: journey.id })
+                .content,
+              ...batch(journey.id, 1, [add("lake")]).content,
+            ],
+            "toolUse"
+          ),
+        () => say("Saved.")
+      )
+    )
+    expect(result.error).toBeNull()
+    expect(result.toolTraces.map((trace) => trace.toolName)).toEqual([
+      "periplus_batch_events",
+      "periplus_get_journey",
+    ])
+    expect(result.appliedRevision).toBe(2)
+    expect(result.revision).toBe(2)
+  })
+
+  it("releases failed HTTP writes and cancels queued writes before dispatch", async () => {
+    vi.spyOn(Client.prototype, "connect").mockResolvedValue()
+    vi.spyOn(Client.prototype, "listTools").mockResolvedValue({ tools: [] })
+    vi.spyOn(Client.prototype, "close").mockResolvedValue()
+    const controller = new AbortController()
+    const transport = await planningTransport(
+      owner,
+      randomUUID(),
+      randomUUID(),
+      { mode: "http_mcp", url: "http://localhost/api/mcp", token: "test" },
+      controller.signal
+    )
+    const failure = new Error("Connection interrupted")
+    const first = gate(),
+      queued = gate()
+    const callTool = vi
+      .spyOn(Client.prototype, "callTool")
+      .mockImplementationOnce(async () => {
+        await first.promise
+        throw failure
+      })
+      .mockResolvedValueOnce({
+        content: [],
+        structuredContent: { saved: true },
+      })
+      .mockImplementationOnce(async () => {
+        await queued.promise
+        return { content: [] }
+      })
+    const one = transport.call("periplus_batch_events", {})
+    const failed = expect(one).rejects.toBe(failure)
+    const two = transport.call("periplus_batch_events", {})
+    first.release()
+    await failed
+    await expect(two).resolves.toMatchObject({
+      result: { saved: true },
+      isError: false,
+    })
+    const three = transport.call("periplus_batch_events", {})
+    await Promise.resolve()
+    const four = transport.call("periplus_batch_events", {})
+    const cancelled = expect(four).rejects.toBeInstanceOf(DOMException)
+    controller.abort()
+    queued.release()
+    await three
+    await cancelled
+    expect(callTool).toHaveBeenCalledTimes(3)
+    await transport.close()
   })
 
   it("rereads after a revision conflict without overwriting the concurrent edit", async () => {
