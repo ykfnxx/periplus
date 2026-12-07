@@ -1,0 +1,525 @@
+// @vitest-environment node
+import { randomUUID } from "node:crypto"
+import { beforeAll, describe, expect, it } from "vitest"
+import { prisma } from "@/modules/data/db/prisma"
+import {
+  createRecordingJourney,
+  getRecordingJourney,
+  mutateRecordingJourney,
+} from "@/modules/data/journeys/recording-service"
+import {
+  getJourneyRevisionSnapshot,
+  RecordedEventProtectedError,
+  JourneyRevisionConflictError,
+} from "@/modules/data/journeys/journey-repository"
+import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
+import {
+  getSharePreview,
+  publishShare,
+  getPublicShare,
+  getSharedAsset,
+} from "@/modules/data/sharing/share-service"
+import {
+  parseStoredJourneySnapshot,
+  type JourneyCommand,
+  type JourneySnapshot,
+} from "@/modules/domain/contracts"
+import { PermissionDeniedError } from "@/modules/auth/server/context"
+
+const owner = {
+  userId: `planning-owner-${randomUUID()}`,
+  role: "user" as const,
+}
+const member = {
+  userId: `planning-member-${randomUUID()}`,
+  role: "user" as const,
+}
+const other = {
+  userId: `planning-other-${randomUUID()}`,
+  role: "user" as const,
+}
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=",
+  "base64"
+)
+beforeAll(async () => {
+  for (const context of [owner, member, other])
+    await prisma.user.create({
+      data: {
+        id: context.userId,
+        email: `${context.userId}@example.test`,
+        name: context.userId,
+      },
+    })
+})
+const create = async () =>
+  (
+    await createRecordingJourney(owner, {
+      title: "Plan",
+      idempotencyKey: randomUUID(),
+    })
+  ).journey
+const write = (
+  journey: JourneySnapshot,
+  command: JourneyCommand,
+  context = owner,
+  key = randomUUID()
+) =>
+  mutateRecordingJourney(context, journey.id, {
+    expectedRevision: journey.revision,
+    idempotencyKey: key,
+    command,
+  })
+const plan = (ref = "start", afterEventId: string | null = null) => ({
+  name: "event.add" as const,
+  clientRef: ref,
+  afterEventId,
+  content: { date: "2026-12-09", title: ref },
+})
+const photo = async (context = owner) =>
+  (
+    await uploadPhotoResource(
+      context,
+      new File([new Uint8Array(png)], "plan.png", { type: "image/png" }),
+      randomUUID(),
+      {}
+    )
+  ).photo
+
+describe("planning domain", () => {
+  it("commits a whole batch with deterministic references, order and replay in one revision", async () => {
+    const initial = await create(),
+      key = randomUUID()
+    const command: JourneyCommand = {
+      name: "journey.batch",
+      operations: [
+        plan("lake"),
+        plan("lunch", "lake"),
+        { name: "event.update", eventId: "lunch", patch: { title: "Cafe" } },
+        { name: "event.move", eventId: "lunch", afterEventId: null },
+      ],
+    }
+    const saved = await write(initial, command, owner, key)
+    expect(saved.journey.revision).toBe(2)
+    expect(saved.journey.events.map((e) => [e.id, e.title, e.stage])).toEqual([
+      [saved.refMap!.lunch, "Cafe", "PLANNED"],
+      [saved.refMap!.lake, "lake", "PLANNED"],
+    ])
+    expect(saved.journey.planBaselineRevision).toBeNull()
+    expect(await write(initial, command, owner, key)).toEqual({
+      ...saved,
+      replayed: true,
+    })
+    await expect(
+      write(
+        initial,
+        { name: "journey.batch", operations: [plan()] },
+        owner,
+        key
+      )
+    ).rejects.toThrow("idempotency")
+    expect(
+      await prisma.journeyRevision.count({ where: { journeyId: initial.id } })
+    ).toBe(2)
+    expect(
+      (
+        await prisma.journeyEvent.findMany({
+          where: { journeyId: initial.id },
+          orderBy: { rank: "asc" },
+        })
+      ).map((e) => [e.id, e.stage])
+    ).toEqual(saved.journey.events.map((e) => [e.id, e.stage]))
+  })
+
+  it("rolls back failed operations and conflicting client references without partial writes", async () => {
+    const initial = await create()
+    for (const operations of [
+      [plan(), plan("last", "missing")],
+      [plan(), plan()],
+    ]) {
+      await expect(
+        write(initial, { name: "journey.batch", operations })
+      ).rejects.toThrow()
+      expect(await getRecordingJourney(owner, initial.id)).toEqual(initial)
+      expect(
+        await prisma.journeyRevision.count({ where: { journeyId: initial.id } })
+      ).toBe(1)
+      expect(
+        await prisma.journeyEvent.count({ where: { journeyId: initial.id } })
+      ).toBe(0)
+    }
+    const saved = await write(initial, {
+      name: "journey.batch",
+      operations: [plan()],
+    })
+    await expect(
+      write(saved.journey, {
+        name: "journey.batch",
+        operations: [plan(saved.refMap!.start)],
+      })
+    ).rejects.toThrow("clientRef")
+  })
+
+  it("requires per-operation recorded consent without bypassing author permissions", async () => {
+    let current = (
+      await write(await create(), {
+        name: "event.add",
+        afterEventId: null,
+        content: { date: "2026-12-09" },
+      })
+    ).journey
+    const eventId = current.events[0].id
+    expect(current.events[0].stage).toBe("RECORDED")
+    for (const operation of [
+      { name: "event.update" as const, eventId, patch: { title: "Changed" } },
+      { name: "event.move" as const, eventId, afterEventId: null },
+      { name: "event.remove" as const, eventId },
+    ])
+      await expect(
+        write(current, {
+          name: "journey.batch",
+          operations: [plan(), operation],
+        })
+      ).rejects.toBeInstanceOf(RecordedEventProtectedError)
+    await expect(
+      write(current, {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.update",
+            eventId,
+            patch: { stage: "PLANNED" },
+            allowRecorded: true,
+          },
+          { name: "event.remove", eventId },
+        ],
+      })
+    ).rejects.toBeInstanceOf(RecordedEventProtectedError)
+    expect((await getRecordingJourney(owner, current.id)).events).toEqual(
+      current.events
+    )
+    await prisma.journeyMember.create({
+      data: { journeyId: current.id, userId: member.userId },
+    })
+    const command: JourneyCommand = {
+      name: "journey.batch",
+      operations: [
+        {
+          name: "event.update",
+          eventId,
+          patch: { title: "Allowed" },
+          allowRecorded: true,
+        },
+      ],
+    }
+    await expect(write(current, command, member)).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    )
+    current = (await write(current, command)).journey
+    expect(current.events[0].title).toBe("Allowed")
+    expect(current.planBaselineRevision).toBeNull()
+  })
+
+  it("records body, photo and receipt edits and pins the preceding plan exactly once", async () => {
+    for (const mode of ["body", "photo", "receipt"] as const) {
+      let current = (
+        await write(await create(), {
+          name: "journey.batch",
+          operations: [plan()],
+        })
+      ).journey
+      const eventId = current.events[0].id
+      const baseline = current.revision
+      let command: JourneyCommand
+      if (mode === "body") {
+        current = (
+          await write(current, {
+            name: "event.update",
+            eventId,
+            patch: { body: "Planning notes", stage: "PLANNED" },
+          })
+        ).journey
+        expect(current.events[0].stage).toBe("PLANNED")
+        command = {
+          name: "event.update",
+          eventId,
+          patch: { body: "We arrived" },
+        }
+      } else {
+        const image = await photo()
+        command =
+          mode === "photo"
+            ? {
+                name: "photos.set",
+                eventId,
+                photos: [{ assetId: image.id, caption: "Here" }],
+                coverAssetId: image.id,
+              }
+            : {
+                name: "receipt.add",
+                eventId,
+                receipt: {
+                  assetId: image.id,
+                  merchant: "Cafe",
+                  date: "2026-12-09",
+                  total: "12.00",
+                  currency: "SGD",
+                  items: [],
+                },
+              }
+      }
+      const pinned = current.revision
+      current = (await write(current, command)).journey
+      expect(current.events[0].stage).toBe("RECORDED")
+      expect(current.planBaselineRevision).toBe(pinned)
+      const history = await getJourneyRevisionSnapshot(
+        owner,
+        current.id,
+        pinned
+      )
+      expect(history!.events[0].stage).toBe("PLANNED")
+      expect(pinned).toBeGreaterThanOrEqual(baseline)
+      current = (
+        await write(current, {
+          name: "journey.update",
+          patch: { status: "ACTIVE" },
+        })
+      ).journey
+      expect(current.planBaselineRevision).toBe(pinned)
+      expect(
+        (await prisma.journey.findUniqueOrThrow({ where: { id: current.id } }))
+          .planBaselineRevision
+      ).toBe(pinned)
+      expect(
+        (
+          await prisma.journeyEvent.findUniqueOrThrow({
+            where: { id: eventId },
+          })
+        ).stage
+      ).toBe("RECORDED")
+    }
+  })
+
+  it("pins ACTIVE transitions and an initial mixed batch to a valid snapshot", async () => {
+    let current = (
+      await write(await create(), {
+        name: "journey.batch",
+        operations: [plan()],
+      })
+    ).journey
+    const baseline = current.revision
+    current = (
+      await write(current, {
+        name: "journey.update",
+        patch: { status: "ACTIVE" },
+      })
+    ).journey
+    expect(current.planBaselineRevision).toBe(baseline)
+    const mixed = (
+      await write(await create(), {
+        name: "journey.batch",
+        operations: [
+          plan(),
+          {
+            ...plan("recorded", "start"),
+            content: { date: "2026-12-09", stage: "RECORDED" },
+          },
+        ],
+      })
+    ).journey
+    expect(mixed.planBaselineRevision).toBe(mixed.revision)
+    expect(
+      await getJourneyRevisionSnapshot(
+        owner,
+        mixed.id,
+        mixed.planBaselineRevision!
+      )
+    ).not.toBeNull()
+  })
+
+  it("restores snapshots as new revisions, preserves indexes and refuses stale or deleted-asset restores", async () => {
+    let current = (
+      await write(await create(), {
+        name: "journey.batch",
+        operations: [plan("first"), plan("second", "first")],
+      })
+    ).journey
+    const image = await photo()
+    current = (
+      await write(current, {
+        name: "photos.set",
+        eventId: current.events[0].id,
+        photos: [{ assetId: image.id, caption: "Arrived" }],
+        coverAssetId: image.id,
+      })
+    ).journey
+    const target = current
+    const rowsBefore = await prisma.journeyRevision.findMany({
+      where: { journeyId: current.id },
+      orderBy: { revision: "asc" },
+    })
+    current = (
+      await write(current, {
+        name: "event.remove",
+        eventId: current.events[0].id,
+      })
+    ).journey
+    expect(
+      await prisma.eventAssetLink.count({ where: { journeyId: current.id } })
+    ).toBe(0)
+    const command: JourneyCommand = {
+      name: "journey.revert",
+      targetRevision: target.revision,
+    }
+    const key = randomUUID(),
+      removed = current
+    const restored = await write(current, command, owner, key)
+    current = restored.journey
+    expect(current.revision).toBe(removed.revision + 1)
+    expect(current.events).toEqual(target.events)
+    expect(current.planBaselineRevision).toBe(target.planBaselineRevision)
+    expect(await write(removed, command, owner, key)).toEqual({
+      ...restored,
+      replayed: true,
+    })
+    await expect(write(removed, command)).rejects.toBeInstanceOf(
+      JourneyRevisionConflictError
+    )
+    expect(
+      (
+        await prisma.journeyEvent.findMany({
+          where: { journeyId: current.id },
+          orderBy: { rank: "asc" },
+        })
+      ).map((e) => [e.id, e.stage])
+    ).toEqual(target.events.map((e) => [e.id, e.stage]))
+    expect(
+      (
+        await prisma.eventAssetLink.findMany({
+          where: { journeyId: current.id },
+        })
+      ).map((x) => x.assetId)
+    ).toEqual([image.id])
+    expect(
+      await prisma.journeyRevision.findMany({
+        where: { journeyId: current.id, revision: { lte: target.revision } },
+        orderBy: { revision: "asc" },
+      })
+    ).toEqual(rowsBefore)
+    current = (
+      await write(current, {
+        name: "event.remove",
+        eventId: current.events[0].id,
+      })
+    ).journey
+    await prisma.asset.update({
+      where: { id: image.id },
+      data: { deletedAt: new Date() },
+    })
+    await expect(write(current, command)).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    )
+    expect((await getRecordingJourney(owner, current.id)).revision).toBe(
+      current.revision
+    )
+    expect(
+      await getJourneyRevisionSnapshot(other, current.id, target.revision)
+    ).toBeNull()
+    await prisma.journeyMember.create({
+      data: { journeyId: current.id, userId: member.userId },
+    })
+    expect(
+      await getJourneyRevisionSnapshot(member, current.id, target.revision)
+    ).not.toBeNull()
+    await expect(write(current, command, member)).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    )
+  })
+
+  it("filters planned content and image access from active shares, while sharing draft plans", async () => {
+    let current = (
+      await write(await create(), {
+        name: "journey.batch",
+        operations: [plan("record"), plan("plan", "record")],
+      })
+    ).journey
+    const images = [await photo(), await photo()]
+    for (let i = 0; i < 2; i++)
+      current = (
+        await write(current, {
+          name: "photos.set",
+          eventId: current.events[i].id,
+          photos: [{ assetId: images[i].id, caption: "Photo" }],
+          coverAssetId: null,
+        })
+      ).journey
+    current = (
+      await write(current, {
+        name: "event.update",
+        eventId: current.events[1].id,
+        patch: { stage: "PLANNED" },
+      })
+    ).journey
+    expect(
+      (await getSharePreview(owner, current.id, false)).document.events
+    ).toHaveLength(2)
+    for (const status of ["ACTIVE", "COMPLETED"] as const) {
+      current = (
+        await write(current, { name: "journey.update", patch: { status } })
+      ).journey
+      const preview = await getSharePreview(owner, current.id, false)
+      expect(preview.document.events.map((e) => e.id)).toEqual([
+        current.events[0].id,
+      ])
+      expect(Object.keys(preview.photoUrls)).toEqual([images[0].id])
+      const published = await publishShare(owner, current.id, {
+        expectedRevision: current.revision,
+        expectedShareVersion: status === "ACTIVE" ? 0 : 1,
+        idempotencyKey: randomUUID(),
+        includeCosts: true,
+      })
+      const token = new URL(published.url!).pathname.split("/").at(-1)!
+      expect((await getPublicShare(token))!.document.events).toHaveLength(1)
+      expect(await getSharedAsset(token, images[1].id)).toBeNull()
+      expect(await getSharedAsset(token, images[0].id)).not.toBeNull()
+    }
+  })
+
+  it("reads legacy JSON without rewriting it and persists session messages with cascade", async () => {
+    const current = (
+      await write(await create(), {
+        name: "event.add",
+        afterEventId: null,
+        content: { date: "2026-12-09" },
+      })
+    ).journey
+    const legacy = JSON.parse(JSON.stringify(current))
+    delete legacy.planBaselineRevision
+    delete legacy.events[0].stage
+    const encoded = JSON.stringify(legacy)
+    const parsed = parseStoredJourneySnapshot(encoded)
+    expect(parsed.planBaselineRevision).toBeNull()
+    expect(parsed.events[0].stage).toBe("RECORDED")
+    expect(JSON.stringify(legacy)).toBe(encoded)
+    const session = await prisma.planningSession.create({
+      data: {
+        journeyId: current.id,
+        userId: owner.userId,
+        messages: {
+          create: {
+            role: "assistant",
+            content: "Plan",
+            toolCallsJson: "[]",
+            appliedRevision: current.revision,
+          },
+        },
+      },
+      include: { messages: true },
+    })
+    expect(session.messages[0].appliedRevision).toBe(current.revision)
+    await prisma.planningSession.delete({ where: { id: session.id } })
+    expect(
+      await prisma.planningMessage.count({ where: { sessionId: session.id } })
+    ).toBe(0)
+  })
+})

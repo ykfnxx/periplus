@@ -19,6 +19,7 @@ import {
   eventInputSchema,
   eventDateSchema,
   EVENT_CATEGORIES,
+  eventStageSchema,
   type JourneyCommand,
   type JourneyEvent,
   type JourneySnapshot,
@@ -31,6 +32,7 @@ import {
 } from "@/modules/data/journeys/recording-service"
 import {
   JourneyInputError,
+  RecordedEventProtectedError,
   JourneyRevisionConflictError,
   JourneyIdempotencyConflictError,
 } from "@/modules/data/journeys/journey-repository"
@@ -65,6 +67,7 @@ const indexSchema = z.object({
   id,
   title: z.string(),
   category: z.enum(EVENT_CATEGORIES),
+  stage: eventStageSchema,
   date: eventDateSchema,
   canEdit: z.boolean(),
   canRemove: z.boolean(),
@@ -75,12 +78,14 @@ const metadataSchema = z.object({
   title: z.string(),
   description: z.string(),
   status: z.enum(["DRAFT", "ACTIVE", "COMPLETED"]),
+  planBaselineRevision: z.number().int().positive().nullable(),
   revision: z.number(),
 })
 const writeOutput = z.object({
   journeyId: id,
   revision: z.number(),
   replayed: z.boolean(),
+  refMap: z.record(z.string(), id).optional(),
   event: eventSchema.optional(),
   eventIndex: z.array(indexSchema),
   journey: metadataSchema,
@@ -112,6 +117,7 @@ function eventIndex(journey: JourneySnapshot) {
     id: event.id,
     title: event.title,
     category: event.category,
+    stage: event.stage,
     date: event.date,
     canEdit: event.canEdit,
     canRemove: event.canRemove,
@@ -124,10 +130,13 @@ function metadata(journey: JourneySnapshot) {
     title: journey.title,
     description: journey.description,
     status: journey.status,
+    planBaselineRevision: journey.planBaselineRevision,
     revision: journey.revision,
   }
 }
 function toolError(error: unknown) {
+  if (error instanceof RecordedEventProtectedError)
+    return { code: "RECORDED_EVENT_PROTECTED", message: error.message }
   if (error instanceof JourneyRevisionConflictError)
     return { code: "REVISION_CONFLICT", message: error.message }
   if (error instanceof JourneyIdempotencyConflictError)
@@ -372,6 +381,16 @@ export function createAgentMcpServer(identity: AgentIdentity) {
   })
   const mutations = [
     [
+      "periplus_batch_events",
+      "journey.batch",
+      "Apply up to 100 ordered journey.update/event.add/update/move/remove operations atomically in one revision. New events default to PLANNED. Give adds a unique clientRef to reference them in later eventId/afterEventId fields; returned refMap contains persisted IDs. Editing, moving or removing RECORDED events requires allowRecorded: true on each operation and explicit user intent. Read the current revision first.",
+    ],
+    [
+      "periplus_revert_revision",
+      "journey.revert",
+      "Restore a previous Journey revision as a new revision; owner access is required. To undo one adjustment, target appliedRevision - 1 with expectedRevision = appliedRevision. A later edit causes REVISION_CONFLICT; never retry by overwriting a newer revision.",
+    ],
+    [
       "periplus_update_journey",
       "journey.update",
       "Update Journey title, description or status.",
@@ -481,6 +500,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
           journeyId,
           revision: result.journey.revision,
           replayed: result.replayed,
+          ...(result.refMap ? { refMap: result.refMap } : {}),
           ...(event ? { event: eventProjection(event) } : {}),
           eventIndex: eventIndex(result.journey),
           journey: metadata(result.journey),

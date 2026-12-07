@@ -15,6 +15,7 @@ const journeyBaseSchema = z
     title: z.string().trim().min(1).max(200),
     description: z.string().max(10_000),
     status: z.enum(["DRAFT", "ACTIVE", "COMPLETED"]),
+    planBaselineRevision: z.number().int().positive().nullable().default(null),
     visibility: z.enum(["PRIVATE", "UNLISTED", "PUBLIC"]),
     // This array is the only writable order. Geography never owns other events.
     events: z.array(journeyEventSchema),

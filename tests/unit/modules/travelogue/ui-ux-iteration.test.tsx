@@ -15,7 +15,10 @@ import type {
   JourneyMutation,
   JourneySnapshot,
 } from "@/modules/domain/contracts"
-import { recordingApi, type RecordingApi } from "@/modules/travelogue/adapters/recording-api-client"
+import {
+  recordingApi,
+  type RecordingApi,
+} from "@/modules/travelogue/adapters/recording-api-client"
 import { publishDraft } from "@/modules/travelogue/application/publish-draft"
 import type { LocalDraft } from "@/modules/travelogue/adapters/draft-indexeddb"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
@@ -37,6 +40,7 @@ function buildEvent(
     title: "默认标题",
     body: "",
     category: "VISIT",
+    stage: "RECORDED",
     date: "2026-10-28",
     time: "09:30",
     timeZone: "Asia/Shanghai",
@@ -60,6 +64,7 @@ function buildJourney(events: JourneyEvent[]): JourneySnapshot {
     title: "深秋江南漫行",
     description: "",
     status: "ACTIVE",
+    planBaselineRevision: null,
     visibility: "PRIVATE",
     createdAt: now,
     updatedAt: now,
@@ -206,7 +211,9 @@ describe("workbench UI/UX iteration", () => {
 
     expect(mealCard).toHaveClass("journal-card-horizontal")
     expect(mealCard.querySelector(".journal-card-cover")).not.toBeNull()
-    expect(within(mealCard as HTMLElement).getByText("用餐")).toBeInTheDocument()
+    expect(
+      within(mealCard as HTMLElement).getByText("用餐")
+    ).toBeInTheDocument()
 
     expect(stayCard).toHaveClass("journal-card-horizontal")
 

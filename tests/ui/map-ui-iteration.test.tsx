@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ComponentProps } from "react"
 import type { JourneyEvent, JourneySnapshot } from "@/modules/domain/contracts"
@@ -33,6 +39,7 @@ function makeEvent(
   return {
     source: { userId: "u1", name: "测试", image: null },
     title: "事件",
+    stage: "RECORDED",
     body: "",
     category: "VISIT",
     date: "2026-10-28",
@@ -57,6 +64,7 @@ const sampleJourney: JourneySnapshot = {
   title: "杭州秋游",
   description: "",
   status: "ACTIVE",
+  planBaselineRevision: null,
   visibility: "PRIVATE",
   createdAt: now,
   updatedAt: now,
@@ -155,7 +163,9 @@ describe("workbench and library map UI interactions", () => {
     const afterLocateFocus = Number(mapEl.dataset.focusId)
 
     // Clicking another card's title opens details AND switches back to ordinary event focus.
-    fireEvent.click(screen.getByRole("button", { name: "展开楼外楼午饭的详情" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "展开楼外楼午饭的详情" })
+    )
     expect(mapEl.dataset.selected).toBe("e-2")
     expect(mapEl.dataset.focusMode).toBe("event")
     expect(Number(mapEl.dataset.focusId)).toBeGreaterThan(afterLocateFocus)
@@ -176,7 +186,9 @@ describe("workbench and library map UI interactions", () => {
       />
     )
 
-    const footer = container.querySelector(".journal-timeline-date") as HTMLElement
+    const footer = container.querySelector(
+      ".journal-timeline-date"
+    ) as HTMLElement
     expect(footer).not.toBeNull()
     const titleEl = footer.querySelector(".journal-timeline-title")
     expect(titleEl).not.toBeNull()
@@ -228,6 +240,7 @@ describe("workbench and library map UI interactions", () => {
             title: "杭州秋游",
             description: "",
             status: "ACTIVE",
+            planBaselineRevision: null,
             visibility: "PRIVATE",
             coverUrl: null,
             eventCount: 2,
@@ -250,7 +263,9 @@ describe("workbench and library map UI interactions", () => {
     const mapEl = await screen.findByTestId("mock-record-map")
     expect(mapEl.dataset.highlightedJourney).toBe("")
 
-    const card = screen.getByRole("button", { name: "杭州秋游" }).closest("article")!
+    const card = screen
+      .getByRole("button", { name: "杭州秋游" })
+      .closest("article")!
     fireEvent.focus(card)
     expect(mapEl.dataset.highlightedJourney).toBe("j-1")
 

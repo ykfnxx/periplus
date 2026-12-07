@@ -68,6 +68,7 @@ model User {
   eventSources       JourneyEvent[]      @relation("EventSourceUser")
   journeyRevisions   JourneyRevision[]   @relation("JourneyUserActor")
   agentGrants        AgentGrant[]
+  planningSessions   PlanningSession[]
 
   @@map("user")
 }
@@ -140,28 +141,35 @@ model Verification {
   @@map("verification")
 }
 
-model Journey {
-  id           String            @id @default(uuid())
-  ownerId      String
-  revision     Int               @default(1)
-  status       JourneyStatus     @default(DRAFT)
-  visibility   JourneyVisibility @default(PRIVATE)
-  title        String
-  description  String?
-  snapshotJson String
-  deletedAt    DateTime?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+enum EventStage {
+  PLANNED
+  RECORDED
+}
 
-  owner       User                @relation("OwnedJourneys", fields: [ownerId], references: [id], onDelete: Restrict)
-  revisions   JourneyRevision[]   @relation("JourneyRevisions")
-  events      JourneyEvent[]      @relation("JourneyEvents")
-  assetLinks  EventAssetLink[]    @relation("JourneyAssetLinks")
-  members     JourneyMember[]
-  invitations JourneyInvitation[]
-  weather     EventWeather[]
-  share       JourneyShare?
-  agentGrants AgentGrant[]
+model Journey {
+  id                   String            @id @default(uuid())
+  ownerId              String
+  revision             Int               @default(1)
+  status               JourneyStatus     @default(DRAFT)
+  visibility           JourneyVisibility @default(PRIVATE)
+  title                String
+  description          String?
+  snapshotJson         String
+  planBaselineRevision Int?
+  deletedAt            DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  owner            User                @relation("OwnedJourneys", fields: [ownerId], references: [id], onDelete: Restrict)
+  revisions        JourneyRevision[]   @relation("JourneyRevisions")
+  events           JourneyEvent[]      @relation("JourneyEvents")
+  assetLinks       EventAssetLink[]    @relation("JourneyAssetLinks")
+  members          JourneyMember[]
+  invitations      JourneyInvitation[]
+  weather          EventWeather[]
+  share            JourneyShare?
+  agentGrants      AgentGrant[]
+  planningSessions PlanningSession[]
 
   @@index([ownerId])
   @@index([deletedAt])
@@ -199,6 +207,7 @@ model JourneyEvent {
   journeyId    String
   rank         Int
   sourceUserId String
+  stage        EventStage       @default(RECORDED)
   journey      Journey          @relation("JourneyEvents", fields: [journeyId], references: [id], onDelete: Restrict)
   source       User             @relation("EventSourceUser", fields: [sourceUserId], references: [id], onDelete: Restrict)
   assetLinks   EventAssetLink[] @relation("EventAssetLinks")
@@ -496,4 +505,30 @@ model OauthConsent {
 model OauthClientAssertion {
   id        String   @id
   expiresAt DateTime
+}
+
+model PlanningSession {
+  id        String            @id @default(uuid())
+  journeyId String
+  userId    String
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  journey   Journey           @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  PlanningMessage[]
+
+  @@index([journeyId, userId])
+}
+
+model PlanningMessage {
+  id              String          @id @default(uuid())
+  sessionId       String
+  role            String
+  content         String
+  toolCallsJson   String?
+  appliedRevision Int?
+  createdAt       DateTime        @default(now())
+  session         PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
 }

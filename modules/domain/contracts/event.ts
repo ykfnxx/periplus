@@ -3,6 +3,9 @@ import { targetDateTimeSchema, targetIdSchema } from "./common"
 import { contributorSchema, receiptSchema } from "./receipts"
 import { TARGET_TRANSPORT_MODES } from "./enums"
 
+export const EVENT_STAGES = ["PLANNED", "RECORDED"] as const
+export const eventStageSchema = z.enum(EVENT_STAGES)
+
 export const EVENT_CATEGORIES = ["VISIT", "MEAL", "STAY", "TRANSIT"] as const
 
 const id = targetIdSchema
@@ -87,6 +90,7 @@ export const eventTransitSchema = z
 export const journeyEventSchema = eventContentSchema
   .extend({
     id,
+    stage: eventStageSchema.default("RECORDED"),
     source: contributorSchema,
     canEdit: z.boolean(),
     canRemove: z.boolean(),

@@ -38,6 +38,14 @@ import {
 } from "@/modules/domain/formatting"
 
 type Tx = Prisma.TransactionClient
+function shareableJourney(journey: JourneySnapshot): JourneySnapshot {
+  return journey.status === "DRAFT"
+    ? journey
+    : {
+        ...journey,
+        events: journey.events.filter((event) => event.stage === "RECORDED"),
+      }
+}
 const photoIds = (journey: JourneySnapshot) => [
   ...new Set(
     journey.events.flatMap((event) =>
@@ -81,7 +89,9 @@ const shareMetaSelect = {
   lastMutationId: true,
   lastMutationSignature: true,
 } as const
-type ShareMeta = Prisma.JourneyShareGetPayload<{ select: typeof shareMetaSelect }>
+type ShareMeta = Prisma.JourneyShareGetPayload<{
+  select: typeof shareMetaSelect
+}>
 
 function status(row: ShareMeta | null, currentRevision: number) {
   return {
@@ -211,7 +221,9 @@ export async function getSharePreview(
   return prisma.$transaction(
     async (tx) => {
       const row = await ownedJourney(context, id, tx)
-      const journey = parseStoredJourneySnapshot(row.snapshotJson)
+      const journey = shareableJourney(
+        parseStoredJourneySnapshot(row.snapshotJson)
+      )
       return {
         includeCosts,
         revision: row.revision,
@@ -258,7 +270,9 @@ export async function publishShare(
     throw new JourneyRevisionConflictError(
       "旅程已有新保存内容，请刷新预览后再发布。"
     )
-  const journey = parseStoredJourneySnapshot(prepared.snapshotJson)
+  const journey = shareableJourney(
+    parseStoredJourneySnapshot(prepared.snapshotJson)
+  )
   if (!journey.events.length)
     throw new JourneyInputError("请先保存至少一条记录。")
   const ids = photoIds(journey)

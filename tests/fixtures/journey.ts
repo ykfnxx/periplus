@@ -5,6 +5,7 @@ const NOW = "2026-10-29T00:00:00.000Z"
 export function eventFixture(id: string, ownerId = "owner"): JourneyEvent {
   return {
     id,
+    stage: "RECORDED",
     title: "",
     body: "",
     category: "VISIT",
@@ -34,6 +35,7 @@ export function journeyFixture(
     title: "一段旅程",
     description: "",
     status: "DRAFT",
+    planBaselineRevision: null,
     visibility: "PRIVATE",
     events: [],
     createdAt: NOW,
