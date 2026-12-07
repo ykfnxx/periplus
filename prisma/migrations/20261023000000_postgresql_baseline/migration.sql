@@ -577,7 +577,7 @@ CREATE TABLE "AgentGrant" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "clientId" TEXT NOT NULL,
-    "journeyId" TEXT NOT NULL,
+    "journeyId" TEXT,
     "authorizationKey" TEXT NOT NULL,
     "scopes" TEXT[],
     "expiresAt" TIMESTAMP(3) NOT NULL,

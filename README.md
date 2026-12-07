@@ -52,6 +52,12 @@ Web 和产品 API 共用 Next.js，默认端口 3001。
 
 `POST /api/assets` 接受二进制流，`Content-Type` 指定 MIME，`X-Upload-Id` 是同一用户重试时保持稳定的幂等键；可选的 `X-File-Name` 使用 URL 编码。返回资源 ID、类型、大小和同源文件 URL。`/api/assets/:id/file` 校验权限并支持单段字节 Range。资源删除为软删除，当前事件引用会阻止删除。
 
+## Agent 无界面接入
+
+通过 OAuth + MCP 让外部 Agent 创建游记、编辑记录、读写照片和账单。授权与建篇分开；创建权限不会自动获得新游记的编辑权限。接入地址为 `https://beta.periplus.cc/api/mcp`。
+
+[接入文档与可执行示例](./docs/agent-access.md) 包含客户端注册、无界面授权、照片上传、账单确认、幂等重试和撤销授权。
+
 ## 常用命令
 
 | 命令                           | 用途             |
