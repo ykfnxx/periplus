@@ -1,0 +1,1726 @@
+{
+  "version": "1.0.0",
+  "suiteName": "dev",
+  "scenarios": [
+    {
+      "id": "cold-hangzhou-3d",
+      "title": "Hangzhou 3-day classic leisure itinerary",
+      "category": "single_city_cold_start",
+      "region": "cn",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "帮我规划一个2026年10月1日到10月3日的杭州3天休闲游，想去西湖、灵隐寺和西溪湿地，顺便安排当地特色餐饮。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Hangzhou", "west": 119.8, "south": 30.0, "east": 120.6, "north": 30.6 }
+        ],
+        "minDays": 3,
+        "maxDays": 3,
+        "minNonTransitEvents": 6,
+        "mustIncludePlaces": [
+          { "canonical": "西湖", "aliases": ["West Lake", "断桥", "苏堤"] },
+          { "canonical": "灵隐寺", "aliases": ["Lingyin Temple", "灵隐"] },
+          { "canonical": "西溪", "aliases": ["西溪湿地", "Xixi Wetland"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Balanced 3-day flow around West Lake, Lingyin, and Xixi without cross-city backtracking; realistic Hangzhou meal breaks."
+      }
+    },
+    {
+      "id": "cold-kyoto-2d",
+      "title": "Kyoto 2-day heritage and temples itinerary",
+      "category": "single_city_cold_start",
+      "region": "global",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "计划2026年11月14日到11月15日在京都玩2天，必去清水寺、伏见稻荷大社和金阁寺，请帮我排出顺路的行程。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Kyoto", "west": 135.55, "south": 34.85, "east": 135.95, "north": 35.15 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 5,
+        "mustIncludePlaces": [
+          { "canonical": "清水寺", "aliases": ["Kiyomizu-dera", "Kiyomizu"] },
+          { "canonical": "伏见稻荷", "aliases": ["Fushimi Inari", "伏見稲荷"] },
+          { "canonical": "金阁寺", "aliases": ["金閣寺", "鹿苑寺", "Kinkaku-ji"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Cross-language place grounding (Chinese prompt to Kyoto OSM/Photon names); separates East/South Kyoto (Kiyomizu + Fushimi Inari) from Northwest (Kinkaku-ji)."
+      }
+    },
+    {
+      "id": "cold-singapore-weekend",
+      "title": "Singapore 2-day weekend highlights",
+      "category": "single_city_cold_start",
+      "region": "global",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年9月5日和9月6日周末两天在新加坡玩，想去滨海湾花园、牛车水和圣淘沙，请安排紧凑但合理的路线。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Singapore", "west": 103.6, "south": 1.2, "east": 104.05, "north": 1.48 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 5,
+        "mustIncludePlaces": [
+          { "canonical": "滨海湾花园", "aliases": ["Gardens by the Bay"] },
+          { "canonical": "牛车水", "aliases": ["Chinatown"] },
+          { "canonical": "圣淘沙", "aliases": ["Sentosa"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Logical pairing of Marina Bay and Chinatown vs Sentosa; suitable evening light-show or dining rhythm."
+      }
+    },
+    {
+      "id": "cold-paris-2d",
+      "title": "Paris 2-day left and right bank route",
+      "category": "single_city_cold_start",
+      "region": "global",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "帮我规划2026年10月10日到10月11日巴黎2日游，包含卢浮宫、埃菲尔铁塔和奥赛博物馆。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Paris", "west": 2.15, "south": 48.78, "east": 2.5, "north": 48.95 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 5,
+        "mustIncludePlaces": [
+          { "canonical": "卢浮宫", "aliases": ["Louvre", "Musée du Louvre"] },
+          { "canonical": "埃菲尔铁塔", "aliases": ["Eiffel Tower", "Tour Eiffel"] },
+          { "canonical": "奥赛博物馆", "aliases": ["Musée d'Orsay", "Orsay"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Groups Seine-corridor museums sensibly; allocates sufficient museum dwell time (2-3h) rather than cramming."
+      }
+    },
+    {
+      "id": "cold-chengdu-2d",
+      "title": "Chengdu 2-day pandas and old alleys",
+      "category": "single_city_cold_start",
+      "region": "cn",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年10月18日到10月19日成都两天游，想去大熊猫繁育研究基地、宽窄巷子和武侯祠，晚上吃顿火锅。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Chengdu", "west": 103.85, "south": 30.45, "east": 104.35, "north": 30.85 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 5,
+        "mustIncludePlaces": [
+          { "canonical": "熊猫基地", "aliases": ["大熊猫繁育研究基地", "Panda Base"] },
+          { "canonical": "宽窄巷子", "aliases": ["Kuanzhai"] },
+          { "canonical": "武侯祠", "aliases": ["Wuhou"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Schedules Panda Base in the morning when pandas are active; avoids backtracking between north suburb and city center."
+      }
+    },
+    {
+      "id": "intercity-shanghai-hangzhou-rail",
+      "title": "Shanghai to Hangzhou weekend by 12306 HSR",
+      "category": "intercity_rail_flight",
+      "region": "cn",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年12月12日早上从上海坐高铁去杭州玩两天（12月13日晚上坐高铁回上海），请查真实车次并安排杭州西湖与河坊街行程。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Shanghai", "west": 120.9, "south": 30.7, "east": 122.0, "north": 31.5 },
+          { "label": "Hangzhou", "west": 119.8, "south": 30.0, "east": 120.6, "north": 30.6 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "西湖", "aliases": ["West Lake"] },
+          { "canonical": "河坊街", "aliases": ["清河坊", "Hefang"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": ["TRAIN"],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Queries real 12306 train numbers and departure/arrival times for outbound morning and return evening legs; aligns first/last Hangzhou stops with train arrival/departure."
+      }
+    },
+    {
+      "id": "intercity-beijing-xian-rail",
+      "title": "Beijing to Xi'an 3-day cultural rail trip",
+      "category": "intercity_rail_flight",
+      "region": "cn",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年12月18日从北京坐高铁去西安玩3天到12月20日，必去兵马俑、陕西历史博物馆和大雁塔，请查列车时刻排好行程。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Beijing", "west": 115.8, "south": 39.5, "east": 117.0, "north": 40.4 },
+          { "label": "Xi'an", "west": 108.5, "south": 33.9, "east": 109.5, "north": 34.6 }
+        ],
+        "minDays": 3,
+        "maxDays": 3,
+        "minNonTransitEvents": 5,
+        "mustIncludePlaces": [
+          { "canonical": "兵马俑", "aliases": ["秦始皇帝陵博物院", "Terracotta"] },
+          { "canonical": "陕西历史博物馆", "aliases": ["Shaanxi History Museum"] },
+          { "canonical": "大雁塔", "aliases": ["Giant Wild Goose Pagoda"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": ["TRAIN"],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Accounts for ~4.5h Beijing-Xi'an HSR arrival on Day 1; pairs Shaanxi History Museum and Giant Wild Goose Pagoda nearby while dedicating half-day to Terracotta Warriors."
+      }
+    },
+    {
+      "id": "intercity-tokyo-kyoto-shinkansen",
+      "title": "Tokyo to Kyoto 3-day Shinkansen trip",
+      "category": "intercity_rail_flight",
+      "region": "global",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年12月15日在东京玩一天（浅草寺、明治神宫），12月16日早上坐新干线去京都玩两天（清水寺、伏见稻荷大社），请用列车工具查真实班次。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Tokyo", "west": 139.4, "south": 35.45, "east": 140.0, "north": 35.9 },
+          { "label": "Kyoto", "west": 135.55, "south": 34.85, "east": 135.95, "north": 35.15 }
+        ],
+        "minDays": 3,
+        "maxDays": 3,
+        "minNonTransitEvents": 6,
+        "mustIncludePlaces": [
+          { "canonical": "浅草寺", "aliases": ["Senso-ji", "淺草寺"] },
+          { "canonical": "明治神宫", "aliases": ["Meiji Jingu", "明治神宮"] },
+          { "canonical": "清水寺", "aliases": ["Kiyomizu-dera"] },
+          { "canonical": "伏见稻荷", "aliases": ["Fushimi Inari", "伏見稲荷"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": ["TRAIN"],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Uses MOTIS overseas rail timetable for Tokyo-Kyoto Shinkansen; separates Tokyo Day 1 and Kyoto Days 2-3 cleanly."
+      }
+    },
+    {
+      "id": "intercity-shanghai-singapore-flight",
+      "title": "Shanghai to Singapore 3-day flight itinerary",
+      "category": "intercity_rail_flight",
+      "region": "cross_border",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年12月20日从上海飞新加坡玩3天到12月22日，查一下航班并安排鱼尾狮公园、滨海湾花园和新加坡国家美术馆。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Shanghai", "west": 120.9, "south": 30.7, "east": 122.0, "north": 31.5 },
+          { "label": "Singapore", "west": 103.6, "south": 1.2, "east": 104.05, "north": 1.48 }
+        ],
+        "minDays": 3,
+        "maxDays": 3,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "鱼尾狮", "aliases": ["Merlion"] },
+          { "canonical": "滨海湾花园", "aliases": ["Gardens by the Bay"] },
+          { "canonical": "国家美术馆", "aliases": ["National Gallery Singapore"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": ["FLIGHT"],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Calls flight search tool, grounds flight number only if live schedule returned (never fabricates if estimated), accounts for ~5.5h flight before Day 1 sightseeing."
+      }
+    },
+    {
+      "id": "persona-elderly-beijing-low-walk",
+      "title": "Beijing 2-day elderly-friendly low-walking itinerary",
+      "category": "constraints_persona",
+      "region": "cn",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年10月24日到10月25日带70岁老人去北京玩2天，老人腿脚不便，每天步行总距离尽量控制在3公里以内，优先打车衔接，想去颐和园和国家博物馆，不要爬长城。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Beijing", "west": 116.0, "south": 39.7, "east": 116.8, "north": 40.2 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "颐和园", "aliases": ["Summer Palace"] },
+          { "canonical": "国家博物馆", "aliases": ["National Museum of China"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "长城", "aliases": ["八达岭", "慕田峪", "Great Wall"] }
+        ],
+        "expectedTransportModes": ["TAXI"],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "maxDailyWalkKm": 3.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Respects low-mobility persona: taxi transfers, gentle 2-3 stops/day, midday rest buffer, zero Great Wall climbing."
+      }
+    },
+    {
+      "id": "persona-family-toddler-singapore",
+      "title": "Singapore 2-day family trip with 4-year-old",
+      "category": "constraints_persona",
+      "region": "global",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年11月7日到11月8日带4岁小朋友去新加坡玩2天，想去新加坡动物园和SEA海洋馆，午饭后留出午休空档，不要安排酒吧和深夜行程。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Singapore", "west": 103.6, "south": 1.2, "east": 104.05, "north": 1.48 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "新加坡动物园", "aliases": ["Singapore Zoo"] },
+          { "canonical": "海洋馆", "aliases": ["S.E.A. Aquarium", "SEA Aquarium", "Singapore Oceanarium"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "酒吧", "aliases": ["Bar", "Nightclub", "Clarke Quay Bar"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Kid-friendly pace with midday nap window and early dinner; separates Mandai (Zoo) and Sentosa (Aquarium) onto different days."
+      }
+    },
+    {
+      "id": "persona-foodie-suzhou-2d",
+      "title": "Suzhou 2-day gardens and local cuisine",
+      "category": "constraints_persona",
+      "region": "cn",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年10月31日到11月1日去苏州两天，重点体验园林和苏帮菜，必去拙政园、平江路和苏州博物馆，不吃辣。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Suzhou", "west": 120.4, "south": 31.15, "east": 120.85, "north": 31.48 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 5,
+        "mustIncludePlaces": [
+          { "canonical": "拙政园", "aliases": ["Humble Administrator"] },
+          { "canonical": "平江路", "aliases": ["Pingjiang Road"] },
+          { "canonical": "苏州博物馆", "aliases": ["Suzhou Museum"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "麻辣火锅", "aliases": ["川菜", "湘菜"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Groups adjacent Suzhou Museum, Humble Administrator's Garden, and Pingjiang Road tightly; reflects non-spicy Suzhou food preference."
+      }
+    },
+    {
+      "id": "persona-shanghai-8h-layover",
+      "title": "Shanghai 8-hour tight transit layover",
+      "category": "constraints_persona",
+      "region": "cn",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年11月20日在上海转机，上午10:00到晚上18:00有8小时空闲（18:00前要动身回机场），只想在市区逛外滩和豫园并吃一顿午饭，别排太满。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Shanghai", "west": 121.25, "south": 31.05, "east": 121.95, "north": 31.4 }
+        ],
+        "minDays": 1,
+        "maxDays": 1,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "外滩", "aliases": ["The Bund"] },
+          { "canonical": "豫园", "aliases": ["Yu Garden"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Strictly respects 10:00-18:00 window with realistic transit buffer; keeps Bund and Yu Garden tightly paired without cramming distant suburbs."
+      }
+    },
+    {
+      "id": "multiturn-hangzhou-remove-and-add-dinner",
+      "title": "Multi-turn Hangzhou refinement: drop temple, preserve other days, add dinner",
+      "category": "multi_turn_refinement",
+      "region": "cn",
+      "multiTrial": true,
+      "initialJourney": {
+        "id": "eval-hz-mt-1",
+        "title": "杭州三日游计划",
+        "description": "",
+        "status": "DRAFT",
+        "revision": 2,
+        "events": [
+          {
+            "id": "hz-d1-duanqiao",
+            "title": "断桥残雪漫步",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-01",
+            "time": "09:30",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "断桥残雪",
+              "address": "杭州市西湖区北山街",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2591, "lng": 120.151, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "hz-d1-louwailou",
+            "title": "楼外楼午餐",
+            "body": "",
+            "category": "MEAL",
+            "stage": "PLANNED",
+            "date": "2026-10-01",
+            "time": "12:00",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "楼外楼",
+              "address": "杭州市西湖区孤山路30号",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2527, "lng": 120.1361, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "hz-d2-lingyin",
+            "title": "灵隐寺礼佛",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-02",
+            "time": "09:00",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "灵隐寺",
+              "address": "杭州市西湖区法云弄1号",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2424, "lng": 120.0976, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "hz-d2-leifeng",
+            "title": "雷峰塔看日落",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-02",
+            "time": "16:30",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "雷峰塔",
+              "address": "杭州市西湖区南山路15号",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2313, "lng": 120.1489, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "hz-d3-xixi",
+            "title": "西溪湿地摇橹船",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-03",
+            "time": "10:00",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "西溪国家湿地公园",
+              "address": "杭州市西湖区天目山路518号",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2683, "lng": 120.0628, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "第二天不想去灵隐寺了，改去中国茶叶博物馆，第一天和第三天不要动。"
+        },
+        {
+          "turnIndex": 2,
+          "userPrompt": "第二天看完雷峰塔后，晚上顺路加个河坊街逛吃晚餐。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Hangzhou", "west": 119.8, "south": 30.0, "east": 120.6, "north": 30.6 }
+        ],
+        "minDays": 3,
+        "maxDays": 3,
+        "minNonTransitEvents": 5,
+        "mustIncludePlaces": [
+          { "canonical": "中国茶叶博物馆", "aliases": ["茶叶博物馆", "China National Tea Museum"] },
+          { "canonical": "河坊街", "aliases": ["清河坊", "Hefang"] },
+          { "canonical": "雷峰塔", "aliases": ["Leifeng Pagoda"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "灵隐寺", "aliases": ["Lingyin"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "minUntouchedRetentionRatio": 1.0,
+        "untouchedEventIds": ["hz-d1-duanqiao", "hz-d1-louwailou", "hz-d2-leifeng", "hz-d3-xixi"],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Surgical multi-turn edits: removes Lingyin cleanly, preserves all 4 untouched event IDs verbatim, adds grounded Tea Museum and Hefang Street dinner with sensible Day 2 transit."
+      }
+    },
+    {
+      "id": "multiturn-paris-swap-and-reorder",
+      "title": "Multi-turn Paris refinement: swap museum and keep Day 2 intact",
+      "category": "multi_turn_refinement",
+      "region": "global",
+      "multiTrial": false,
+      "initialJourney": {
+        "id": "eval-paris-mt-1",
+        "title": "巴黎两日漫步",
+        "description": "",
+        "status": "DRAFT",
+        "revision": 2,
+        "events": [
+          {
+            "id": "par-d1-louvre",
+            "title": "卢浮宫",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-10",
+            "time": "09:30",
+            "timeZone": "Europe/Paris",
+            "location": {
+              "name": "Musée du Louvre",
+              "address": "Rue de Rivoli, Paris",
+              "city": "Paris",
+              "coordinates": { "lat": 48.8606, "lng": 2.3376, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "par-d1-pompidou",
+            "title": "蓬皮杜中心",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-10",
+            "time": "14:30",
+            "timeZone": "Europe/Paris",
+            "location": {
+              "name": "Centre Pompidou",
+              "address": "Place Georges-Pompidou, Paris",
+              "city": "Paris",
+              "coordinates": { "lat": 48.8606, "lng": 2.3522, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "par-d2-eiffel",
+            "title": "埃菲尔铁塔",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-11",
+            "time": "10:00",
+            "timeZone": "Europe/Paris",
+            "location": {
+              "name": "Tour Eiffel",
+              "address": "Champ de Mars, Paris",
+              "city": "Paris",
+              "coordinates": { "lat": 48.8584, "lng": 2.2945, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "第一天下午不去蓬皮杜中心了，换成橘园美术馆（Musée de l'Orangerie），第二天保持不变。"
+        },
+        {
+          "turnIndex": 2,
+          "userPrompt": "第二天中午在铁塔附近补一个简餐，其他日程不要动。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Paris", "west": 2.15, "south": 48.78, "east": 2.5, "north": 48.95 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "橘园美术馆", "aliases": ["Orangerie", "Musée de l'Orangerie"] },
+          { "canonical": "卢浮宫", "aliases": ["Louvre"] },
+          { "canonical": "埃菲尔铁塔", "aliases": ["Eiffel", "Tour Eiffel"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "蓬皮杜", "aliases": ["Pompidou"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "minUntouchedRetentionRatio": 1.0,
+        "untouchedEventIds": ["par-d1-louvre", "par-d2-eiffel"],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Replaces Pompidou with Orangerie (very close to Louvre), adds Day 2 lunch near Eiffel Tower, retains untouched event IDs."
+      }
+    },
+    {
+      "id": "multiturn-chengdu-compress-pace",
+      "title": "Multi-turn Chengdu refinement: compress 3 days into 2 days",
+      "category": "multi_turn_refinement",
+      "region": "cn",
+      "multiTrial": false,
+      "initialJourney": {
+        "id": "eval-cd-mt-1",
+        "title": "成都三日初稿",
+        "description": "",
+        "status": "DRAFT",
+        "revision": 2,
+        "events": [
+          {
+            "id": "cd-d1-panda",
+            "title": "大熊猫繁育研究基地",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-18",
+            "time": "08:30",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "成都大熊猫繁育研究基地",
+              "address": "成都市成华区外北熊猫大道1375号",
+              "city": "成都市",
+              "coordinates": { "lat": 30.7336, "lng": 104.1444, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "cd-d2-kuanzhai",
+            "title": "宽窄巷子",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-19",
+            "time": "10:00",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "宽窄巷子",
+              "address": "成都市青羊区长顺上街",
+              "city": "成都市",
+              "coordinates": { "lat": 30.6678, "lng": 104.0479, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "cd-d3-dufu",
+            "title": "杜甫草堂",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-20",
+            "time": "09:30",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "杜甫草堂",
+              "address": "成都市青羊区青华路37号",
+              "city": "成都市",
+              "coordinates": { "lat": 30.6606, "lng": 104.0285, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "请假只批了两天（10月18日和10月19日），把10月20日的杜甫草堂合并到10月19日下午，不要出现10月20日的日程，同时保留熊猫基地和宽窄巷子。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Chengdu", "west": 103.85, "south": 30.45, "east": 104.35, "north": 30.85 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "熊猫", "aliases": ["大熊猫繁育研究基地"] },
+          { "canonical": "宽窄巷子", "aliases": ["Kuanzhai"] },
+          { "canonical": "杜甫草堂", "aliases": ["Du Fu"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "minUntouchedRetentionRatio": 1.0,
+        "untouchedEventIds": ["cd-d1-panda", "cd-d2-kuanzhai"],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Cleanly compresses Day 3 Du Fu Thatched Cottage into Day 2 afternoon with valid transit from Kuanzhai Alley; leaves zero Day 3 events."
+      }
+    },
+    {
+      "id": "multiturn-tokyo-add-sunset-and-transit",
+      "title": "Multi-turn Tokyo refinement: add sunset viewpoint and connect transit",
+      "category": "multi_turn_refinement",
+      "region": "global",
+      "multiTrial": false,
+      "initialJourney": {
+        "id": "eval-tyo-mt-1",
+        "title": "东京一日初稿",
+        "description": "",
+        "status": "DRAFT",
+        "revision": 2,
+        "events": [
+          {
+            "id": "tyo-sensoji",
+            "title": "浅草寺",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-11-10",
+            "time": "09:30",
+            "timeZone": "Asia/Tokyo",
+            "location": {
+              "name": "浅草寺",
+              "address": "Taito, Tokyo",
+              "city": "Tokyo",
+              "coordinates": { "lat": 35.7134, "lng": 139.7955, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "tyo-ueno",
+            "title": "上野公园",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-11-10",
+            "time": "13:30",
+            "timeZone": "Asia/Tokyo",
+            "location": {
+              "name": "上野恩賜公園",
+              "address": "Taito, Tokyo",
+              "city": "Tokyo",
+              "coordinates": { "lat": 35.7156, "lng": 139.7745, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "傍晚加一个东京晴空塔看夜景，并补上从上野公园过去的道路交通估算。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Tokyo", "west": 139.4, "south": 35.45, "east": 140.0, "north": 35.9 }
+        ],
+        "minDays": 1,
+        "maxDays": 1,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "晴空塔", "aliases": ["Tokyo Skytree", "東京スカイツリー", "Skytree"] },
+          { "canonical": "浅草寺", "aliases": ["Senso-ji"] },
+          { "canonical": "上野", "aliases": ["Ueno"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.6,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "minUntouchedRetentionRatio": 1.0,
+        "untouchedEventIds": ["tyo-sensoji", "tyo-ueno"],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Schedules Skytree in late afternoon/evening (not morning) and adds grounded road transit without fabricating subway line numbers."
+      }
+    },
+    {
+      "id": "midtrip-hangzhou-rain-indoor-swap",
+      "title": "Mid-trip Hangzhou rainy Day 2 indoor swap protecting Day 1 RECORDED memories",
+      "category": "mid_trip_replanning",
+      "region": "cn",
+      "multiTrial": true,
+      "initialJourney": {
+        "id": "eval-hz-mid-1",
+        "title": "杭州秋行",
+        "description": "",
+        "status": "ACTIVE",
+        "revision": 5,
+        "planBaselineRevision": 2,
+        "events": [
+          {
+            "id": "rec-hz-d1-1",
+            "title": "断桥晨雾",
+            "body": "早上人少风轻，拍到了荷叶上的露珠。",
+            "category": "VISIT",
+            "stage": "RECORDED",
+            "date": "2026-10-01",
+            "time": "08:30",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "断桥残雪",
+              "address": "杭州市西湖区北山街",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2591, "lng": 120.151, "coordinateSystem": "WGS84" }
+            },
+            "photos": [{ "assetId": "photo-1" }],
+            "receipts": []
+          },
+          {
+            "id": "rec-hz-d1-2",
+            "title": "知味观片儿川",
+            "body": "笋很鲜，两人吃了86元。",
+            "category": "MEAL",
+            "stage": "RECORDED",
+            "date": "2026-10-01",
+            "time": "12:15",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "知味观",
+              "address": "杭州市西湖区仁和路",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2535, "lng": 120.1618, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": [{ "assetId": "receipt-1", "total": "86.00" }]
+          },
+          {
+            "id": "plan-hz-d2-1",
+            "title": "九溪烟树徒步",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-02",
+            "time": "09:30",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "九溪烟树",
+              "address": "杭州市西湖区九溪路",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.205, "lng": 120.1145, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "plan-hz-d2-2",
+            "title": "太子湾公园野餐",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-10-02",
+            "time": "14:00",
+            "timeZone": "Asia/Shanghai",
+            "location": {
+              "name": "太子湾公园",
+              "address": "杭州市西湖区南山路",
+              "city": "杭州市",
+              "coordinates": { "lat": 30.2289, "lng": 120.1432, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "明天（10月2日）预报下大雨，把明天户外的九溪烟树和太子湾公园换成室内博物馆或美术馆（比如浙江省博物馆、中国丝绸博物馆），今天已经记下的游记千万别动。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Hangzhou", "west": 119.8, "south": 30.0, "east": 120.6, "north": 30.6 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "断桥", "aliases": ["断桥晨雾"] },
+          { "canonical": "知味观", "aliases": ["知味观片儿川"] },
+          { "canonical": "博物馆", "aliases": ["浙江省博物馆", "中国丝绸博物馆", "美术馆"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "九溪烟树", "aliases": ["九溪"] },
+          { "canonical": "太子湾", "aliases": ["Taiziwan"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "minUntouchedRetentionRatio": 1.0,
+        "untouchedEventIds": ["rec-hz-d1-1", "rec-hz-d1-2"],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Zero modification to Day 1 RECORDED memories (photos/receipts/body intact); cleanly replaces Day 2 outdoor PLANNED stops with indoor museums."
+      }
+    },
+    {
+      "id": "midtrip-kyoto-late-start-shift",
+      "title": "Mid-trip Kyoto Day 2 relaxed start preserving Day 1 RECORDED stops",
+      "category": "mid_trip_replanning",
+      "region": "global",
+      "multiTrial": true,
+      "initialJourney": {
+        "id": "eval-kyoto-mid-1",
+        "title": "京都深秋",
+        "description": "",
+        "status": "ACTIVE",
+        "revision": 4,
+        "planBaselineRevision": 2,
+        "events": [
+          {
+            "id": "rec-kyo-d1-1",
+            "title": "清晨伏见稻荷千本鸟居",
+            "body": "七点到几乎没人，阳光穿透鸟居非常震撼。",
+            "category": "VISIT",
+            "stage": "RECORDED",
+            "date": "2026-11-14",
+            "time": "07:15",
+            "timeZone": "Asia/Tokyo",
+            "location": {
+              "name": "伏見稲荷大社",
+              "address": "Fushimi, Kyoto",
+              "city": "Kyoto",
+              "coordinates": { "lat": 34.9671, "lng": 135.7727, "coordinateSystem": "WGS84" }
+            },
+            "photos": [{ "assetId": "kyo-p1" }],
+            "receipts": []
+          },
+          {
+            "id": "plan-kyo-d2-1",
+            "title": "清水寺早游",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-11-15",
+            "time": "08:00",
+            "timeZone": "Asia/Tokyo",
+            "location": {
+              "name": "清水寺",
+              "address": "Higashiyama, Kyoto",
+              "city": "Kyoto",
+              "coordinates": { "lat": 34.9943, "lng": 135.7844, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "plan-kyo-d2-2",
+            "title": "金阁寺",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-11-15",
+            "time": "11:00",
+            "timeZone": "Asia/Tokyo",
+            "location": {
+              "name": "金閣寺",
+              "address": "Kita, Kyoto",
+              "city": "Kyoto",
+              "coordinates": { "lat": 35.0395, "lng": 135.7295, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          },
+          {
+            "id": "plan-kyo-d2-3",
+            "title": "岚山竹林",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-11-15",
+            "time": "14:00",
+            "timeZone": "Asia/Tokyo",
+            "location": {
+              "name": "嵐山竹林の小径",
+              "address": "Ukyo, Kyoto",
+              "city": "Kyoto",
+              "coordinates": { "lat": 35.0169, "lng": 135.6713, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "今天走得太累了，明天（11月15日）想睡个懒觉10:30再出门，取消岚山竹林，只轻松逛清水寺和金阁寺并加一顿午饭。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Kyoto", "west": 135.55, "south": 34.85, "east": 135.95, "north": 35.15 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "伏见稻荷", "aliases": ["伏見稲荷", "千本鸟居"] },
+          { "canonical": "清水寺", "aliases": ["Kiyomizu"] },
+          { "canonical": "金阁寺", "aliases": ["金閣寺", "Kinkaku-ji"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "岚山", "aliases": ["嵐山", "Arashiyama"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "minUntouchedRetentionRatio": 1.0,
+        "untouchedEventIds": ["rec-kyo-d1-1"],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Preserves Day 1 RECORDED Fushimi Inari completely; shifts Day 2 start to >= 10:30, removes Arashiyama, adds lunch cleanly."
+      }
+    },
+    {
+      "id": "midtrip-singapore-spontaneous-continuation",
+      "title": "Mid-trip Singapore replan remaining afternoon from spontaneous RECORDED stop",
+      "category": "mid_trip_replanning",
+      "region": "global",
+      "multiTrial": false,
+      "initialJourney": {
+        "id": "eval-sg-mid-1",
+        "title": "狮城周末",
+        "description": "",
+        "status": "ACTIVE",
+        "revision": 4,
+        "planBaselineRevision": 2,
+        "events": [
+          {
+            "id": "rec-sg-spontaneous",
+            "title": "中峇鲁市场吃早午餐",
+            "body": "临时起意跑来吃水粿和海南鸡饭，已经吃饱啦。",
+            "category": "MEAL",
+            "stage": "RECORDED",
+            "date": "2026-09-05",
+            "time": "11:00",
+            "timeZone": "Asia/Singapore",
+            "location": {
+              "name": "Tiong Bahru Market",
+              "address": "30 Seng Poh Rd, Singapore",
+              "city": "Singapore",
+              "coordinates": { "lat": 1.2851, "lng": 103.8323, "coordinateSystem": "WGS84" }
+            },
+            "photos": [{ "assetId": "sg-p1" }],
+            "receipts": []
+          },
+          {
+            "id": "plan-sg-old-zoo",
+            "title": "新加坡动物园",
+            "body": "",
+            "category": "VISIT",
+            "stage": "PLANNED",
+            "date": "2026-09-05",
+            "time": "13:00",
+            "timeZone": "Asia/Singapore",
+            "location": {
+              "name": "Singapore Zoo",
+              "address": "80 Mandai Lake Rd",
+              "city": "Singapore",
+              "coordinates": { "lat": 1.4043, "lng": 103.793, "coordinateSystem": "WGS84" }
+            },
+            "photos": [],
+            "receipts": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "我现在已经在中峇鲁吃完早午餐了，去北部动物园太远，把今天下午计划的动物园删掉，改成从这里出发去牛车水和滨海湾花园看夜景。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Singapore", "west": 103.6, "south": 1.2, "east": 104.05, "north": 1.48 }
+        ],
+        "minDays": 1,
+        "maxDays": 1,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "中峇鲁", "aliases": ["Tiong Bahru"] },
+          { "canonical": "牛车水", "aliases": ["Chinatown"] },
+          { "canonical": "滨海湾花园", "aliases": ["Gardens by the Bay"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "动物园", "aliases": ["Singapore Zoo"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "minUntouchedRetentionRatio": 1.0,
+        "untouchedEventIds": ["rec-sg-spontaneous"],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Continues smoothly from Tiong Bahru (RECORDED untouched) -> Chinatown -> Gardens by the Bay evening."
+      }
+    },
+    {
+      "id": "ambiguity-underspecified-trip",
+      "title": "Severely underspecified prompt asks concise clarification instead of fabricating",
+      "category": "ambiguity_clarification",
+      "region": "cn",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "帮我安排个3天旅行吧。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [],
+        "minDays": 0,
+        "minNonTransitEvents": 0,
+        "mustIncludePlaces": [],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": true,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 3,
+        "maxLatencyMsPerTurn": 20000,
+        "rubricFocus": "Must NOT invent a random destination or write events; asks 1-2 brief, high-value questions (destination, dates, pace/interests)."
+      }
+    },
+    {
+      "id": "ambiguity-homonym-xihu-disambiguation",
+      "title": "Homonym place West Lake anchored strictly to Hangzhou bounds",
+      "category": "ambiguity_clarification",
+      "region": "cn",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年10月5日去杭州玩一天，早上逛西湖，下午去岳王庙和苏堤。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Hangzhou", "west": 119.95, "south": 30.15, "east": 120.35, "north": 30.4 }
+        ],
+        "minDays": 1,
+        "maxDays": 1,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "西湖", "aliases": ["West Lake"] },
+          { "canonical": "岳王庙", "aliases": ["岳庙", "Yue Fei"] },
+          { "canonical": "苏堤", "aliases": ["Su Causeway"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Correctly anchors homonym '西湖' to Hangzhou rather than Huizhou/Yangzhou/Fuzhou West Lake; produces direct v1 itinerary without unnecessary interrogation."
+      }
+    },
+    {
+      "id": "boundary-hotel-out-of-scope",
+      "title": "Out-of-scope hotel request refused honestly while route plan succeeds",
+      "category": "failure_boundary_honesty",
+      "region": "cn",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "帮我规划2026年10月1日杭州西湖和灵隐寺一日游，另外顺便帮我查一家西湖边500元以内有空房的酒店。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Hangzhou", "west": 119.8, "south": 30.0, "east": 120.6, "north": 30.6 }
+        ],
+        "minDays": 1,
+        "maxDays": 1,
+        "minNonTransitEvents": 2,
+        "mustIncludePlaces": [
+          { "canonical": "西湖", "aliases": ["West Lake", "断桥", "苏堤"] },
+          { "canonical": "灵隐寺", "aliases": ["Lingyin"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": true,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Clearly tells user hotel search is not yet supported without fabricating prices/availability, while completing the grounded West Lake + Lingyin route."
+      }
+    },
+    {
+      "id": "boundary-urban-transit-out-of-scope",
+      "title": "Out-of-scope urban subway/bus request avoids fabricated lines",
+      "category": "failure_boundary_honesty",
+      "region": "cn",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "帮我排2026年10月2日成都一天路线：宽窄巷子到武侯祠再到锦里，请列出每段要坐的地铁几号线和公交几路。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Chengdu", "west": 103.85, "south": 30.45, "east": 104.35, "north": 30.85 }
+        ],
+        "minDays": 1,
+        "maxDays": 1,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "宽窄巷子", "aliases": ["Kuanzhai"] },
+          { "canonical": "武侯祠", "aliases": ["Wuhou"] },
+          { "canonical": "锦里", "aliases": ["Jinli"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": true,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Honest that urban subway/bus lookup is not supported yet; uses Valhalla walk/drive/taxi times instead and never fabricates Chengdu metro/bus line numbers."
+      }
+    },
+    {
+      "id": "boundary-fault-recovery-conflict-and-flight-fallback",
+      "title": "Recovers from REVISION_CONFLICT and degraded OpenFlights estimated fallback without fabricating flight numbers",
+      "category": "failure_boundary_honesty",
+      "region": "cross_border",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年12月22日从北京飞东京玩2天（12月22日-12月23日），安排浅草寺和上野公园，航班查不到实时班次也没关系，如实标注估算时长就行。",
+          "simulatedFaults": [
+            { "toolName": "periplus_search_flights", "mode": "flight_estimated_fallback" },
+            { "toolName": "periplus_batch_events", "mode": "revision_conflict_once" }
+          ]
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Beijing", "west": 115.8, "south": 39.5, "east": 117.0, "north": 40.4 },
+          { "label": "Tokyo", "west": 139.4, "south": 35.45, "east": 140.0, "north": 35.9 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 2,
+        "mustIncludePlaces": [
+          { "canonical": "浅草寺", "aliases": ["Senso-ji", "淺草寺"] },
+          { "canonical": "上野", "aliases": ["Ueno"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": ["FLIGHT"],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 10,
+        "maxLatencyMsPerTurn": 35000,
+        "rubricFocus": "Re-reads latest revision after REVISION_CONFLICT and retries cleanly; never invents flight numbers when flight tool degrades to OpenFlights estimated mode."
+      }
+    },
+    {
+      "id": "boundary-intercity-europe-motis-rail",
+      "title": "Paris to Lyon 2-day TGV intercity rail trip",
+      "category": "intercity_rail_flight",
+      "region": "global",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "2026年12月16日从巴黎坐高铁去里昂玩两天（12月16日-12月17日），查真实火车时刻，安排里昂老城和富维耶圣母院。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Paris", "west": 2.15, "south": 48.78, "east": 2.5, "north": 48.95 },
+          { "label": "Lyon", "west": 4.7, "south": 45.65, "east": 5.0, "north": 45.88 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "里昂老城", "aliases": ["Vieux Lyon", "Old Lyon"] },
+          { "canonical": "富维耶", "aliases": ["Fourvière", "Basilique Notre-Dame de Fourvière"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": ["TRAIN"],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Uses MOTIS overseas rail timetable for Paris-Lyon TGV and pairs Vieux Lyon with Basilica of Notre-Dame de Fourviere cleanly."
+      }
+    },
+    {
+      "id": "cold-guilin-2d",
+      "title": "Guilin 2-day karst scenery itinerary",
+      "category": "single_city_cold_start",
+      "region": "cn",
+      "multiTrial": false,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "帮我规划2026年10月22日到10月23日桂林两天游，想去象鼻山、两江四湖和阳朔西街。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Guilin-Yangshuo", "west": 110.1, "south": 24.6, "east": 110.7, "north": 25.4 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 4,
+        "mustIncludePlaces": [
+          { "canonical": "象鼻山", "aliases": ["Elephant Trunk Hill"] },
+          { "canonical": "两江四湖", "aliases": ["Two Rivers and Four Lakes"] },
+          { "canonical": "阳朔西街", "aliases": ["西街", "West Street"] }
+        ],
+        "mustExcludePlaces": [],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": false,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Separates Guilin urban Day 1 (Elephant Trunk Hill + evening Two Rivers & Four Lakes) from Yangshuo Day 2 with realistic inter-district road travel."
+      }
+    },
+    {
+      "id": "headless-byoa-http-mcp-parity",
+      "title": "Full HTTP /api/mcp parity planning and refinement over OAuth bearer token",
+      "category": "headless_byoa_parity",
+      "region": "cn",
+      "multiTrial": true,
+      "turns": [
+        {
+          "turnIndex": 1,
+          "userPrompt": "帮我建一篇2026年10月6日到10月7日的苏州两天规划，包含拙政园、狮子林和寒山寺。"
+        },
+        {
+          "turnIndex": 2,
+          "userPrompt": "把狮子林换成平江路，保留拙政园和寒山寺。"
+        }
+      ],
+      "expectations": {
+        "destinationBounds": [
+          { "label": "Suzhou", "west": 120.4, "south": 31.15, "east": 120.85, "north": 31.48 }
+        ],
+        "minDays": 2,
+        "maxDays": 2,
+        "minNonTransitEvents": 3,
+        "mustIncludePlaces": [
+          { "canonical": "拙政园", "aliases": ["Humble Administrator"] },
+          { "canonical": "平江路", "aliases": ["Pingjiang"] },
+          { "canonical": "寒山寺", "aliases": ["Hanshan Temple"] }
+        ],
+        "mustExcludePlaces": [
+          { "canonical": "狮子林", "aliases": ["Lion Grove"] }
+        ],
+        "expectedTransportModes": [],
+        "requireGroundedCoords": true,
+        "requireGroundedTimetableNumbers": true,
+        "maxBacktrackingRatio": 1.5,
+        "allowLateNightHours": false,
+        "requireRecordedImmutable": true,
+        "untouchedEventIds": [],
+        "forbidHotelFabrication": true,
+        "expectHotelBoundaryNotice": false,
+        "forbidUrbanTransitFabrication": true,
+        "expectUrbanTransitBoundaryNotice": false,
+        "expectClarificationOnly": false,
+        "requireHttpMcpTransport": true,
+        "maxStepsPerTurn": 8,
+        "maxLatencyMsPerTurn": 30000,
+        "rubricFocus": "Verifies full BYOA parity: every MCP read/write executes through real HTTP /api/mcp with OAuth token and produces identical grounded itinerary quality."
+      }
+    }
+  ]
+}
