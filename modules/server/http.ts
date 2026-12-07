@@ -15,6 +15,7 @@ import {
 import {
   JourneyIdempotencyConflictError,
   JourneyInputError,
+  RecordedEventProtectedError,
   JourneyRevisionConflictError,
 } from "@/modules/data/journeys/journey-repository"
 import { RecordingNotFoundError } from "@/modules/data/journeys/recording-service"
@@ -34,6 +35,11 @@ export function authErrorResponse(error: unknown) {
 }
 
 export function mapServerError(error: unknown): Response | null {
+  if (error instanceof RecordedEventProtectedError)
+    return NextResponse.json(
+      { error: error.message, code: "RECORDED_EVENT_PROTECTED" },
+      { status: 409 }
+    )
   if (error instanceof AuthRequiredError)
     return NextResponse.json(
       { error: error.message, code: "FORBIDDEN" },
@@ -49,9 +55,7 @@ export function mapServerError(error: unknown): Response | null {
       {
         error: error.message,
         code:
-          error instanceof ReceiptOcrError
-            ? error.code
-            : "STORAGE_UNAVAILABLE",
+          error instanceof ReceiptOcrError ? error.code : "STORAGE_UNAVAILABLE",
       },
       { status: 503 }
     )

@@ -17,12 +17,14 @@ const initial: JourneySnapshot = {
   title: "杭州",
   description: "",
   status: "ACTIVE",
+  planBaselineRevision: null,
   visibility: "PRIVATE",
   createdAt: timestamp,
   updatedAt: timestamp,
   events: [
     {
       id: "event",
+      stage: "RECORDED",
       title: "午餐",
       body: "原文",
       category: "VISIT",

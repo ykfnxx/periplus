@@ -70,6 +70,7 @@ async function main() {
     role: "OWNER",
     revision: 1,
     status: "DRAFT",
+    planBaselineRevision: null,
     visibility: "PRIVATE",
     title: "杭州慢游",
     description: "一份手动记录的示例游记",

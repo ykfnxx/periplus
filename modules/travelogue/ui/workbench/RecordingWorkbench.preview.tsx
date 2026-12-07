@@ -28,7 +28,11 @@ const previewEvents = [
       name: "孤山路",
       address: "杭州",
       city: "杭州",
-      coordinates: { lng: 120.145, lat: 30.253, coordinateSystem: "WGS84" as const },
+      coordinates: {
+        lng: 120.145,
+        lat: 30.253,
+        coordinateSystem: "WGS84" as const,
+      },
     },
   },
   {
@@ -108,12 +112,16 @@ export default function RecordingWorkbenchPreview({
           onClose={onClose}
           onPickLocation={async () => {
             const location = await onPickLocation(draft.location)
-            if (location !== undefined) setDraft((current) => ({ ...current, location }))
+            if (location !== undefined)
+              setDraft((current) => ({ ...current, location }))
           }}
           onPickTransitLocation={async (which) => {
             const locationKey = `${which}Location` as const
             const nameKey = `${which}Name` as const
-            const location = await onPickLocation(draft.transit![locationKey] ?? null, which)
+            const location = await onPickLocation(
+              draft.transit![locationKey] ?? null,
+              which
+            )
             if (location === undefined) return
             setDraft((current) => ({
               ...current,
@@ -243,6 +251,7 @@ export default function RecordingWorkbenchPreview({
           title: journey.title,
           description: journey.description,
           status: journey.status,
+          planBaselineRevision: journey.planBaselineRevision,
           visibility: journey.visibility,
           coverUrl: null,
           eventCount: journey.events.length,
@@ -256,12 +265,17 @@ export default function RecordingWorkbenchPreview({
       onOpenJourney={() => {}}
       onBack={() => {}}
       mapPreview={({ picking, placePin }) => (
-        <div aria-label="预览地图" className="relative h-full w-full bg-map-land">
+        <div
+          aria-label="预览地图"
+          className="relative h-full w-full bg-map-land"
+        >
           {picking && (
             <button
               type="button"
-              className="absolute left-[62%] top-1/3 -translate-x-1/2 rounded-full bg-journal-card px-3 py-1 text-sm text-journal-ink shadow-journal-card"
-              onClick={() => placePin({ lat: 30.2608, lng: 120.1503 }, "断桥残雪")}
+              className="px-3 py-1 text-sm absolute top-1/3 left-[62%] -translate-x-1/2 rounded-full bg-journal-card text-journal-ink shadow-journal-card"
+              onClick={() =>
+                placePin({ lat: 30.2608, lng: 120.1503 }, "断桥残雪")
+              }
             >
               断桥残雪
             </button>

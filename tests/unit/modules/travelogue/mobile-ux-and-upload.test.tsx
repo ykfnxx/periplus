@@ -34,6 +34,7 @@ function makeEvent(overrides: Partial<JourneyEvent> = {}): JourneyEvent {
     title: "西湖漫步",
     body: "雨后沿湖散步。",
     category: "VISIT",
+    stage: "RECORDED",
     date: "2026-11-14",
     time: "10:00",
     timeZone: "Asia/Shanghai",
@@ -57,6 +58,7 @@ function makeJourney(events: JourneyEvent[]): JourneySnapshot {
     title: "杭州三日游",
     description: "",
     status: "ACTIVE",
+    planBaselineRevision: null,
     visibility: "PRIVATE",
     createdAt: now,
     updatedAt: now,
@@ -220,7 +222,9 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
 
   it("reports upload progress and concise failure reasons across store, PhotoPanel, and EventComposer", async () => {
     const journey = makeJourney([makeEvent()])
-    let onProgressRef: ((p: { loaded: number; total: number; percent: number }) => void) | undefined
+    let onProgressRef:
+      | ((p: { loaded: number; total: number; percent: number }) => void)
+      | undefined
     let rejectUpload!: (error: Error) => void
 
     const store = createRecordingStore("j-1", {
@@ -272,7 +276,10 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
         }}
       />
     )
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "64")
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "64"
+    )
     expect(screen.getByRole("status")).toHaveTextContent("正在上传 64%")
 
     await act(async () => {
@@ -349,7 +356,13 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
       responseText = JSON.stringify({ id: "photo-1" })
       timeout = 0
       upload: {
-        onprogress: ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null
+        onprogress:
+          | ((event: {
+              lengthComputable: boolean
+              loaded: number
+              total: number
+            }) => void)
+          | null
         onload: (() => void) | null
       } = { onprogress: null, onload: null }
       onload: (() => void) | null = null
@@ -367,8 +380,16 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
             this.ontimeout?.()
             return
           }
-          this.upload.onprogress?.({ lengthComputable: true, loaded: 25, total: 100 })
-          this.upload.onprogress?.({ lengthComputable: true, loaded: 80, total: 100 })
+          this.upload.onprogress?.({
+            lengthComputable: true,
+            loaded: 25,
+            total: 100,
+          })
+          this.upload.onprogress?.({
+            lengthComputable: true,
+            loaded: 80,
+            total: 100,
+          })
           this.upload.onload?.()
           this.onload?.()
         })

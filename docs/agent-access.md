@@ -234,6 +234,60 @@ After an uncertain write, replay identical arguments and the same key. After
 request with a new key and current revision. Do not blindly replace a newer
 photo list or increment the version without reading it.
 
+## Planning batches and revision undo
+
+`periplus_batch_events` uses the existing Journey write grant and accepts
+`journeyId`, `expectedRevision`, `idempotencyKey`, and 1–100 ordered `operations`.
+Operations are `journey.update`, `event.add`, `event.update`, `event.move`, and
+`event.remove`, with the same fields as the individual commands. One batch
+commits one revision; any invalid operation rolls back the entire batch.
+
+Save a request such as this in `batch.json`, replacing the Journey ID and revision:
+
+```json
+{
+  "journeyId": "<journey-id>",
+  "expectedRevision": 1,
+  "idempotencyKey": "plan-day-1",
+  "operations": [
+    {"name":"event.add","clientRef":"lake","afterEventId":null,"content":{"date":"2026-12-09","category":"VISIT","title":"West Lake"}},
+    {"name":"event.add","clientRef":"lunch","afterEventId":"lake","content":{"date":"2026-12-09","category":"MEAL","title":"Lunch"}}
+  ]
+}
+```
+
+```bash
+node scripts/agent-client.mjs call --origin "$ORIGIN" \
+  --tokens edit.tokens.json --name periplus_batch_events --args-file batch.json
+```
+
+Adds default to `PLANNED`. A unique `clientRef` may be referenced by later
+`eventId` or `afterEventId` fields in the same batch. The response's `refMap`
+contains their saved IDs. Existing events expose `stage`; Journey metadata
+exposes `planBaselineRevision`. Ordinary manual additions remain `RECORDED`.
+Photo attachment, receipt recording, or a user's nonempty body edit records a
+planned event automatically; Agent-authored planning text does not.
+
+Updating, moving or removing a recorded event in a batch returns
+`RECORDED_EVENT_PROTECTED` unless that operation explicitly sets
+`allowRecorded: true`. Use this only when the user specifically requests that
+recorded edit. Author permissions still apply; this flag does not grant access
+to another member's content.
+
+To undo a batch at revision N, the owner calls `periplus_revert_revision` with
+`targetRevision: N-1`, `expectedRevision: N`, and a new idempotency key. This
+creates revision N+1 and preserves the history. Later edits cause
+`REVISION_CONFLICT`; do not overwrite them by blindly changing expectedRevision.
+Deleted historical image assets cannot be restored. User-session clients can
+read a historical snapshot at `GET /api/journeys/{id}/revisions/{revision}`;
+only current members and owners have access.
+
+When a plan first becomes active or recorded, `planBaselineRevision` pins its
+previous plan revision (or the first valid planning revision when both are
+created together). It stays pinned across subsequent edits and undo. Sharing an
+ACTIVE or COMPLETED Journey includes only recorded events and their photos;
+DRAFT plans remain shareable in full.
+
 ## Headless consent and revocation APIs
 
 These endpoints require the user's real login session, not an Agent bearer
@@ -285,7 +339,9 @@ The `20261207000000_agent_creation_grants` migration makes
 `AgentGrant.journeyId` nullable for creation grants without changing existing
 grants. The standard `prisma migrate deploy` step applies it on both fresh and
 existing databases before the new application starts; no manual database edit
-is required. The original baseline remains unchanged.
+is required. The planning feature branch extends the fresh-development baseline; use a fresh
+isolated database for this branch. Its planning schema is not an existing-site
+upgrade migration.
 
 Sharing, invitations, cross-Journey maps, weather, offline browser drafts and
 account administration are not exposed through these Agent tools.

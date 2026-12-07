@@ -19,6 +19,7 @@ function makeAtlas(...journeys: JourneySnapshot[]): JourneyAtlas {
       title: journey.title,
       description: journey.description,
       status: journey.status,
+      planBaselineRevision: journey.planBaselineRevision,
       visibility: journey.visibility,
       createdAt: journey.createdAt,
       updatedAt: journey.updatedAt,

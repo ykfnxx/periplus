@@ -40,7 +40,8 @@ export async function assertJourneyCommandAccess(
   const deny = () => {
     throw new PermissionDeniedError("Members may change only their own content")
   }
-  if (command.name === "journey.update") deny()
+  if (command.name === "journey.update" || command.name === "journey.revert")
+    deny()
   const event =
     "eventId" in command
       ? journey.events.find((event) => event.id === command.eventId)

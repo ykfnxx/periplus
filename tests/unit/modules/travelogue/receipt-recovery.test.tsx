@@ -35,6 +35,7 @@ function savedJourney(): JourneySnapshot {
     title: "杭州慢游",
     description: "",
     status: "ACTIVE",
+    planBaselineRevision: null,
     visibility: "PRIVATE",
     createdAt: now,
     updatedAt: now,
@@ -45,6 +46,7 @@ function savedJourney(): JourneySnapshot {
         title: "喝茶",
         body: "",
         category: "VISIT",
+        stage: "RECORDED",
         date: "2026-10-28",
         time: null,
         timeZone: null,
@@ -239,9 +241,7 @@ describe("receipt recovery", () => {
           mapPreview={<div>地图</div>}
         />
       )
-      fireEvent.click(
-        screen.getByRole("button", { name: "展开茶馆开销明细" })
-      )
+      fireEvent.click(screen.getByRole("button", { name: "展开茶馆开销明细" }))
       fireEvent.click(
         screen.getByRole("button", { name: "查看茶馆的账单详情" })
       )

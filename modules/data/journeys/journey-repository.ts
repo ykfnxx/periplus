@@ -31,6 +31,12 @@ export class JourneyInputError extends Error {
     this.name = "JourneyInputError"
   }
 }
+export class RecordedEventProtectedError extends Error {
+  constructor(eventId: string) {
+    super(`Recorded event ${eventId} requires explicit allowRecorded`)
+    this.name = "RecordedEventProtectedError"
+  }
+}
 export class JourneyRevisionConflictError extends Error {
   constructor(message = "Journey was updated by another request") {
     super(message)
@@ -92,6 +98,7 @@ function indexChanged(before: JourneySnapshot, after: JourneySnapshot) {
     const next = after.events[i]!
     if (
       prev.id !== next.id ||
+      prev.stage !== next.stage ||
       prev.source.userId !== next.source.userId ||
       prev.photos.length !== next.photos.length ||
       prev.receipts.length !== next.receipts.length
@@ -270,6 +277,7 @@ async function persistIndex(
       journeyId: journey.id,
       rank,
       sourceUserId: event.source.userId,
+      stage: event.stage,
     })),
   })
   const links = journey.events.flatMap((event) => [
@@ -296,7 +304,8 @@ async function validateSourcesAndAssets(
   tx: Tx,
   context: AuthContext,
   before: JourneySnapshot | undefined,
-  after: JourneySnapshot
+  after: JourneySnapshot,
+  restoring = false
 ): Promise<void> {
   const beforeOwnerByAsset = new Map<string, string>()
   if (before) {
@@ -347,7 +356,7 @@ async function validateSourcesAndAssets(
     const previous = previousEvents.get(event.id)
     if (
       (previous && event.source.userId !== previous.source.userId) ||
-      (!previous && event.source.userId !== context.userId)
+      (!previous && !restoring && event.source.userId !== context.userId)
     )
       throw new PermissionDeniedError(
         "Event source is immutable and server assigned"
@@ -365,7 +374,8 @@ async function validateSourcesAndAssets(
         !asset ||
         asset.deletedAt ||
         asset.kind !== "IMAGE" ||
-        (!isAdmin(context) &&
+        (!restoring &&
+          !isAdmin(context) &&
           asset.ownerId !== context.userId &&
           previousOwner === undefined)
       )
@@ -384,7 +394,8 @@ async function writeRevision(
   context: AuthContext,
   write: JourneyRevisionWrite,
   before?: JourneySnapshot,
-  parentRevisionId?: string
+  parentRevisionId?: string,
+  restoring = false
 ) {
   const journey = canonicalJourney(write.journey)
   if (
@@ -396,7 +407,7 @@ async function writeRevision(
     throw new JourneyInputError("Journey identity and next revision must match")
   if (!before && journey.revision !== 1)
     throw new JourneyInputError("New Journey starts at revision 1")
-  await validateSourcesAndAssets(tx, context, before, journey)
+  await validateSourcesAndAssets(tx, context, before, journey, restoring)
   const resolvedParentId = before
     ? (parentRevisionId ??
       (
@@ -421,6 +432,7 @@ async function writeRevision(
         title: journey.title,
         description: journey.description,
         status: journey.status,
+        planBaselineRevision: journey.planBaselineRevision,
         visibility: journey.visibility,
         snapshotJson: serializedSnapshot,
         createdAt: new Date(journey.createdAt),
@@ -452,6 +464,7 @@ async function writeRevision(
         title: journey.title,
         description: journey.description,
         status: journey.status,
+        planBaselineRevision: journey.planBaselineRevision,
         visibility: journey.visibility,
         snapshotJson: serializedSnapshot,
         updatedAt: new Date(journey.updatedAt),
@@ -591,7 +604,12 @@ export async function commitJourney(
     const replay = revisions.find(
       (item) => item.idempotencyKey === write.idempotencyKey
     )
-    if (replay && replay.snapshotJson && replay.patchJson && replay.inversePatchJson) {
+    if (
+      replay &&
+      replay.snapshotJson &&
+      replay.patchJson &&
+      replay.inversePatchJson
+    ) {
       const revision = mapRevision({
         ...replay,
         snapshotJson: replay.snapshotJson,
@@ -609,7 +627,9 @@ export async function commitJourney(
       throw new JourneyRevisionConflictError()
     const before = parseStoredJourneySnapshot(row.snapshotJson)
     await assertJourneyCommandAccess(tx, context, before, command)
-    const parentId = revisions.find((item) => item.revision === row.revision)?.id
+    const parentId = revisions.find(
+      (item) => item.revision === row.revision
+    )?.id
     return writeRevision(tx, context, write, before, parentId)
   }
   return prisma.$transaction(run)
@@ -626,10 +646,11 @@ export async function mutateJourneyTransaction(
     tx: Tx,
     next: JourneySnapshot,
     now: string
-  ) => Promise<string | undefined>
+  ) => Promise<{ eventId?: string; refMap?: Record<string, string> }>
 ): Promise<{
   journey: JourneySnapshot
   eventId?: string
+  refMap?: Record<string, string>
   replayed: boolean
 } | null> {
   const run = async (tx: Tx) => {
@@ -644,14 +665,23 @@ export async function mutateJourneyTransaction(
     const replay = revisions.find(
       (item) => item.idempotencyKey === request.idempotencyKey
     )
-    if (replay && replay.snapshotJson && replay.patchJson && replay.inversePatchJson) {
+    if (
+      replay &&
+      replay.snapshotJson &&
+      replay.patchJson &&
+      replay.inversePatchJson
+    ) {
       const revision = mapRevision({
         ...replay,
         snapshotJson: replay.snapshotJson,
         patchJson: replay.patchJson,
         inversePatchJson: replay.inversePatchJson,
       })
-      const patch = revision.patch as { request: unknown; eventId?: string }[]
+      const patch = revision.patch as {
+        request: unknown
+        eventId?: string
+        refMap?: Record<string, string>
+      }[]
       if (
         revision.actor.userId !== context.userId ||
         JSON.stringify(patch[0]?.request) !== JSON.stringify(request)
@@ -660,6 +690,7 @@ export async function mutateJourneyTransaction(
       return {
         journey: await presentJourney(context, revision.snapshot, tx),
         ...(patch[0]?.eventId ? { eventId: patch[0].eventId } : {}),
+        ...(patch[0]?.refMap ? { refMap: patch[0].refMap } : {}),
         replayed: true,
       }
     }
@@ -672,8 +703,26 @@ export async function mutateJourneyTransaction(
     const now = new Date(
       Math.max(Date.now(), Date.parse(before.updatedAt) + 1)
     ).toISOString()
-    const eventId = await reduce(tx, next, now)
-    const parentId = revisions.find((item) => item.revision === row.revision)?.id
+    const details = await reduce(tx, next, now)
+    const hadPlan = before.events.some((event) => event.stage === "PLANNED")
+    const hasPlan = next.events.some((event) => event.stage === "PLANNED")
+    const priorStages = new Map(
+      before.events.map((event) => [event.id, event.stage])
+    )
+    if (
+      next.planBaselineRevision === null &&
+      (hadPlan || hasPlan) &&
+      ((before.status !== "ACTIVE" && next.status === "ACTIVE") ||
+        next.events.some(
+          (event) =>
+            event.stage === "RECORDED" &&
+            priorStages.get(event.id) !== "RECORDED"
+        ))
+    )
+      next.planBaselineRevision = hadPlan ? before.revision : next.revision
+    const parentId = revisions.find(
+      (item) => item.revision === row.revision
+    )?.id
     const saved = await writeRevision(
       tx,
       context,
@@ -681,15 +730,16 @@ export async function mutateJourneyTransaction(
         journey: next,
         operation: request.command.name,
         idempotencyKey: request.idempotencyKey,
-        patch: [{ request, ...(eventId ? { eventId } : {}) }],
+        patch: [{ request, ...details }],
         inversePatch: [],
       },
       before,
-      parentId
+      parentId,
+      request.command.name === "journey.revert"
     )
     return {
       journey: await presentJourney(context, saved, tx),
-      ...(eventId ? { eventId } : {}),
+      ...details,
       replayed: false,
     }
   }
@@ -711,4 +761,24 @@ export async function getJourneyRevisionByIdempotencyKey(
     where: { journeyId_idempotencyKey: { journeyId: id, idempotencyKey } },
   })
   return row ? mapRevision(row) : null
+}
+
+export async function getJourneyRevisionSnapshot(
+  context: AuthContext,
+  journeyId: string,
+  revision: number
+) {
+  if (
+    !(await prisma.journey.findFirst({
+      where: { id: journeyId, deletedAt: null, ...journeyReadScope(context) },
+      select: { id: true },
+    }))
+  )
+    return null
+  const row = await prisma.journeyRevision.findUnique({
+    where: { journeyId_revision: { journeyId, revision } },
+  })
+  return row
+    ? presentJourney(context, parseStoredJourneySnapshot(row.snapshotJson))
+    : null
 }

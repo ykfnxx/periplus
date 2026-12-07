@@ -29,6 +29,7 @@ const journey: JourneySnapshot = {
   title: "杭州",
   description: "",
   status: "ACTIVE",
+  planBaselineRevision: null,
   visibility: "PRIVATE",
   events: [],
   createdAt: "2026-11-14T00:00:00Z",

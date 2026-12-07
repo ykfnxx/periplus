@@ -1,10 +1,8 @@
-import type {
-  JourneyEvent,
-  JourneySnapshot,
-} from "@/modules/domain/contracts"
+import type { JourneyEvent, JourneySnapshot } from "@/modules/domain/contracts"
 export const previewImage = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#dfe6e3"/><path d="M0 330L200 130L420 370L600 180L800 320V500H0" fill="#4a7c59"/><circle cx="600" cy="90" r="45" fill="#d4a574"/></svg>')}`
 export const previewEvent: JourneyEvent = {
   id: "preview-event",
+  stage: "RECORDED",
   title: "西湖漫步",
   body: "雨后沿湖散步，在长椅上停了一会儿。",
   category: "VISIT",
@@ -43,6 +41,7 @@ export const previewJourney: JourneySnapshot = {
   title: "杭州三日游",
   description: "慢慢走过城市",
   status: "ACTIVE",
+  planBaselineRevision: null,
   visibility: "PRIVATE",
   events: [previewEvent],
   createdAt: previewEvent.createdAt,
