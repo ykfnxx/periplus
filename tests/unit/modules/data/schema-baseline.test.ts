@@ -43,6 +43,48 @@ async function saved() {
   return journey
 }
 describe("fresh PostgreSQL single-event baseline", () => {
+  it("upgrades existing Journey grants and permits separate creation grants", async () => {
+    await saved()
+    await client.query(
+      `INSERT INTO "AgentGrant"("id","userId","clientId","journeyId","authorizationKey","scopes","expiresAt")
+       VALUES ('existing','owner','client','journey','existing-key',ARRAY['journey:read'],now()+interval '30 days')`
+    )
+    const before = (
+      await client.query('SELECT * FROM "AgentGrant" WHERE id = $1', [
+        "existing",
+      ])
+    ).rows[0]
+    expect(
+      (
+        await client.query(
+          "SELECT is_nullable FROM information_schema.columns WHERE table_schema=$1 AND table_name='AgentGrant' AND column_name='journeyId'",
+          [schema]
+        )
+      ).rows[0].is_nullable
+    ).toBe("NO")
+    await client.query(
+      readFileSync(
+        "prisma/migrations/20261207000000_agent_creation_grants/migration.sql",
+        "utf8"
+      )
+    )
+    expect(
+      (
+        await client.query('SELECT * FROM "AgentGrant" WHERE id = $1', [
+          "existing",
+        ])
+      ).rows[0]
+    ).toEqual(before)
+    await client.query(
+      `INSERT INTO "AgentGrant"("id","userId","clientId","journeyId","authorizationKey","scopes","expiresAt")
+       VALUES ('creation','owner','client',NULL,'creation-key',ARRAY['journey:create'],now()+interval '30 days')`
+    )
+    expect(
+      (await client.query('SELECT count(*)::int AS count FROM "Journey"'))
+        .rows[0].count
+    ).toBe(1)
+  })
+
   it("has no old container, graph link or type detail tables", async () => {
     const rows = (
       await client.query(

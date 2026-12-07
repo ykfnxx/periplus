@@ -15,7 +15,6 @@ import {
   journeyCommandSchema,
   journeyCreateSchema,
   receiptExtractionSchema,
-  MAX_PHOTO_CAPTION_LENGTH,
   journeyEventSchema,
   eventInputSchema,
   eventDateSchema,
@@ -400,7 +399,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     [
       "periplus_set_event_photos",
       "photos.set",
-      "Replace ONE event's COMPLETE ordered photo membership. Preserve photos you are not detaching; coverAssetId must belong to the submitted list.",
+      "Replace ONE event's COMPLETE ordered photo membership. Preserve photos you are not detaching; coverAssetId must belong to the submitted list. New or edited captions allow at most 100 characters; preserve longer existing captions unchanged.",
     ],
     [
       "periplus_update_photo",
@@ -439,19 +438,6 @@ export function createAgentMcpServer(identity: AgentIdentity) {
           date: eventDateSchema,
           category: z.enum(EVENT_CATEGORIES),
         }),
-      })
-    if (commandName === "photos.set")
-      input = input.extend({
-        photos: z
-          .array(
-            z
-              .object({
-                assetId: id,
-                caption: z.string().max(MAX_PHOTO_CAPTION_LENGTH),
-              })
-              .strict()
-          )
-          .max(100),
       })
     if (commandName === "event.update")
       input = input.extend({

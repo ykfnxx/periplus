@@ -38,7 +38,7 @@ it created a Journey. Authorize the returned Journey ID separately before writin
 A Journey token cannot create additional Journeys.
 
 An administrator can register the example using their login session with
-`POST /api/auth/admin/oauth2/create-client` (JSON, application `Origin`):
+`POST /api/auth/oauth2/create-client` (JSON, application `Origin`):
 
 ```json
 {
@@ -47,14 +47,15 @@ An administrator can register the example using their login session with
   "token_endpoint_auth_method": "none",
   "redirect_uris": ["http://localhost:49871/callback"],
   "grant_types": ["authorization_code", "refresh_token"],
-  "scope": "journey:create journey:read journey:write photos:upload offline_access",
-  "resources": ["<origin>/api/mcp"]
+  "scope": "journey:create journey:read journey:write photos:upload offline_access"
 }
 ```
 
-Use the response's `client_id`; replace `<origin>` with the actual server origin.
+Use the response's `client_id`. The server assigns its configured default MCP
+resource; do not send a `resources` field to this HTTP endpoint. The
+`adminCreateOAuthClient` API is server-only and has no public HTTP route.
 Registration permits the client to request scopes; only the user's later consent
-grants access. Ordinary users cannot register clients through this admin endpoint.
+grants access. The configured client-registration privilege requires an administrator.
 
 ## Runnable Node client
 
@@ -158,8 +159,11 @@ signed file URL. Reading requires a current photo or receipt association with
 the authorized Journey: an upload alone does not make an image readable here.
 
 `periplus_set_event_photos` replaces the event's **complete ordered photo list**.
-Read it first and preserve other photos. Omitting a photo detaches it. Captions
-accept at most 100 characters; a non-null cover must appear in the submitted list.
+Read it first and preserve other photos. Omitting a photo detaches it. New or
+edited captions accept at most 100 characters. When replacing the full photo
+list, preserve historical longer captions unchanged; the shared write service
+rejects oversized new or edited values. A non-null cover must appear in the
+submitted list.
 Uploads accept JPEG, PNG, WebP or GIF, at most 64 MiB. Reuse the same `uploadId`
 and bytes after a lost response; the upload is stored once. Staged uploads from
 another grant cannot be attached.
@@ -265,17 +269,18 @@ npm run test:unit -- --run tests/unit/modules/agent/external-agent.test.ts
 ```
 
 The executable example was verified against an isolated production build on the
-development server: sign-in, PKCE, creation consent with zero Journeys, creation
+development server: administrator client registration through the public HTTP
+endpoint, sign-in, PKCE, creation consent with zero Journeys, creation
 and replay, separate editing consent, event/photo writes, image bytes, manual
 receipt readback, and rotating refresh. OCR success/failure used mocked provider
 responses in the Agent tests. This does not assert a Beta write or live OCR test;
 Beta runs only features included in its deployed commit.
 
-The schema allows `AgentGrant.journeyId` to be null for creation grants.
-Following the repository's fresh-development-baseline convention, this change
-updates the baseline SQL. An existing database must have this column made
-nullable before this version serves creation grants; deploying an image alone
-does not update an already-applied baseline.
+The `20261207000000_agent_creation_grants` migration makes
+`AgentGrant.journeyId` nullable for creation grants without changing existing
+grants. The standard `prisma migrate deploy` step applies it on both fresh and
+existing databases before the new application starts; no manual database edit
+is required. The original baseline remains unchanged.
 
 Sharing, invitations, cross-Journey maps, weather, offline browser drafts and
 account administration are not exposed through these Agent tools.
