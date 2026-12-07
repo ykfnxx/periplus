@@ -7,7 +7,7 @@ import { agentIssuer, agentResource } from "./oauth"
 
 export async function authenticateAgent(
   request: Request,
-  required: readonly AgentScope[] = ["journey:read"]
+  required: readonly (AgentScope | "journey:create")[] = []
 ) {
   const origin = request.headers.get("origin")
   if (origin && origin !== new URL(agentResource).origin) {

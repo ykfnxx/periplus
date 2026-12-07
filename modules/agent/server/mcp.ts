@@ -13,6 +13,8 @@ import { z } from "zod"
 import { targetDateTimeSchema } from "@/modules/domain/contracts/common"
 import {
   journeyCommandSchema,
+  journeyCreateSchema,
+  receiptExtractionSchema,
   journeyEventSchema,
   eventInputSchema,
   eventDateSchema,
@@ -22,6 +24,7 @@ import {
   type JourneySnapshot,
 } from "@/modules/domain/contracts"
 import {
+  createRecordingJourney,
   getRecordingJourney,
   mutateRecordingJourney,
   RecordingNotFoundError,
@@ -32,6 +35,16 @@ import {
   JourneyIdempotencyConflictError,
 } from "@/modules/data/journeys/journey-repository"
 import { PermissionDeniedError } from "@/modules/auth/server/context"
+import { getAgentPhoto } from "./photos"
+import { assetOperator } from "@/modules/data/assets/object-storage"
+import {
+  AssetInputError,
+  AssetStorageError,
+} from "@/modules/data/assets/asset-contract"
+import {
+  extractReceipt,
+  ReceiptOcrError,
+} from "@/modules/data/receipts/receipt-extraction"
 import { AgentAuthorizationError } from "../contracts"
 import { type AgentIdentity } from "./access"
 import { agentResource } from "./oauth"
@@ -42,10 +55,12 @@ const agentEventInput = eventInputSchema
 const photoSchema = z
   .object(journeyEventSchema.shape.photos.element.shape)
   .omit({ url: true })
-const eventSchema = z
-  .object(journeyEventSchema.shape)
-  .omit({ receipts: true })
-  .extend({ photos: z.array(photoSchema) })
+const eventSchema = z.object(journeyEventSchema.shape).extend({
+  photos: z.array(photoSchema),
+  receipts: z.array(
+    journeyEventSchema.shape.receipts.element.omit({ url: true })
+  ),
+})
 const indexSchema = z.object({
   id,
   title: z.string(),
@@ -80,9 +95,12 @@ const errorSchema = z.object({
 
 function eventProjection(event: JourneyEvent) {
   const { receipts, photos, ...fields } = event
-  void receipts
   return {
     ...fields,
+    receipts: receipts.map(({ url, ...receipt }) => {
+      void url
+      return receipt
+    }),
     photos: photos.map(({ url, ...photo }) => {
       void url
       return photo
@@ -121,7 +139,11 @@ function toolError(error: unknown) {
     error instanceof AgentAuthorizationError
   )
     return { code: "FORBIDDEN", message: error.message }
-  if (error instanceof JourneyInputError)
+  if (error instanceof ReceiptOcrError)
+    return { code: error.code, message: error.message }
+  if (error instanceof AssetStorageError)
+    return { code: "STORAGE_UNAVAILABLE", message: error.message }
+  if (error instanceof JourneyInputError || error instanceof AssetInputError)
     return { code: "INVALID_INPUT", message: error.message }
   if (error instanceof z.ZodError)
     return {
@@ -141,10 +163,10 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     { name: "periplus", version: "1.0.0" },
     {
       instructions:
-        "Edit only the authorized Journey. Read its current revision before writing. Dates do not control event order. Replay an uncertain write with the identical idempotencyKey and arguments, then read latest state. Upload images with multipart POST /api/agent/v1/journeys/{journeyId}/photos using file and uploadId and the same OAuth token, then attach assetId with periplus_set_event_photos. Never invent provider hotels, coordinates or resolved routes.",
+        "Create a Journey only when the user requests it and journey:create is granted. Creation does not authorize editing: obtain a separate Journey grant before writing content. Edit only the authorized Journey. Read its current revision before writing. Dates do not control event order. Replay an uncertain write with the identical idempotencyKey and arguments, then read latest state. Upload images with multipart POST /api/agent/v1/journeys/{journeyId}/photos using file and uploadId and the same OAuth token, then attach assetId with periplus_set_event_photos. Never invent provider hotels, coordinates or resolved routes.",
     }
   )
-  const definitions: (Tool & { write: boolean })[] = []
+  const definitions: (Tool & { scope: string })[] = []
   async function read(journeyId: string) {
     if (journeyId !== identity.grant.journeyId)
       throw new RecordingNotFoundError()
@@ -156,7 +178,8 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     inputSchema: I,
     successSchema: O,
     action: (input: z.output<I>) => Promise<z.output<O>>,
-    write = false
+    write = false,
+    scope = write ? "journey:write" : "journey:read"
   ) {
     const outputJson = {
       type: "object" as const,
@@ -175,7 +198,9 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     const outputSchema = fromJsonSchema(outputJson as JsonSchemaType)
     const annotations = {
       readOnlyHint: !write,
-      destructiveHint: write && name !== "periplus_create_event",
+      destructiveHint:
+        write &&
+        !["periplus_create_event", "periplus_create_journey"].includes(name),
       idempotentHint: true,
       openWorldHint: false,
     }
@@ -211,7 +236,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
         inputSchema,
         outputSchema,
         annotations,
-        scopeChallenge: write ? requireScopes("journey:write") : undefined,
+        scopeChallenge: requireScopes(scope),
       },
       callback as ToolCallback<I>
     )
@@ -221,7 +246,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
       inputSchema: server.toolInputSchemaJson(name) as Tool["inputSchema"],
       outputSchema: outputJson as Tool["outputSchema"],
       annotations,
-      write,
+      scope,
     })
   }
   register(
@@ -229,7 +254,11 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     "List the single authorized Journey.",
     z.object({}).strict(),
     z.object({ journeys: z.array(metadataSchema) }),
-    async () => ({ journeys: [metadata(await read(identity.grant.journeyId))] })
+    async () => ({
+      journeys: identity.grant.journeyId
+        ? [metadata(await read(identity.grant.journeyId))]
+        : [],
+    })
   )
   register(
     "periplus_get_journey",
@@ -243,7 +272,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
   )
   register(
     "periplus_get_event",
-    "Read an event and its complete photo membership. File bytes and receipts are omitted.",
+    "Read an event, confirmed receipts and complete photo membership. Use periplus_get_photo for image content.",
     readInput.extend({ eventId: id }),
     z.object({ journeyId: id, revision: z.number(), event: eventSchema }),
     async ({ journeyId, eventId }) => {
@@ -257,6 +286,90 @@ export function createAgentMcpServer(identity: AgentIdentity) {
       }
     }
   )
+  register(
+    "periplus_create_journey",
+    "Create a private Journey only on the user's request. Requires journey:create; authorization alone creates nothing. Obtain a separate Journey grant to edit it.",
+    journeyCreateSchema,
+    z.object({ journey: metadataSchema, replayed: z.boolean() }),
+    async (input) => {
+      const key = createHash("sha256")
+        .update(JSON.stringify([identity.grant.id, input.idempotencyKey]))
+        .digest("hex")
+      const result = await createRecordingJourney(identity.context, {
+        ...input,
+        idempotencyKey: `agent-${key}`,
+      })
+      return { journey: metadata(result.journey), replayed: result.replayed }
+    },
+    true,
+    "journey:create"
+  )
+  register(
+    "periplus_extract_receipt",
+    "Read OCR candidates from a linked image or this grant's staged upload. Does not save a receipt. Confirm fields before periplus_add_receipt; manual fields work when OCR is unavailable.",
+    readInput.extend({ assetId: id }),
+    receiptExtractionSchema,
+    async ({ journeyId, assetId }) => {
+      await getAgentPhoto(identity, journeyId, assetId, true)
+      return extractReceipt(identity.context, { assetId })
+    }
+  )
+  const photoInput = readInput.extend({ assetId: id })
+  const photoDescription =
+    "Read image bytes for a photo or receipt already linked to the authorized Journey."
+  const photoAnnotations = {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  }
+  server.registerTool(
+    "periplus_get_photo",
+    {
+      description: photoDescription,
+      inputSchema: photoInput,
+      annotations: photoAnnotations,
+      scopeChallenge: requireScopes("journey:read"),
+    },
+    async ({ journeyId, assetId }) => {
+      try {
+        const asset = await getAgentPhoto(identity, journeyId, assetId)
+        let bytes: Buffer
+        try {
+          bytes = await assetOperator().read(asset.storageKey)
+        } catch {
+          throw new AssetStorageError()
+        }
+        return {
+          resultType: "complete",
+          content: [
+            {
+              type: "image",
+              data: bytes.toString("base64"),
+              mimeType: asset.mimeType,
+            },
+          ],
+        }
+      } catch (error) {
+        const structuredContent = toolError(error)
+        return {
+          resultType: "complete",
+          isError: true,
+          content: [{ type: "text", text: structuredContent.message }],
+          structuredContent,
+        }
+      }
+    }
+  )
+  definitions.push({
+    name: "periplus_get_photo",
+    description: photoDescription,
+    inputSchema: server.toolInputSchemaJson(
+      "periplus_get_photo"
+    ) as Tool["inputSchema"],
+    annotations: photoAnnotations,
+    scope: "journey:read",
+  })
   const mutations = [
     [
       "periplus_update_journey",
@@ -286,7 +399,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     [
       "periplus_set_event_photos",
       "photos.set",
-      "Replace ONE event's COMPLETE ordered photo membership. Preserve photos you are not detaching; coverAssetId must belong to the submitted list.",
+      "Replace ONE event's COMPLETE ordered photo membership. Preserve photos you are not detaching; coverAssetId must belong to the submitted list. New or edited captions allow at most 100 characters; preserve longer existing captions unchanged.",
     ],
     [
       "periplus_update_photo",
@@ -298,19 +411,27 @@ export function createAgentMcpServer(identity: AgentIdentity) {
       "photo.move",
       "Move a photo between two events within this Journey.",
     ],
+    [
+      "periplus_add_receipt",
+      "receipt.add",
+      "Save confirmed receipt fields and image to an event. OCR is optional; amounts are decimal strings.",
+    ],
+    [
+      "periplus_update_receipt",
+      "receipt.update",
+      "Replace confirmed receipt fields, subject to existing author permissions.",
+    ],
+    [
+      "periplus_remove_receipt",
+      "receipt.remove",
+      "Remove a receipt from an event, subject to existing author permissions.",
+    ],
   ] as const
   for (const [name, commandName, description] of mutations) {
     const commandSchema = journeyCommandSchema.options.find(
       (option) => option.shape.name.value === commandName
     )!
-    let input: z.ZodObject = (commandSchema as z.ZodObject)
-      .omit({ name: true })
-      .extend({
-        journeyId: id,
-        expectedRevision: z.number().int().nonnegative(),
-        idempotencyKey: id,
-      })
-      .strict()
+    let input: z.ZodObject = (commandSchema as z.ZodObject).omit({ name: true })
     if (commandName === "event.add")
       input = input.omit({ receipt: true }).extend({
         content: agentEventInput.extend({
@@ -328,7 +449,14 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     register(
       name,
       description,
-      input,
+      z
+        .object({
+          ...input.shape,
+          journeyId: id,
+          expectedRevision: z.number().int().nonnegative(),
+          idempotencyKey: id,
+        })
+        .strict(),
       writeOutput,
       async (args) => {
         const { journeyId, expectedRevision, idempotencyKey, ...fields } = args
@@ -364,11 +492,9 @@ export function createAgentMcpServer(identity: AgentIdentity) {
   // Keep write handlers registered for scope challenges, while hiding them from read-only discovery.
   server.server.setRequestHandler("tools/list", () => ({
     tools: definitions
-      .filter(
-        (tool) => !tool.write || identity.scopes.includes("journey:write")
-      )
-      .map(({ write, ...tool }) => {
-        void write
+      .filter((tool) => identity.scopes.includes(tool.scope))
+      .map(({ scope, ...tool }) => {
+        void scope
         return tool
       }),
   }))

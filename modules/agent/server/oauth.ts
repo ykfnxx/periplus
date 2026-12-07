@@ -22,7 +22,7 @@ export const agentIssuer = new URL(
   "/api/auth",
   periplusServerConfig.app.baseUrl
 ).href
-export const oauthScopes = [...AGENT_SCOPES, "offline_access"]
+export const oauthScopes = [...AGENT_SCOPES, "journey:create", "offline_access"]
 
 async function flowGrant(userId: string) {
   const state = await getOAuthProviderState()
@@ -61,6 +61,7 @@ export const agentOAuthOptions = {
   accessTokenExpiresIn: 15 * 60,
   refreshTokenExpiresIn: 30 * 24 * 60 * 60,
   resources: [{ identifier: agentResource, allowedScopes: oauthScopes }],
+  resourceSeedMode: "merge",
   clientRegistrationDefaultResources: [agentResource],
   clientRegistrationDefaultScopes: oauthScopes,
   clientPrivileges: async ({ user }) => user?.role === "admin",

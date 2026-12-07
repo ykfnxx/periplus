@@ -1,11 +1,17 @@
 // @vitest-environment node
+import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/api/mcp/route"
+import { createJourney } from "@/modules/data/journeys/journey-repository"
+import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
+import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import { registrationCode } from "@/tests/fixtures/registration"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client"
+import { betterAuth } from "better-auth"
+import { oauthProvider } from "@better-auth/oauth-provider"
 import { auth } from "@/modules/auth/server/auth"
 import { prisma } from "@/modules/data/db/prisma"
 import {
@@ -21,14 +27,22 @@ import { authenticateAgent } from "@/modules/agent/server/access"
 import { authorizationKey } from "@/modules/agent/server/grants"
 import {
   agentIssuer,
+  agentOAuthOptions,
   agentResource,
   oauthScopes,
 } from "@/modules/agent/server/oauth"
 import { POST as mcp } from "@/app/api/mcp/route"
+import { GET as download } from "@/app/api/agent/v1/journeys/[journeyId]/photos/[assetId]/route"
+import { POST as authorizeCreation } from "@/app/api/agent/authorize-creation/route"
+import {
+  DELETE as revokeCreation,
+  GET as listCreation,
+} from "@/app/api/agent/creation-grants/route"
 import { POST as upload } from "@/app/api/agent/v1/journeys/[journeyId]/photos/route"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 
 const origin = new URL(agentResource).origin
+const journeyScopes = oauthScopes.filter((scope) => scope !== "journey:create")
 let owner: { userId: string; role: "user" }, member: typeof owner
 let ownerCookie: string, memberCookie: string, clientId: string
 const png = Buffer.from(
@@ -113,7 +127,7 @@ async function tokens(form: Record<string, string>) {
 async function authorize(
   target: JourneySnapshot,
   cookie = ownerCookie,
-  scopes = oauthScopes
+  scopes = journeyScopes
 ) {
   const flow = await begin(cookie, scopes)
   const result = await authorizeAgent(
@@ -210,6 +224,613 @@ beforeAll(async () => {
 }, 30000)
 
 describe("external Agent authorization and editing", () => {
+  it("advertises creation permission in protected resource discovery", async () => {
+    const metadata = await protectedResource().json()
+    expect(metadata.scopes_supported).toEqual(oauthScopes)
+    expect(metadata.scopes_supported).toContain("journey:create")
+  })
+
+  it("preserves unchanged historical captions through MCP membership writes while rejecting oversized edits", async () => {
+    const { photo } = await uploadPhotoResource(
+      owner,
+      new File([new Uint8Array(png)], "historical.png", { type: "image/png" }),
+      randomUUID(),
+      {}
+    )
+    const event = eventFixture(randomUUID(), owner.userId)
+    const caption = "旧".repeat(160)
+    event.photos = [
+      {
+        assetId: photo.id,
+        url: photo.url,
+        source: event.source,
+        canEdit: true,
+        caption,
+        location: null,
+        isCover: false,
+      },
+    ]
+    const snapshot = journeyFixture(owner.userId, randomUUID())
+    snapshot.events = [event]
+    await createJourney(owner, {
+      journey: snapshot,
+      operation: "fixture.caption",
+      idempotencyKey: randomUUID(),
+      patch: [],
+      inversePatch: [],
+    })
+    const access = await authorize(snapshot),
+      client = await connect(access.access_token)
+    const added = await (await sendPhoto(access.access_token, snapshot)).json()
+    const args = {
+      journeyId: snapshot.id,
+      eventId: event.id,
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      photos: [
+        { assetId: added.assetId, caption: "新增" },
+        { assetId: photo.id, caption },
+      ],
+      coverAssetId: photo.id,
+    }
+    try {
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_set_event_photos",
+            arguments: {
+              ...args,
+              idempotencyKey: randomUUID(),
+              photos: [
+                { assetId: added.assetId, caption: "x".repeat(101) },
+                { assetId: photo.id, caption },
+              ],
+            },
+          })
+        ).structuredContent
+      ).toMatchObject({ code: "INVALID_INPUT" })
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_set_event_photos",
+            arguments: args,
+          })
+        ).isError
+      ).not.toBe(true)
+      const reordered = {
+        ...args,
+        expectedRevision: 2,
+        idempotencyKey: randomUUID(),
+        photos: [...args.photos].reverse(),
+        coverAssetId: added.assetId,
+      }
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_set_event_photos",
+            arguments: reordered,
+          })
+        ).isError
+      ).not.toBe(true)
+      const saved = await getRecordingJourney(owner, snapshot.id)
+      expect(
+        saved.events[0].photos.map((item) => [
+          item.assetId,
+          item.caption,
+          item.isCover,
+        ])
+      ).toEqual([
+        [photo.id, caption, false],
+        [added.assetId, "新增", true],
+      ])
+      for (const assetId of [photo.id, added.assetId]) {
+        const invalid = await client.callTool({
+          name: "periplus_set_event_photos",
+          arguments: {
+            ...reordered,
+            expectedRevision: 3,
+            idempotencyKey: randomUUID(),
+            photos: reordered.photos.map((item) =>
+              item.assetId === assetId
+                ? { ...item, caption: "x".repeat(101) }
+                : item
+            ),
+          },
+        })
+        expect(invalid.structuredContent).toMatchObject({
+          code: "INVALID_INPUT",
+        })
+      }
+      expect((await getRecordingJourney(owner, snapshot.id)).revision).toBe(3)
+    } finally {
+      await client.close()
+    }
+  }, 15000)
+
+  it("upgrades persisted resource scopes at the same origin without broadening existing clients or grants", async () => {
+    const oldClient = await auth.api.adminCreateOAuthClient({
+      headers: cookies(ownerCookie),
+      body: {
+        client_name: "Existing integration",
+        application_type: "native",
+        token_endpoint_auth_method: "none",
+        redirect_uris: ["http://localhost:49871/callback"],
+        grant_types: ["authorization_code", "refresh_token"],
+        scope: journeyScopes.join(" "),
+        resources: [agentResource],
+      },
+    })
+    const currentClientId = clientId
+    clientId = oldClient.client_id!
+    let oldAccess: Awaited<ReturnType<typeof authorize>>
+    try {
+      oldAccess = await authorize(await journey())
+    } finally {
+      clientId = currentClientId
+    }
+    const oldRegistration = await prisma.oauthClient.findUniqueOrThrow({
+      where: { clientId: oldClient.client_id! },
+    })
+    const oldGrant = await prisma.agentGrant.findUniqueOrThrow({
+      where: { id: oldAccess.identity.grant.id },
+    })
+    const oldConsents = await prisma.oauthConsent.findMany({
+      where: { clientId: oldClient.client_id! },
+    })
+    const otherResource = await prisma.oauthResource.create({
+      data: {
+        id: randomUUID(),
+        identifier: `${origin}/other-${randomUUID()}`,
+        name: "Other resource",
+        allowedScopes: ["other:read"],
+      },
+    })
+    const oldResource = await prisma.oauthResource.update({
+      where: { identifier: agentResource },
+      data: { allowedScopes: journeyScopes },
+    })
+    await betterAuth({
+      ...auth.options,
+      plugins: [oauthProvider(agentOAuthOptions)],
+    }).$context
+    expect(
+      await prisma.oauthResource.findUniqueOrThrow({
+        where: { identifier: agentResource },
+      })
+    ).toEqual({
+      ...oldResource,
+      allowedScopes: oauthScopes,
+      updatedAt: expect.any(Date),
+    })
+    expect(
+      await prisma.oauthResource.findUnique({ where: { id: otherResource.id } })
+    ).toEqual(otherResource)
+    expect(
+      await prisma.oauthClient.findUnique({
+        where: { clientId: oldClient.client_id! },
+      })
+    ).toEqual(oldRegistration)
+    expect(
+      await prisma.agentGrant.findUnique({ where: { id: oldGrant.id } })
+    ).toEqual(oldGrant)
+    expect(
+      await prisma.oauthConsent.findMany({
+        where: { clientId: oldClient.client_id! },
+      })
+    ).toEqual(oldConsents)
+    const oldIdentity = await authenticateAgent(
+      new Request(agentResource, {
+        headers: { authorization: `Bearer ${oldAccess.access_token}` },
+      })
+    )
+    expect(oldIdentity.grant.id).toBe(oldGrant.id)
+    expect(oldIdentity.grant.scopes).not.toContain("journey:create")
+
+    const flow = await begin(ownerCookie, ["journey:create", "offline_access"])
+    const consent = await authorizeCreation(
+      new Request(`${origin}/api/agent/authorize-creation`, {
+        method: "POST",
+        headers: {
+          ...Object.fromEntries(cookies(ownerCookie)),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ oauthQuery: flow.oauthQuery, accept: true }),
+      })
+    )
+    expect(consent.status).toBe(200)
+    const redirect = await consent.json()
+    const response = await tokens({
+      grant_type: "authorization_code",
+      code: new URL(redirect.url).searchParams.get("code")!,
+      code_verifier: flow.verifier,
+      redirect_uri: "http://localhost:49871/callback",
+    })
+    expect(response.status).toBe(200)
+    const access = await response.json()
+    expect(access.scope.split(" ")).toContain("journey:create")
+    const client = await connect(access.access_token)
+    try {
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(
+        ["periplus_create_journey"]
+      )
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_create_journey",
+            arguments: {
+              title: "After upgrade",
+              idempotencyKey: randomUUID(),
+            },
+          })
+        ).isError
+      ).not.toBe(true)
+    } finally {
+      await client.close()
+    }
+  }, 15000)
+
+  it("authorizes an empty account without creating, then creates once and requires separate editing consent", async () => {
+    const empty = await account("Empty account")
+    const flow = await begin(empty.cookie, ["journey:create", "offline_access"])
+    const request = () =>
+      new Request(`${origin}/api/agent/authorize-creation`, {
+        method: "POST",
+        headers: {
+          ...Object.fromEntries(cookies(empty.cookie)),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ oauthQuery: flow.oauthQuery, accept: true }),
+      })
+    const consent = await authorizeCreation(request())
+    expect(consent.status).toBe(200)
+    expect(
+      await prisma.journey.count({ where: { ownerId: empty.context.userId } })
+    ).toBe(0)
+    const redirect = await consent.json()
+    const response = await tokens({
+      grant_type: "authorization_code",
+      code: new URL(redirect.url).searchParams.get("code")!,
+      code_verifier: flow.verifier,
+      redirect_uri: "http://localhost:49871/callback",
+    })
+    expect(response.status).toBe(200)
+    const access = await response.json()
+    const identity = await authenticateAgent(
+      new Request(agentResource, {
+        headers: { authorization: `Bearer ${access.access_token}` },
+      })
+    )
+    expect(identity.grant.journeyId).toBeNull()
+    const client = await connect(access.access_token)
+    let createdId: string
+    try {
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(
+        ["periplus_create_journey"]
+      )
+      const args = { title: "New trip", idempotencyKey: randomUUID() }
+      const created = await client.callTool({
+        name: "periplus_create_journey",
+        arguments: args,
+      })
+      expect(created.isError).not.toBe(true)
+      const value = created.structuredContent as {
+        journey: { id: string }
+        replayed: boolean
+      }
+      createdId = value.journey.id
+      expect(value.replayed).toBe(false)
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_create_journey",
+            arguments: args,
+          })
+        ).structuredContent
+      ).toMatchObject({ journey: { id: createdId }, replayed: true })
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_create_journey",
+            arguments: { ...args, title: "Changed" },
+          })
+        ).structuredContent
+      ).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" })
+      expect(
+        await prisma.journey.count({ where: { ownerId: empty.context.userId } })
+      ).toBe(1)
+      await expect(
+        client.callTool({
+          name: "periplus_get_journey",
+          arguments: { journeyId: createdId },
+        })
+      ).rejects.toThrow()
+      await expect(
+        client.callTool({
+          name: "periplus_create_event",
+          arguments: {
+            journeyId: createdId,
+            expectedRevision: 1,
+            idempotencyKey: randomUUID(),
+            afterEventId: null,
+            content: { category: "VISIT", date: "2026-12-07" },
+          },
+        })
+      ).rejects.toThrow()
+    } finally {
+      await client.close()
+    }
+    const target = await getRecordingJourney(empty.context, createdId!)
+    const editing = await authorize(target, empty.cookie)
+    const editor = await connect(editing.access_token)
+    try {
+      await expect(
+        editor.callTool({
+          name: "periplus_create_journey",
+          arguments: {
+            title: "Not authorized",
+            idempotencyKey: randomUUID(),
+          },
+        })
+      ).rejects.toThrow()
+      expect(
+        (
+          await editor.callTool({
+            name: "periplus_create_event",
+            arguments: {
+              journeyId: target.id,
+              expectedRevision: 1,
+              idempotencyKey: randomUUID(),
+              afterEventId: null,
+              content: { category: "VISIT", date: "2026-12-07" },
+            },
+          })
+        ).isError
+      ).not.toBe(true)
+    } finally {
+      await editor.close()
+    }
+    const listed = await listCreation(
+      new Request(`${origin}/api/agent/creation-grants`, {
+        headers: cookies(empty.cookie),
+      })
+    )
+    expect(
+      (await listed.json()).grants.map((grant: { id: string }) => grant.id)
+    ).toContain(identity.grant.id)
+    const revoked = await revokeCreation(
+      new Request(`${origin}/api/agent/creation-grants`, {
+        method: "DELETE",
+        headers: cookies(empty.cookie),
+        body: JSON.stringify({ grantId: identity.grant.id }),
+      })
+    )
+    expect(revoked.status).toBe(200)
+    expect(
+      (
+        await tokens({
+          grant_type: "refresh_token",
+          refresh_token: access.refresh_token,
+        })
+      ).status
+    ).not.toBe(200)
+    await expect(
+      createRecordingJourney(identity.context, { idempotencyKey: randomUUID() })
+    ).rejects.toThrow("no longer active")
+  }, 15000)
+
+  it("reads only linked image bytes and supports confirmed receipts without OCR", async () => {
+    let target = await journey()
+    target = (
+      await mutateRecordingJourney(owner, target.id, {
+        expectedRevision: 1,
+        idempotencyKey: randomUUID(),
+        command: {
+          name: "event.add",
+          afterEventId: null,
+          content: { date: "2026-12-07" },
+        },
+      })
+    ).journey
+    const access = await authorize(target),
+      client = await connect(access.access_token)
+    const uploaded = await (await sendPhoto(access.access_token, target)).json()
+    const photoArgs = { journeyId: target.id, assetId: uploaded.assetId }
+    const request = () =>
+      download(
+        new Request(
+          `${origin}/api/agent/v1/journeys/${target.id}/photos/${uploaded.assetId}`,
+          {
+            headers: { authorization: `Bearer ${access.access_token}` },
+          }
+        ),
+        { params: Promise.resolve(photoArgs) }
+      )
+    const fields = {
+      merchant: "Cafe",
+      date: "2026-12-07",
+      total: "12.30",
+      currency: "SGD",
+      items: [],
+    }
+    try {
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_get_photo",
+            arguments: photoArgs,
+          })
+        ).structuredContent
+      ).toMatchObject({ code: "NOT_FOUND" })
+      expect((await request()).status).toBe(404)
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("Unavailable", { status: 503 }))
+      try {
+        expect(
+          (
+            await client.callTool({
+              name: "periplus_extract_receipt",
+              arguments: photoArgs,
+            })
+          ).structuredContent
+        ).toMatchObject({ code: "OCR_UNAVAILABLE" })
+      } finally {
+        fetchMock.mockRestore()
+      }
+      const ocr = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({
+          errorCode: 0,
+          result: {
+            ocrResults: [
+              {
+                prunedResult: {
+                  rec_texts: ["Cafe", "SGD", "TOTAL 12.30"],
+                  rec_scores: [0.99, 0.99, 0.99],
+                },
+              },
+            ],
+          },
+        })
+      )
+      try {
+        expect(
+          (
+            await client.callTool({
+              name: "periplus_extract_receipt",
+              arguments: photoArgs,
+            })
+          ).structuredContent
+        ).toMatchObject({
+          assetId: uploaded.assetId,
+          fields: { total: "12.30", currency: "SGD" },
+        })
+        expect(
+          (await getRecordingJourney(owner, target.id)).events[0].receipts
+        ).toEqual([])
+      } finally {
+        ocr.mockRestore()
+      }
+      const args = {
+        journeyId: target.id,
+        eventId: target.events[0].id,
+        expectedRevision: target.revision,
+        idempotencyKey: randomUUID(),
+        receipt: { assetId: uploaded.assetId, ...fields },
+      }
+      const saved = await client.callTool({
+        name: "periplus_add_receipt",
+        arguments: args,
+      })
+      expect(saved.isError).not.toBe(true)
+      const value = saved.structuredContent as {
+        revision: number
+        event: { receipts: { id: string; total: string; url?: string }[] }
+      }
+      expect(value.event.receipts[0]).toMatchObject({ total: "12.30" })
+      expect(value.event.receipts[0]).not.toHaveProperty("url")
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_add_receipt",
+            arguments: args,
+          })
+        ).structuredContent
+      ).toMatchObject({ replayed: true })
+      const read = await client.callTool({
+        name: "periplus_get_event",
+        arguments: { journeyId: target.id, eventId: target.events[0].id },
+      })
+      expect(read.structuredContent).toMatchObject({
+        event: { receipts: [{ total: "12.30", currency: "SGD" }] },
+      })
+      const image = await client.callTool({
+        name: "periplus_get_photo",
+        arguments: photoArgs,
+      })
+      expect(image.content).toEqual([
+        { type: "image", data: png.toString("base64"), mimeType: "image/png" },
+      ])
+      const file = await request()
+      expect(file.status).toBe(200)
+      expect(Buffer.from(await file.arrayBuffer())).toEqual(png)
+      await prisma.journeyMember.create({
+        data: { journeyId: target.id, userId: member.userId },
+      })
+      const memberAccess = await authorize(target, memberCookie)
+      const memberClient = await connect(memberAccess.access_token)
+      try {
+        expect(
+          (
+            await memberClient.callTool({
+              name: "periplus_update_receipt",
+              arguments: {
+                journeyId: target.id,
+                eventId: target.events[0].id,
+                receiptId: value.event.receipts[0].id,
+                expectedRevision: value.revision,
+                idempotencyKey: randomUUID(),
+                fields: { ...fields, total: "99" },
+              },
+            })
+          ).structuredContent
+        ).toMatchObject({ code: "FORBIDDEN" })
+        expect(
+          (
+            await memberClient.callTool({
+              name: "periplus_get_photo",
+              arguments: photoArgs,
+            })
+          ).isError
+        ).not.toBe(true)
+      } finally {
+        await memberClient.close()
+      }
+      const changed = await client.callTool({
+        name: "periplus_update_receipt",
+        arguments: {
+          journeyId: target.id,
+          eventId: target.events[0].id,
+          receiptId: value.event.receipts[0].id,
+          expectedRevision: value.revision,
+          idempotencyKey: randomUUID(),
+          fields: { ...fields, total: "13.00" },
+        },
+      })
+      expect(changed.isError).not.toBe(true)
+      const removed = await client.callTool({
+        name: "periplus_remove_receipt",
+        arguments: {
+          journeyId: target.id,
+          eventId: target.events[0].id,
+          receiptId: value.event.receipts[0].id,
+          expectedRevision: (changed.structuredContent as { revision: number })
+            .revision,
+          idempotencyKey: randomUUID(),
+        },
+      })
+      expect(removed.structuredContent).toMatchObject({
+        event: { receipts: [] },
+      })
+      expect((await request()).status).toBe(404)
+      const unrelated = await authorize(await journey())
+      const outsider = await connect(unrelated.access_token)
+      try {
+        expect(
+          (
+            await outsider.callTool({
+              name: "periplus_extract_receipt",
+              arguments: photoArgs,
+            })
+          ).structuredContent
+        ).toMatchObject({ code: "NOT_FOUND" })
+      } finally {
+        await outsider.close()
+      }
+    } finally {
+      await client.close()
+    }
+  }, 15000)
+
   it("pins each code and refresh token to its own Journey grant", async () => {
     const left = await journey(),
       right = await journey()
@@ -238,7 +859,7 @@ describe("external Agent authorization and editing", () => {
       client = await connect(access.access_token)
     try {
       const tools = await client.listTools()
-      expect(tools.tools).toHaveLength(11)
+      expect(tools.tools).toHaveLength(16)
       let revision = target.revision,
         afterEventId: string | null = null
       for (const category of ["VISIT", "MEAL", "STAY", "TRANSIT"]) {
@@ -322,6 +943,8 @@ describe("external Agent authorization and editing", () => {
         "periplus_list_journeys",
         "periplus_get_journey",
         "periplus_get_event",
+        "periplus_extract_receipt",
+        "periplus_get_photo",
       ])
       await expect(
         client.callTool({
