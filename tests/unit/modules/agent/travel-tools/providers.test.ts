@@ -121,12 +121,16 @@ it.each([
   vi.stubEnv("PERIPLUS_VALHALLA_URL", `http://${mode.toLowerCase()}.test`)
   respond((url, init) => {
     expect(url.pathname).toBe("/route")
-    expect(JSON.parse(String(init?.body))).toMatchObject({
+    const body = JSON.parse(String(init?.body))
+    expect(body.costing_options).toEqual(
+      mode === "WALK" ? { pedestrian: { use_ferry: 0 } } : undefined
+    )
+    expect(body).toMatchObject({
       costing,
       units: "kilometers",
       locations: [
-        { lat: a.lat, lon: a.lng },
-        { lat: b.lat, lon: b.lng },
+        { lat: a.lat, lon: a.lng, search_cutoff: 2000 },
+        { lat: b.lat, lon: b.lng, search_cutoff: 2000 },
       ],
     })
     return Response.json({ trip: { summary: { length: 1.215, time: 418 } } })
@@ -138,6 +142,80 @@ it.each([
     durationSeconds: 418,
     durationText: "7 min",
   })
+})
+it("returns not_found for a Valhalla snap beyond the road search cutoff", async () => {
+  vi.stubEnv("PERIPLUS_VALHALLA_URL", "http://cutoff.test")
+  respond(() => Response.json({ error_code: 171 }, { status: 400 }))
+  expect(await planRoute({ from: a, to: b, mode: "WALK" })).toMatchObject({
+    status: "not_found",
+    distanceMeters: null,
+    durationSeconds: null,
+  })
+})
+
+it("rejects a zero-length snap between distinct points over 100 metres apart", async () => {
+  vi.stubEnv("PERIPLUS_VALHALLA_URL", "http://snap.test")
+  const from = { lat: 31.3263, lng: 120.6247 }
+  const to = { lat: 31.3231, lng: 120.6249 }
+  respond(() => Response.json({ trip: { summary: { length: 0, time: 0 } } }))
+  expect((await planRoute({ from, to, mode: "WALK" })).status).toBe("not_found")
+  expect(
+    await planRoute({
+      from,
+      to: { ...from, lat: from.lat + 0.0005 },
+      mode: "WALK",
+    })
+  ).toMatchObject({
+    status: "ok",
+    distanceMeters: 0,
+    durationSeconds: 0,
+  })
+})
+
+it.each([
+  ["WALK", true, 15.168, 3743, "not_found"],
+  ["WALK", true, 7.5, 3600, "ok"],
+  ["WALK", false, 15.168, 3743, "ok"],
+  ["BICYCLE", true, 15.168, 3743, "ok"],
+] as const)(
+  "handles %s ferry=%s length=%s km time=%s s as %s",
+  async (mode, ferry, length, time, status) => {
+    vi.stubEnv(
+      "PERIPLUS_VALHALLA_URL",
+      `http://ferry-${mode}-${ferry}-${time}.test`
+    )
+    respond(() =>
+      Response.json({ trip: { summary: { length, time, has_ferry: ferry } } })
+    )
+    expect((await planRoute({ from: a, to: b, mode })).status).toBe(status)
+  }
+)
+
+it("keeps legitimate zero matrix cells and drops distant zero-length snaps", async () => {
+  vi.stubEnv("PERIPLUS_VALHALLA_URL", "http://matrix-snap.test")
+  const locations = [a, { lat: a.lat + 0.0005, lng: a.lng }, b]
+  respond((_url, init) => {
+    const body = JSON.parse(String(init?.body))
+    expect(body.sources).toEqual(
+      locations.map((p) => ({ lat: p.lat, lon: p.lng, search_cutoff: 2000 }))
+    )
+    expect(body.targets).toEqual(body.sources)
+    expect(body.costing_options).toEqual({ pedestrian: { use_ferry: 0 } })
+    return Response.json({
+      sources_to_targets: locations.map(() =>
+        locations.map(() => ({ time: 0, distance: 0 }))
+      ),
+    })
+  })
+  const { status, matrix } = await planRouteMatrix({ locations, mode: "WALK" })
+  expect(status).toBe("ok")
+  expect(
+    matrix.map((row) => row.map((cell) => cell?.distanceMeters ?? null))
+  ).toEqual([
+    [0, 0, null],
+    [0, 0, null],
+    [null, null, 0],
+  ])
 })
 it("keeps source/target ordering and unreachable matrix cells", async () => {
   respond((url, init) => {
@@ -349,11 +427,15 @@ it("spaces provider requests and rejects excess work rather than growing a queue
   vi.useFakeTimers()
   const take = rateLimit(1000)
   await take()
-  const second = take(),
-    third = take()
+  const startedAt = Date.now()
+  const queued = Array.from({ length: 8 }, () =>
+    take().then(() => Date.now() - startedAt)
+  )
   await expect(take()).rejects.toThrow("busy")
-  await vi.advanceTimersByTimeAsync(2000)
-  await Promise.all([second, third])
+  await vi.advanceTimersByTimeAsync(8000)
+  expect(await Promise.all(queued)).toEqual([
+    1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000,
+  ])
 })
 
 it("reads the published Paris to Lyon timetable with walking access legs", async () => {

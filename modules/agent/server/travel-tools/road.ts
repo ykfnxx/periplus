@@ -1,6 +1,13 @@
 import { z } from "zod"
 import { periplusServerConfig } from "@/config/periplus.server"
-import { cached, coordinate, durationText, searchStatus } from "./shared"
+import {
+  cached,
+  coordinate,
+  type Coordinate,
+  durationText,
+  kmBetween,
+  searchStatus,
+} from "./shared"
 
 const costing = {
   WALK: "pedestrian",
@@ -53,12 +60,32 @@ async function valhalla(path: string, payload: object) {
     return response.ok ? json : null
   })
 }
-const point = (p: z.output<typeof coordinate>) => ({ lat: p.lat, lon: p.lng })
-const measurement = (km: number, s: number) => ({
-  distanceMeters: Math.round(km * 1000),
-  durationSeconds: Math.round(s),
-  durationText: durationText(s),
+const point = ({ lat, lng }: Coordinate) => ({
+  lat,
+  lon: lng,
+  search_cutoff: 2000,
 })
+function routeOptions(mode: keyof typeof costing) {
+  return {
+    costing: costing[mode],
+    costing_options:
+      mode === "WALK" ? { pedestrian: { use_ferry: 0 } } : undefined,
+    units: "kilometers",
+  }
+}
+function measurement(
+  km: number,
+  seconds: number,
+  from: Coordinate,
+  to: Coordinate
+) {
+  if (km === 0 && kmBetween(from, to) > 0.1) return null
+  return {
+    distanceMeters: Math.round(km * 1000),
+    durationSeconds: Math.round(seconds),
+    durationText: durationText(seconds),
+  }
+}
 export async function planRoute(
   input: z.input<typeof routeInput>
 ): Promise<z.output<typeof routeOutput>> {
@@ -72,8 +99,7 @@ export async function planRoute(
   try {
     const r = await valhalla("route", {
       locations: [point(from), point(to)],
-      costing: costing[mode],
-      units: "kilometers",
+      ...routeOptions(mode),
     })
     if (r === null) return { status: "not_found", ...empty }
     const {
@@ -84,11 +110,21 @@ export async function planRoute(
           summary: z.object({
             length: z.number().nonnegative(),
             time: z.number().nonnegative(),
+            has_ferry: z.boolean().optional(),
           }),
         }),
       })
       .parse(r)
-    return { status: "ok", mode, ...measurement(summary.length, summary.time) }
+    if (
+      mode === "WALK" &&
+      summary.has_ferry &&
+      summary.length * 3600 > 7.5 * summary.time
+    )
+      return { status: "not_found", ...empty }
+    const metrics = measurement(summary.length, summary.time, from, to)
+    return metrics
+      ? { status: "ok", mode, ...metrics }
+      : { status: "not_found", ...empty }
   } catch {
     return { status: "unavailable", ...empty }
   }
@@ -102,8 +138,7 @@ export async function planRouteMatrix(
     const r = await valhalla("sources_to_targets", {
       sources: locationsForProvider,
       targets: locationsForProvider,
-      costing: costing[mode],
-      units: "kilometers",
+      ...routeOptions(mode),
       verbose: true,
     })
     if (r === null) return { status: "not_found", mode, matrix: [] }
@@ -121,11 +156,11 @@ export async function planRouteMatrix(
     return {
       status: "ok",
       mode,
-      matrix: sources_to_targets.map((row) =>
-        row.map((c) =>
+      matrix: sources_to_targets.map((row, i) =>
+        row.map((c, j) =>
           c.time === null || c.distance === null
             ? null
-            : measurement(c.distance, c.time)
+            : measurement(c.distance, c.time, locations[i], locations[j])
         )
       ),
     }
