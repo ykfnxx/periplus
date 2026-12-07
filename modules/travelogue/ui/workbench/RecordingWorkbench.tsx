@@ -135,6 +135,7 @@ export default function RecordingEditor({
           aria-label="规划图层"
         >
           <button
+            type="button"
             className="py-1 aria-pressed:font-bold aria-pressed:text-journal-ink"
             aria-pressed={!comparison.current}
             onClick={() => void comparison.select(false)}
@@ -142,6 +143,7 @@ export default function RecordingEditor({
             实际行程
           </button>
           <button
+            type="button"
             className="py-1 aria-pressed:font-bold aria-pressed:text-journal-ink"
             aria-pressed={!!comparison.current}
             onClick={() => void comparison.select(true)}
