@@ -26,9 +26,21 @@ test("plans in the workbench, undoes one adjustment and compares the original ro
     route.fulfill({
       json: {
         version: 8,
-        sources: {},
+        sources: {
+          openmaptiles: {
+            type: "vector",
+            tiles: ["https://tiles.openfreemap.org/test-tiles/{z}/{x}/{y}.pbf"],
+          },
+        },
         layers: [{ id: "background", type: "background" }],
       },
+    })
+  )
+  await page.route("https://tiles.openfreemap.org/test-tiles/**", (route) =>
+    route.fulfill({
+      contentType: "application/x-protobuf",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: Buffer.alloc(0),
     })
   )
   let history: PlanningMessage[] = []
@@ -196,6 +208,8 @@ test("plans in the workbench, undoes one adjustment and compares the original ro
     ).toBeVisible()
   }
   await generate(true)
+  const paper = page.locator('.journal-map-photo[data-stage="PLANNED"]')
+  await expect(paper).toHaveCount(1)
   await drawer.getByRole("button", { name: "撤销本次调整" }).click()
   await expect.poll(async () => (await read()).events.length).toBe(0)
   await expect(
@@ -210,6 +224,12 @@ test("plans in the workbench, undoes one adjustment and compares the original ro
   await expect(transit).toHaveCSS("border-top-style", "dashed")
   await visit.getByRole("button", { name: "已到达" }).click()
   await expect(visit).toHaveCSS("border-top-style", "solid")
+  await expect(
+    page.locator('.journal-map-photo[data-stage="PLANNED"]')
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "地图地点：浅草寺散步" })
+  ).toBeAttached()
   const baselineRead = page.waitForResponse((response) =>
     response.url().endsWith("/revisions/" + appliedRevision)
   )
