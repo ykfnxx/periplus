@@ -380,3 +380,41 @@ it("reads the published Paris to Lyon timetable with walking access legs", async
     { trainNumber: "6641", durationMinutes: 122 },
   ])
 })
+
+it.each([
+  ["Tokyo", "Senso-ji", "台東区", "東京都", [139.79, 35.71]],
+  ["Kyoto", "Kinkaku-ji", "京都市", "京都府", [135.73, 35.04]],
+] as const)(
+  "resolves %s landmarks without a caller-supplied coordinate",
+  async (city, poi, district, state, coordinates) => {
+    const make = (name: string, coord: readonly number[], id: number) => ({
+      geometry: { type: "Point", coordinates: coord },
+      properties: {
+        name,
+        city: district,
+        state,
+        countrycode: "jp",
+        osm_type: "N",
+        osm_id: id,
+      },
+    })
+    const requests = respond((url) => {
+      if (url.searchParams.get("q") === city) {
+        expect(url.searchParams.getAll("layer")).toContain("city")
+        return Response.json({ features: [make(city, coordinates, 1)] })
+      }
+      expect(url.searchParams.get("lat")).toBe(String(coordinates[1]))
+      return Response.json({
+        features: [make(poi, [130.4, 33.59], 2), make(poi, coordinates, 3)],
+      })
+    })
+    const got = await searchPlace({ query: poi, city })
+    expect(got.places).toMatchObject([
+      { name: poi, city: district, state, sourceId: "N:3" },
+    ])
+    await searchPlace({ query: poi + " museum", city })
+    expect(
+      requests.mock.calls.filter(([url]) => url.searchParams.get("q") === city)
+    ).toHaveLength(1)
+  }
+)
