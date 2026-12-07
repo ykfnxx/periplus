@@ -1,0 +1,46 @@
+{
+  "itineraries": [
+    {
+      "legs": [
+        {
+          "mode": "WALK",
+          "from": {
+            "name": "START"
+          },
+          "to": {
+            "name": "Paris Gare de Lyon Hall 1 - 2"
+          },
+          "duration": 60,
+          "startTime": "2026-12-09T05:19:00Z",
+          "endTime": "2026-12-09T05:20:00Z"
+        },
+        {
+          "mode": "HIGHSPEED_RAIL",
+          "from": {
+            "name": "Paris Gare de Lyon Hall 1 - 2"
+          },
+          "to": {
+            "name": "Lyon Part Dieu"
+          },
+          "duration": 7320,
+          "startTime": "2026-12-09T05:20:00Z",
+          "endTime": "2026-12-09T07:22:00Z",
+          "tripShortName": "6641",
+          "displayName": "TGV INOUI 6641"
+        },
+        {
+          "mode": "WALK",
+          "from": {
+            "name": "Lyon Part Dieu"
+          },
+          "to": {
+            "name": "END"
+          },
+          "duration": 60,
+          "startTime": "2026-12-09T07:22:00Z",
+          "endTime": "2026-12-09T07:23:00Z"
+        }
+      ]
+    }
+  ]
+}

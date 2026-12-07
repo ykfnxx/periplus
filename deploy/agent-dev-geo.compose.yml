@@ -1,0 +1,41 @@
+name: periplus-agent-dev
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: periplus
+      POSTGRES_DB: periplus_agent
+      POSTGRES_PASSWORD: ${AGENT_DEV_DB_PASSWORD:?Set the isolated development database password}
+    ports: ["127.0.0.1:25432:5432"]
+    volumes: [pg-data:/var/lib/postgresql/data]
+
+  # Import the regional GraphHopper JSON dumps with the same Photon jar before serving.
+  photon:
+    image: eclipse-temurin:21-jre
+    cpus: 3
+    user: "${AGENT_DEV_UID:-1000}:${AGENT_DEV_GID:-1000}"
+    working_dir: /data
+    volumes:
+      - ${AGENT_GEO_DATA_DIR:?Set the absolute geo data directory}/downloads/photon-1.3.0.jar:/opt/photon.jar:ro
+      - ${AGENT_GEO_DATA_DIR}/photon:/data
+    entrypoint: [java, -Xms1g, -Xmx6g, -jar, /opt/photon.jar]
+    command: [serve, -listen-ip, 0.0.0.0]
+    ports: ["127.0.0.1:24232:2322"]
+
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:3.9.3
+    cpus: 2
+    environment:
+      use_tiles_ignore_pbf: "False"
+      server_threads: "4"
+      build_elevation: "False"
+      build_admins: "True"
+      build_time_zones: "False"
+    volumes: ["${AGENT_GEO_DATA_DIR}/valhalla:/custom_files"]
+    ports: ["127.0.0.1:24802:8002"]
+
+  flights:
+    build: ./flight-sidecar
+    ports: ["127.0.0.1:24803:8000"]
+volumes:
+  pg-data:
