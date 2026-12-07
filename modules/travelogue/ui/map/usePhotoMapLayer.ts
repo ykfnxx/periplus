@@ -14,6 +14,7 @@ type EventCategory = JourneyEvent["category"]
 type MapMarkerItem =
   | {
       kind: "photo"
+      stage?: JourneyEvent["stage"]
       id: string
       eventId: string
       journeyId?: string
@@ -23,6 +24,7 @@ type MapMarkerItem =
     }
   | {
       kind: "place"
+      stage?: JourneyEvent["stage"]
       id: string
       eventId: string
       journeyId?: undefined
@@ -131,6 +133,7 @@ function paperButton(
   ]
     .filter(Boolean)
     .join(" ")
+  if (lead.stage === "PLANNED") button.dataset.stage = "PLANNED"
   button.dataset.markerKind = photoCount > 0 ? "photo" : "place"
   button.dataset.itemCount = String(items.length)
   button.dataset.photoCount = String(photoCount)
@@ -268,6 +271,7 @@ export default function usePhotoMapLayer(
     const photoEntries: MapMarkerItem[] = photos.map((photo) => ({
       kind: "photo",
       id: photo.id,
+      stage: photo.stage,
       eventId: photo.eventId,
       journeyId: photo.journeyId,
       title: photo.caption || photo.eventTitle,
@@ -279,6 +283,7 @@ export default function usePhotoMapLayer(
       .map((point) => ({
         kind: "place",
         id: `place:${point.eventId}`,
+        stage: point.stage,
         eventId: point.eventId,
         title: point.title,
         locationName: point.locationName,

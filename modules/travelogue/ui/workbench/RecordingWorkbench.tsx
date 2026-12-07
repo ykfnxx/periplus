@@ -8,6 +8,7 @@ import type {
   RecordingActions,
   RecordingSnapshot,
 } from "../../contracts"
+import { usePlanComparison } from "./usePlanComparison"
 import MapPickBar from "../map/MapPickBar"
 import useMapPicker from "../map/useMapPicker"
 import { resolveMobileSheetSnap } from "./ResizableMapPanel"
@@ -106,25 +107,56 @@ export default function RecordingEditor({
     picking || model.photoViewer || mobileSheetCoversTop
   )
 
+  const comparison = usePlanComparison(journey, actions.readRevision)
   const header = (
-    <WorkbenchHeader
-      journey={journey}
-      selectedEventId={model.selectedEntry?.id}
-      loading={loading}
-      canEdit={model.canEdit}
-      isOwner={model.isOwner}
-      shareDisabled={loading || saving > 0 || model.uploadsActive}
-      draftEntry={draftEntry}
-      journeys={journeys}
-      directoryError={directoryError}
-      onOpenDirectory={onOpenDirectory}
-      onRetryDirectory={onRetryDirectory}
-      onOpenJourney={onOpenJourney}
-      onBack={onBack}
-      onLeave={(action) => void model.leave(action)}
-      onOpenEditor={model.openEditor}
-      onOpenSubpage={model.openSubpage}
-    />
+    <>
+      <WorkbenchHeader
+        journey={journey}
+        selectedEventId={model.selectedEntry?.id}
+        loading={loading}
+        canEdit={model.canEdit}
+        isOwner={model.isOwner}
+        shareDisabled={loading || saving > 0 || model.uploadsActive}
+        draftEntry={draftEntry}
+        journeys={journeys}
+        directoryError={directoryError}
+        onOpenDirectory={onOpenDirectory}
+        onRetryDirectory={onRetryDirectory}
+        onOpenJourney={onOpenJourney}
+        onBack={onBack}
+        onLeave={(action) => void model.leave(action)}
+        onOpenEditor={model.openEditor}
+        onOpenSubpage={model.openSubpage}
+      />
+      {journey?.planBaselineRevision != null && (
+        <div
+          className="gap-3 px-2 py-1 text-xs flex items-center text-journal-muted"
+          role="group"
+          aria-label="规划图层"
+        >
+          <button
+            className="py-1 aria-pressed:font-bold aria-pressed:text-journal-ink"
+            aria-pressed={!comparison.current}
+            onClick={() => void comparison.select(false)}
+          >
+            实际行程
+          </button>
+          <button
+            className="py-1 aria-pressed:font-bold aria-pressed:text-journal-ink"
+            aria-pressed={!!comparison.current}
+            onClick={() => void comparison.select(true)}
+          >
+            规划对照
+          </button>
+          {comparison.current?.error ? (
+            <span role="alert">{comparison.current.error}</span>
+          ) : (
+            comparison.current &&
+            !comparison.current.snapshot && <span role="status">正在读取…</span>
+          )}
+        </div>
+      )}
+    </>
   )
 
   return (
@@ -147,6 +179,7 @@ export default function RecordingEditor({
       }
     >
       <WorkbenchMapStage
+        baseline={comparison.current?.snapshot}
         journey={journey}
         points={model.points}
         mapPhotos={model.mapPhotos}

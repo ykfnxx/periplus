@@ -83,7 +83,7 @@ export function useWorkbenchModel({
   const editorOpen = Boolean(
     uiState.subpage?.kind === "event-editor" && canEdit
   )
-  const visibleSheetRatio = editorOpen ? 1 : uiState.sheetRatio
+  const visibleSheetRatio = editorOpen || uiState.subpage?.kind === "planning" ? 1 : uiState.sheetRatio
   const sheetHeight = mobileSheetHeight(height, visibleSheetRatio)
 
   const mapData = useWorkbenchMapData({
@@ -108,8 +108,10 @@ export function useWorkbenchModel({
   useEffect(() => {
     if (!journey || initialApplied.current) return
     initialApplied.current = true
-    if (initialRequest?.add || initialRequest?.eventId) onRequestHandled?.()
-    if (initialRequest?.add && canEdit) {
+    if (initialRequest?.plan || initialRequest?.add || initialRequest?.eventId) onRequestHandled?.()
+    if (initialRequest?.plan && canEdit) {
+      ui.setState({ subpage: { kind: "planning" } })
+    } else if (initialRequest?.add && canEdit) {
       ui.setState({
         subpage: {
           kind: "event-editor",

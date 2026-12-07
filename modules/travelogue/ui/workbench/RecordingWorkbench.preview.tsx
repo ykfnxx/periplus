@@ -238,6 +238,7 @@ export default function RecordingWorkbenchPreview({
         load: async () => {},
         removeEvent: async () => {},
         moveEvent: async () => {},
+        arrive: async () => {}, skip: async () => 2, undo: async () => {}, readRevision: async () => journey,
         saveJourney: async () => {},
       }}
       panels={panels}

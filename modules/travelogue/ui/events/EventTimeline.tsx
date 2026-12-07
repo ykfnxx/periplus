@@ -313,6 +313,7 @@ function TimelineItem({
           />
         }
         id={`timeline-${entry.id}`}
+        data-stage={entry.stage}
         className="journal-timeline-item"
         style={{
           pointerEvents: animation.opacity ? "auto" : "none",

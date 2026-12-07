@@ -1,0 +1,83 @@
+import type { PlanningApi } from "../ports"
+import { planningEventSchema, type PlanningEvent } from "../planning-contracts"
+
+async function request(id: string, path: string, options: RequestInit) {
+  const response = await fetch(
+    `/api/journeys/${encodeURIComponent(id)}/plan/${path}`,
+    options
+  )
+  if (!response.ok) {
+    const detail = response.headers
+      .get("content-type")
+      ?.includes("application/json")
+      ? await response.json()
+      : null
+    throw new Error(
+      detail?.error || detail?.message || `规划请求失败（${response.status}）`
+    )
+  }
+  return response
+}
+
+export async function readPlanningStream(
+  body: ReadableStream<Uint8Array>,
+  receive: (event: PlanningEvent) => void
+) {
+  const decoder = new TextDecoder()
+  const reader = body.getReader()
+  let buffer = ""
+  let finished = false
+  try {
+    while (!finished) {
+      const chunk = await reader.read()
+      if (chunk.done)
+        throw new Error("规划连接已中断，请重新打开对话查看结果。")
+      buffer += decoder.decode(chunk.value, { stream: true })
+      let delimiter: RegExpExecArray | null
+      while ((delimiter = /\r?\n\r?\n/.exec(buffer))) {
+        const lines = buffer.slice(0, delimiter.index).split(/\r?\n/)
+        buffer = buffer.slice(delimiter.index + delimiter[0].length)
+        const type = lines
+          .find((line) => line.startsWith("event:"))
+          ?.slice(6)
+          .trim()
+        const data = lines
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n")
+        if (!data) continue
+        const event = planningEventSchema.parse({ ...JSON.parse(data), type })
+        receive(event)
+        if (event.type === "done" || event.type === "error") {
+          finished = true
+          break
+        }
+      }
+    }
+  } finally {
+    await reader.cancel()
+    reader.releaseLock()
+  }
+}
+
+export const planningApi: PlanningApi = {
+  async history(id, signal) {
+    return (await request(id, "session", { signal, cache: "no-store" })).json()
+  },
+  async send(id, message, signal, receive) {
+    const response = await request(id, "messages", {
+      method: "POST",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ message }),
+    })
+    if (!response.body) throw new Error("未收到规划回复。")
+    await readPlanningStream(response.body, receive)
+  },
+  async clear(id, signal) {
+    await request(id, "session", { method: "DELETE", signal })
+  },
+}

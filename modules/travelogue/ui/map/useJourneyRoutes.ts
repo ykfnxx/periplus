@@ -11,6 +11,7 @@ import { periplusColors } from "@/lib/ui/map-theme"
 
 type RouteEntry = {
   eventId: string
+  planned: boolean
   sourceId: string
   casingLayerId: string
   nodesSourceId: string
@@ -24,13 +25,14 @@ const routeLayout = {
   "line-join": "round" as const,
 }
 
-function routePaint(selected: boolean, hasSelection: boolean) {
+function routePaint(selected: boolean, hasSelection: boolean, planned: boolean) {
   return {
     "line-color": selected
       ? periplusColors.mapRouteSelected
       : periplusColors.mapRoute,
     "line-width": selected ? 4.2 : 2.8,
-    "line-opacity": selected ? 1 : hasSelection ? 0.48 : 0.78,
+    "line-opacity": (selected ? 1 : hasSelection ? 0.48 : 0.78) * (planned ? 0.68 : 1),
+    ...(planned && { "line-dasharray": [2, 2] }),
   }
 }
 
@@ -84,6 +86,7 @@ export default function useJourneyRoutes(
     return [
       {
         eventId: event.id,
+        planned: event.stage === "PLANNED",
         sourceId,
         casingLayerId: `${sourceId}-casing`,
         nodesSourceId: `${sourceId}-nodes`,
@@ -96,7 +99,7 @@ export default function useJourneyRoutes(
   const geometryKey = computedRoutes
     .map(
       (entry) =>
-        `${entry.eventId}:${entry.path.map(([lng, lat]) => `${lng},${lat}`).join(";")}`
+        `${entry.eventId}:${entry.planned}:${entry.path.map(([lng, lat]) => `${lng},${lat}`).join(";")}`
     )
     .join("|")
   // Keep route array reference stable when only non-geometry fields change.
@@ -149,7 +152,7 @@ export default function useJourneyRoutes(
         source: entry.sourceId,
         type: "line",
         layout: routeLayout,
-        paint: routePaint(selected, hasSelection),
+        paint: routePaint(selected, hasSelection, entry.planned),
       })
       map.addLayer({
         id: entry.nodesLayerId,
@@ -213,7 +216,7 @@ export default function useJourneyRoutes(
       const selected = entry.eventId === selectedEventId
       if (selected) selectedEntry = entry
       if (typeof map.setPaintProperty === "function") {
-        const line = routePaint(selected, hasSelection)
+        const line = routePaint(selected, hasSelection, entry.planned)
         map.setPaintProperty(entry.sourceId, "line-color", line["line-color"])
         map.setPaintProperty(entry.sourceId, "line-width", line["line-width"])
         map.setPaintProperty(

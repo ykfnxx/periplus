@@ -2020,3 +2020,24 @@
     transition: none;
   }
 }
+
+.journal-card[data-stage="PLANNED"],
+.journal-timeline-item[data-stage="PLANNED"] {
+  border-style: dashed;
+  background-color: var(--color-journal-paper-soft);
+  color: var(--color-journal-paper-muted);
+}
+
+.journal-card-transit[data-stage="PLANNED"] {
+  background-color: var(--color-journal-transit-chip);
+}
+
+.journal-card[data-stage="PLANNED"] :is(.journal-event-title, .journal-transit-place) {
+  color: var(--color-journal-paper-muted);
+}
+
+.journal-map-photo[data-stage="PLANNED"] :is(.journal-photo-print--front, .journal-mini-print--front) {
+  outline: 1.5px dashed var(--color-journal-paper-muted);
+  outline-offset: -2px;
+  background-color: var(--color-journal-paper-soft);
+}
