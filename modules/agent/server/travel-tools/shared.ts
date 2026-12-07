@@ -41,7 +41,7 @@ export function rateLimit(intervalMs: number) {
   return async () => {
     const now = Date.now(),
       at = Math.max(now, next)
-    if (at - now > 2 * intervalMs) throw new Error("Provider is busy")
+    if (at - now > 8 * intervalMs) throw new Error("Provider is busy")
     next = at + intervalMs
     if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now))
   }
