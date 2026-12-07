@@ -102,7 +102,8 @@ export async function reduceJourneyCommand(
   command: JourneyCommand,
   key: string,
   now: string,
-  tx: Prisma.TransactionClient = prisma
+  tx: Prisma.TransactionClient = prisma,
+  autoRecordBody = true
 ): Promise<{ eventId?: string; refMap?: Record<string, string> }> {
   const before = structuredClone(journey)
   let eventId: string | undefined
@@ -242,7 +243,8 @@ export async function reduceJourneyCommand(
           resolved,
           `${key}:${index}`,
           now,
-          tx
+          tx,
+          false
         )
         if (operation.name === "event.add") {
           existingIds.add(result.eventId!)
@@ -312,6 +314,7 @@ export async function reduceJourneyCommand(
       const event = requireJourneyEvent(journey, command.eventId)
       applyEventPatch(event, command.patch)
       if (
+        autoRecordBody &&
         !context.agentGrantId &&
         command.patch.body?.trim() &&
         command.patch.stage !== "PLANNED"
