@@ -46,8 +46,9 @@ export async function requireAgentGrant(
     grant.revokedAt ||
     grant.expiresAt <= new Date() ||
     grant.user.banned ||
-    grant.journey.deletedAt ||
-    (grant.journey.ownerId !== userId && !grant.journey.members.length)
+    (grant.journey !== null &&
+      (grant.journey.deletedAt ||
+        (grant.journey.ownerId !== userId && !grant.journey.members.length)))
   ) {
     throw new AgentAuthorizationError("Agent authorization is no longer active")
   }
@@ -65,7 +66,7 @@ export async function checkAgentWrite(
   tx: Database,
   context: AuthContext,
   journeyId: string | undefined,
-  scope: AgentScope
+  scope: AgentScope | "journey:create"
 ) {
   if (!context.agentGrantId) return
   await tx.$queryRaw`SELECT "id" FROM "AgentGrant" WHERE "id" = ${context.agentGrantId} FOR UPDATE`

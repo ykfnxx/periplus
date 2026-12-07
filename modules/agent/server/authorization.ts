@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { APIError } from "better-auth/api"
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider"
 import { periplusServerConfig } from "@/config/periplus.server"
@@ -65,10 +66,22 @@ export function requireApplicationOrigin(request: Request) {
     throw new AgentAuthorizationError("请求来源无效", 403)
   }
 }
-export async function authorizeAgent(request: Request) {
+export async function authorizeAgent(request: Request, creation = false) {
   requireApplicationOrigin(request)
   const session = await realSession(request.headers)
-  const input = agentAuthorizationSchema.parse(await request.json())
+  const body = await request.json()
+  const input = creation
+    ? {
+        ...z
+          .object({ oauthQuery: z.string().min(1), accept: z.boolean() })
+          .strict()
+          .parse(body),
+        journeyId: undefined,
+        scopes: ["journey:create"],
+      }
+    : agentAuthorizationSchema.parse(body)
+  const journeyId = input.journeyId
+  const selectedScopes = input.scopes
   const { query, clientId, requestedScopes } = await authorizationRequest(
     input.oauthQuery,
     request.headers
@@ -79,21 +92,22 @@ export async function authorizeAgent(request: Request) {
       body: { accept: false, oauth_query: input.oauthQuery },
     })
   if (
-    !input.journeyId ||
-    !input.scopes?.includes("journey:read") ||
-    input.scopes.some((scope) => !requestedScopes.includes(scope))
+    (!creation && (!journeyId || !selectedScopes?.includes("journey:read"))) ||
+    !selectedScopes ||
+    selectedScopes.some((scope) => !requestedScopes.includes(scope))
   ) {
     throw new APIError("BAD_REQUEST", {
       message: "请选择旅程及客户端请求的权限。",
     })
   }
-  await getRecordingJourney(
-    { userId: session.user.id, role: "user" },
-    input.journeyId
-  )
-  const scopes: string[] = AGENT_SCOPES.filter((scope) =>
-    input.scopes!.includes(scope)
-  )
+  if (journeyId)
+    await getRecordingJourney(
+      { userId: session.user.id, role: "user" },
+      journeyId
+    )
+  const scopes: string[] = creation
+    ? ["journey:create"]
+    : AGENT_SCOPES.filter((scope) => selectedScopes.includes(scope))
   if (requestedScopes.includes("offline_access")) scopes.push("offline_access")
   const grant = await prisma.agentGrant.upsert({
     where: { authorizationKey: authorizationKey(session.user.id, query) },
@@ -101,7 +115,7 @@ export async function authorizeAgent(request: Request) {
       authorizationKey: authorizationKey(session.user.id, query),
       userId: session.user.id,
       clientId,
-      journeyId: input.journeyId,
+      journeyId: journeyId ?? null,
       scopes,
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     },
@@ -110,7 +124,7 @@ export async function authorizeAgent(request: Request) {
   if (
     grant.revokedAt ||
     grant.expiresAt <= new Date() ||
-    grant.journeyId !== input.journeyId ||
+    grant.journeyId !== (journeyId ?? null) ||
     JSON.stringify(grant.scopes) !== JSON.stringify(scopes)
   ) {
     throw new AgentAuthorizationError(

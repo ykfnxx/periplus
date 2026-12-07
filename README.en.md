@@ -52,6 +52,12 @@ Users confirm recognition results and can fill missing fields manually. Invitati
 
 `POST /api/assets` accepts a binary body with its MIME type in `Content-Type`. `X-Upload-Id` is a stable, user-scoped retry key; optional `X-File-Name` is URL-encoded. The response includes the resource ID, type, size and same-origin file URL. `/api/assets/:id/file` checks permissions and supports a single byte range. Deletion is soft; active event references prevent it.
 
+## Headless Agent access
+
+External Agents can create Journeys, edit entries, read images and record confirmed receipts through OAuth and MCP at `https://beta.periplus.cc/api/mcp`. Authorization and creation are separate; creating a Journey does not grant editing access.
+
+[Connection guide and runnable example](./docs/agent-access.md) cover client registration, headless consent, uploads, receipts, retries and revocation.
+
 ## Commands
 
 | Command                        | Purpose                          |

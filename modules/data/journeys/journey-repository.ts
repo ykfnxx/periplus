@@ -1,3 +1,4 @@
+import { checkAgentWrite } from "@/modules/agent/server/grants"
 import { createHash, randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import {
@@ -531,6 +532,7 @@ export async function createJourney(
   if (!isAdmin(context) && write.journey.ownerId !== context.userId)
     throw new PermissionDeniedError("Journey must belong to its writer")
   const run = async (transaction: Tx) => {
+    await checkAgentWrite(transaction, context, undefined, "journey:create")
     const existing = await transaction.journeyRevision.findUnique({
       where: {
         journeyId_idempotencyKey: {

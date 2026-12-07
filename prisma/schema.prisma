@@ -323,7 +323,7 @@ model AgentGrant {
   id               String            @id @default(uuid())
   userId           String
   clientId         String
-  journeyId        String
+  journeyId        String?
   authorizationKey String            @unique
   scopes           String[]
   expiresAt        DateTime
@@ -331,7 +331,7 @@ model AgentGrant {
   createdAt        DateTime          @default(now())
   lastUsedAt       DateTime?
   user             User              @relation(fields: [userId], references: [id], onDelete: Restrict)
-  journey          Journey           @relation(fields: [journeyId], references: [id], onDelete: Restrict)
+  journey          Journey?          @relation(fields: [journeyId], references: [id], onDelete: Restrict)
   assets           Asset[]
   revisions        JourneyRevision[]
 
