@@ -5,8 +5,11 @@ import { Dialog } from "@/components/kumo/components/dialog/dialog"
 import MapPickBar from "./MapPickBar"
 import type useMapPicker from "./useMapPicker"
 
+import type { RecordMapPoint } from "./types"
+
 const RecordMap = dynamic(() => import("./RecordMap"), { ssr: false })
 const fullMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+const emptyPoints: RecordMapPoint[] = []
 
 export default function StandaloneDraftMap({
   picker,
@@ -23,7 +26,7 @@ export default function StandaloneDraftMap({
       <Dialog className="moments-standalone-map">
         <Dialog.Title className="sr-only">在地图上选择地点</Dialog.Title>
         <RecordMap
-          points={[]}
+          points={emptyPoints}
           insets={fullMapInsets}
           picking
           pickedLocation={picker.picking?.location}

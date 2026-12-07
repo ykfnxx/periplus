@@ -4,6 +4,7 @@ import type { PhotoItem } from "../photos/photo-items"
 export interface RecordMapPoint {
   eventId: string
   title: string
+  locationName?: string | null
   category?: JourneyEvent["category"]
   lat: number
   lng: number

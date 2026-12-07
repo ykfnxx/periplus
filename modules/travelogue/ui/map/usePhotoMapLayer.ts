@@ -27,6 +27,7 @@ type MapMarkerItem =
       eventId: string
       journeyId?: undefined
       title: string
+      locationName?: string | null
       category: EventCategory
       coordinate: { lat: number; lng: number }
     }
@@ -251,9 +252,11 @@ export default function usePhotoMapLayer(
     highlightedJourneyId?: string | null
   }
 ) {
-  const points = options?.points ?? emptyPoints
+  const rawPoints = options?.points
+  const points = rawPoints && rawPoints.length > 0 ? rawPoints : emptyPoints
   const onSelect = options?.onSelect
   const onPick = options?.onPick
+  const hasOnPick = Boolean(onPick)
   const highlightedJourneyId = options?.highlightedJourneyId ?? null
 
   const [photoMode, setPhotoMode] = useState(false)
@@ -278,6 +281,7 @@ export default function usePhotoMapLayer(
         id: `place:${point.eventId}`,
         eventId: point.eventId,
         title: point.title,
+        locationName: point.locationName,
         category: point.category ?? "VISIT",
         coordinate: { lat: point.lat, lng: point.lng },
       }))
@@ -388,6 +392,7 @@ export default function usePhotoMapLayer(
       button: HTMLButtonElement
       eventIds: Set<string>
       journeyIds: Set<string>
+      isPlaceOnly: boolean
     }>
   >([])
 
@@ -415,6 +420,7 @@ export default function usePhotoMapLayer(
           const journeyIds = new Set(
             members.flatMap((item) => (item.journeyId ? [item.journeyId] : []))
           )
+          const isPlaceOnly = members.every((item) => item.kind === "place")
           const button = paperButton(
             members,
             latest.current.selectedEventId,
@@ -422,12 +428,14 @@ export default function usePhotoMapLayer(
           )
           button.onclick = (event) => {
             event.stopPropagation()
-            if (!latest.current.interactive) return
-            const first = members[0].coordinate
+            const canPickPlace = Boolean(latest.current.onPick) && isPlaceOnly
+            if (!latest.current.interactive && !canPickPlace) return
+            const first = members[0]
             const samePlace = members.every(
               (item) =>
-                Math.abs(item.coordinate.lng - first.lng) < 0.000001 &&
-                Math.abs(item.coordinate.lat - first.lat) < 0.000001
+                Math.abs(item.coordinate.lng - first.coordinate.lng) <
+                  0.000001 &&
+                Math.abs(item.coordinate.lat - first.coordinate.lat) < 0.000001
             )
             if (members.length > 1 && !samePlace && map.getZoom() < 19) {
               const container = map.getContainer()
@@ -450,7 +458,12 @@ export default function usePhotoMapLayer(
               return
             }
             if (latest.current.onPick) {
-              latest.current.onPick(first, members[0].title)
+              latest.current.onPick(
+                first.coordinate,
+                first.kind === "place"
+                  ? first.locationName || first.title
+                  : first.title
+              )
               return
             }
             const photoIds = members
@@ -496,13 +509,15 @@ export default function usePhotoMapLayer(
             isSelected,
             isHighlighted,
             isDimmed,
-            interactive: latest.current.interactive,
+            interactive:
+              latest.current.interactive ||
+              (Boolean(latest.current.onPick) && isPlaceOnly),
           })
 
           const marker = new Marker({ element: button, anchor: "bottom" })
             .setLngLat(feature.geometry.coordinates as [number, number])
             .addTo(map)
-          return { marker, button, eventIds, journeyIds }
+          return { marker, button, eventIds, journeyIds, isPlaceOnly }
         })
       markersRef.current.forEach(({ marker }) => marker.remove())
       markersRef.current = next
@@ -517,7 +532,12 @@ export default function usePhotoMapLayer(
   }, [map, photoMode, index, items])
 
   useEffect(() => {
-    for (const { button, eventIds, journeyIds } of markersRef.current) {
+    for (const {
+      button,
+      eventIds,
+      journeyIds,
+      isPlaceOnly,
+    } of markersRef.current) {
       const isSelected = Boolean(
         selectedEventId && eventIds.has(selectedEventId)
       )
@@ -529,10 +549,10 @@ export default function usePhotoMapLayer(
         isSelected,
         isHighlighted,
         isDimmed,
-        interactive,
+        interactive: interactive || (hasOnPick && isPlaceOnly),
       })
     }
-  }, [selectedEventId, highlightedJourneyId, interactive])
+  }, [selectedEventId, highlightedJourneyId, interactive, hasOnPick])
 
   return photoMode
 }

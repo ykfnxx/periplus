@@ -14,6 +14,7 @@ vi.mock("@/modules/travelogue/ui/map/RecordMap", () => ({
         data-testid="mock-record-map"
         data-selected={props.selectedEventId ?? ""}
         data-focus-id={String(props.focusId ?? 0)}
+        data-focus-mode={props.focusMode ?? "event"}
         data-highlighted-journey={props.highlightedJourneyId ?? ""}
       />
     )
@@ -146,15 +147,17 @@ describe("workbench and library map UI interactions", () => {
     expect(mapEl.dataset.selected).toBe("")
     expect(mapEl.dataset.focusId).toBe("0")
 
-    // Clicking card location button locates on map.
+    // Clicking card location button locates the record's own coordinates explicitly.
     fireEvent.click(screen.getByRole("button", { name: "定位到断桥" }))
     expect(mapEl.dataset.selected).toBe("e-1")
+    expect(mapEl.dataset.focusMode).toBe("location")
     expect(Number(mapEl.dataset.focusId)).toBeGreaterThan(0)
     const afterLocateFocus = Number(mapEl.dataset.focusId)
 
-    // Clicking another card's title opens details AND updates map selection + focusId.
+    // Clicking another card's title opens details AND switches back to ordinary event focus.
     fireEvent.click(screen.getByRole("button", { name: "展开楼外楼午饭的详情" }))
     expect(mapEl.dataset.selected).toBe("e-2")
+    expect(mapEl.dataset.focusMode).toBe("event")
     expect(Number(mapEl.dataset.focusId)).toBeGreaterThan(afterLocateFocus)
   })
 

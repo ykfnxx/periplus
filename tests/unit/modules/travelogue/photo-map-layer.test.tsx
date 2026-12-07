@@ -73,6 +73,7 @@ const noPhotoPoints: RecordMapPoint[] = [
   {
     eventId: "e3",
     title: "楼外楼午饭",
+    locationName: "孤山路30号",
     category: "MEAL",
     lng: 120.125,
     lat: 30.255,
@@ -113,10 +114,12 @@ it("updates photo marker selection, journey highlight, and interactivity in-plac
       selectedEventId,
       interactive,
       highlightedJourneyId,
+      points,
     }: {
       selectedEventId: string | null
       interactive: boolean
       highlightedJourneyId: string | null
+      points?: RecordMapPoint[]
     }) =>
       usePhotoMapLayer(
         map,
@@ -125,13 +128,14 @@ it("updates photo marker selection, journey highlight, and interactivity in-plac
         selectedEventId,
         undefined,
         interactive,
-        { highlightedJourneyId }
+        { highlightedJourneyId, points }
       ),
     {
       initialProps: {
         selectedEventId: "e1" as string | null,
         interactive: true,
         highlightedJourneyId: null as string | null,
+        points: [] as RecordMapPoint[],
       },
     }
   )
@@ -156,6 +160,7 @@ it("updates photo marker selection, journey highlight, and interactivity in-plac
     selectedEventId: "e2",
     interactive: true,
     highlightedJourneyId: null,
+    points: [],
   })
 
   expect(createdMarkers).toHaveLength(totalCreated)
@@ -168,21 +173,26 @@ it("updates photo marker selection, journey highlight, and interactivity in-plac
     initialImgs
   )
 
-  // Highlighting a journey spotlights its markers and dims others without DOM churn.
+  // Highlighting a journey with a fresh inline empty points array must not recreate img DOM nodes.
   rerender({
     selectedEventId: null,
     interactive: true,
     highlightedJourneyId: "j1",
+    points: [],
   })
   expect(createdMarkers).toHaveLength(totalCreated)
   expect(initialButtons[e1Index].dataset.highlighted).toBe("true")
   expect(initialButtons[e1Index].dataset.dimmed).toBeUndefined()
   expect(initialButtons[e2Index].dataset.dimmed).toBe("true")
+  expect(initialButtons.map((button) => button.querySelector("img"))).toEqual(
+    initialImgs
+  )
 
   rerender({
     selectedEventId: "e2",
     interactive: false,
     highlightedJourneyId: null,
+    points: [],
   })
   expect(createdMarkers).toHaveLength(totalCreated)
   expect(
@@ -278,4 +288,39 @@ it("selects unselected map prints first and opens photo viewer on second click o
   e3Btn.click()
   expect(onSelect).toHaveBeenCalledWith("e3")
   expect(onOpen).not.toHaveBeenCalled()
+})
+
+it("keeps known no-photo place papers pickable during picking mode with exact stored coordinates and place name", () => {
+  const map = mockMap()
+  const insets = { top: 0, right: 0, bottom: 0, left: 0 }
+  const onPick = vi.fn()
+
+  renderHook(() =>
+    usePhotoMapLayer(map, photos, insets, null, undefined, false, {
+      points: noPhotoPoints,
+      onPick,
+    })
+  )
+
+  const active = createdMarkers.filter((entry) => !entry.removed)
+  const photoBtn = active.find((entry) =>
+    entry.element.getAttribute("aria-label")?.includes("西湖日落")
+  )!.element
+  const placeBtn = active.find(
+    (entry) => entry.element.getAttribute("aria-label") === "地图地点：楼外楼午饭"
+  )!.element
+
+  // Photo markers remain non-interactive during picking while no-photo place papers stay pickable.
+  expect(photoBtn.getAttribute("tabindex")).toBe("-1")
+  expect(placeBtn.getAttribute("tabindex")).toBe("0")
+  expect(placeBtn.dataset.markerKind).toBe("place")
+
+  photoBtn.click()
+  expect(onPick).not.toHaveBeenCalled()
+
+  placeBtn.click()
+  expect(onPick).toHaveBeenCalledWith(
+    { lat: 30.255, lng: 120.125 },
+    "孤山路30号"
+  )
 })

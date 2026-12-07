@@ -44,6 +44,7 @@ export function useWorkbenchActions({
       ui.setState((current) => ({
         selected: id,
         focusId: current.focusId + (fromMap ? 0 : 1),
+        focusMode: "event",
         sheetRatio:
           fromMap && resolveMobileSheetSnap(current.sheetRatio) === "collapsed"
             ? MOBILE_PARTIAL_SHEET_RATIO
@@ -56,6 +57,17 @@ export function useWorkbenchActions({
           ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
     },
     [showTimeline, ui]
+  )
+
+  const locate = useCallback(
+    (id: string) => {
+      ui.setState((current) => ({
+        selected: id,
+        focusId: current.focusId + 1,
+        focusMode: "location",
+      }))
+    },
+    [ui]
   )
 
   const openEditor = useCallback(
@@ -110,7 +122,9 @@ export function useWorkbenchActions({
       ui.setState((current) => ({
         view: next,
         detailsId: null,
-        ...(next === "timeline" ? { focusId: current.focusId + 1 } : {}),
+        ...(next === "timeline"
+          ? { focusId: current.focusId + 1, focusMode: "event" as const }
+          : {}),
       }))
       const currentSelected = ui.getState().selected
       if (next === "list" && currentSelected)
@@ -154,6 +168,7 @@ export function useWorkbenchActions({
         detailsId: eventId,
         selected: eventId,
         focusId: current.focusId + 1,
+        focusMode: "event",
       })),
     [ui]
   )
@@ -181,6 +196,7 @@ export function useWorkbenchActions({
 
   return {
     select,
+    locate,
     openEditor,
     openInsert,
     openSubpage,

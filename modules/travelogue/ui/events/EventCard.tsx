@@ -39,6 +39,7 @@ function EventCard({
   moveDisabled,
   onReceipt,
   onSelect,
+  onLocate,
   onExpand,
   onEdit,
   onRemove,
@@ -54,6 +55,7 @@ function EventCard({
   moveDisabled: boolean
   onReceipt: (eventId: string, assetId: string) => void
   onSelect: (eventId: string) => void
+  onLocate?: (eventId: string) => void
   onExpand: (eventId: string, index?: number) => void
   onEdit: (eventId: string) => void
   onRemove: (entry: JourneyEvent) => void
@@ -291,7 +293,7 @@ function EventCard({
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation()
-                          onSelect(entry.id)
+                          ;(onLocate ?? onSelect)(entry.id)
                         }}
                       >
                         <MapPin size={12} className="shrink-0" />

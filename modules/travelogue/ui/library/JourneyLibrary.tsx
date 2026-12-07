@@ -14,7 +14,7 @@ import type { JourneyOpenRequest } from "../../contracts"
 import { atlasViewStore } from "../state/atlas-view-store"
 import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
 import { dateLabel } from "@/modules/domain/formatting"
-import type { RecordMapRequest } from "../map/RecordMap"
+import type { RecordMapPoint, RecordMapRequest } from "../map/RecordMap"
 import type { MapPhoto } from "../map/usePhotoMapLayer"
 import useRecordingViewport from "../workbench/useRecordingViewport"
 import MapControls from "../map/MapControls"
@@ -32,6 +32,7 @@ const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
 
 export type JourneyLibraryItem = JourneySummary
 const emptyPhotos: AtlasPhoto[] = []
+const emptyPoints: RecordMapPoint[] = []
 
 function journeyDateRange(item: JourneySummary) {
   if (item.startDate && item.endDate) {
@@ -163,7 +164,7 @@ export default function JourneyLibrary({
     >
       <div className="absolute inset-0">
         <RecordMap
-          points={[]}
+          points={emptyPoints}
           initialViewport={initialViewport}
           onViewport={(viewport) => atlasViewStore.setState({ viewport })}
           photos={mapPhotos}

@@ -1813,7 +1813,8 @@
   transform: rotate(-45deg);
 }
 
-[data-map-picking="true"] .journal-map-photo {
+/* Keep known no-photo place papers clickable during picking so users select stored coordinates cleanly. */
+[data-map-picking="true"] .journal-map-photo[data-marker-kind="photo"] {
   pointer-events: none;
 }
 

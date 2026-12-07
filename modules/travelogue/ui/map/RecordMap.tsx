@@ -27,6 +27,7 @@ import {
   collectEventFocusTarget,
   executeCameraPlan,
   planFocusCamera,
+  type MapFocusMode,
 } from "./camera"
 import type {
   MapPhoto,
@@ -61,6 +62,7 @@ export default function RecordMap({
   insets = defaultInsets,
   request,
   focusId = 0,
+  focusMode = "event",
   photos = emptyPhotos,
   onOpenPhotos,
   initialViewport,
@@ -82,6 +84,7 @@ export default function RecordMap({
   insets?: RecordMapInsets
   request?: RecordMapRequest | null
   focusId?: number
+  focusMode?: MapFocusMode
 }) {
   const reducedMotion = usePrefersReducedMotion()
   const restoredViewport = useRef(initialViewport)
@@ -110,6 +113,7 @@ export default function RecordMap({
     events,
     photos,
     selectedEventId,
+    focusMode,
     insets,
     reducedMotion,
     photoMode: false,
@@ -140,6 +144,7 @@ export default function RecordMap({
       events,
       photos,
       selectedEventId,
+      focusMode,
       insets,
       reducedMotion,
       photoMode,
@@ -152,6 +157,7 @@ export default function RecordMap({
     events,
     photos,
     selectedEventId,
+    focusMode,
     insets,
     reducedMotion,
     photoMode,
@@ -362,6 +368,7 @@ export default function RecordMap({
         events: curEvents,
         photos: curPhotos,
         selectedEventId: curSelectedId,
+        focusMode: curFocusMode,
         insets: curInsets,
         reducedMotion: curReduced,
         photoMode: curPhotoMode,
@@ -373,6 +380,7 @@ export default function RecordMap({
         events: curEvents,
         points: curPoints,
         photos: curPhotos,
+        focusMode: curFocusMode,
       })
 
       if (target) {

@@ -4,7 +4,9 @@ import dynamic from "next/dynamic"
 import { Button } from "@/components/kumo/components/button/button"
 import type { JourneyInvitationPreview } from "@/modules/domain/contracts/collaboration"
 import UserSource from "../workbench/UserSource"
+import type { RecordMapPoint } from "../map/types"
 const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
+const emptyPoints: RecordMapPoint[] = []
 export default function InvitationView({
   invitation,
   loading,
@@ -27,7 +29,7 @@ export default function InvitationView({
   return (
     <main className="journal-workbench fixed inset-0 isolate flex items-center justify-center overflow-y-auto bg-map-land px-5 py-6 text-ink">
       <div className="absolute inset-0">
-        <RecordMap points={[]} />
+        <RecordMap points={emptyPoints} />
       </div>
       <section className="journal-panel relative max-h-[calc(100dvh-48px)] w-full max-w-md overflow-y-auto p-7 md:p-9">
         {loading ? (

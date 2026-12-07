@@ -11,6 +11,7 @@ import type {
   RecordMapPoint,
   RecordMapRequest,
 } from "../map/RecordMap"
+import type { MapFocusMode } from "../map/camera"
 import type { MapPhoto } from "../map/usePhotoMapLayer"
 import type useMapPicker from "../map/useMapPicker"
 
@@ -27,6 +28,7 @@ export default function WorkbenchMapStage({
   insets,
   mapRequest,
   focusId,
+  focusMode = "event",
   picker,
   canAddAtLocation,
   hideMapControls,
@@ -44,6 +46,7 @@ export default function WorkbenchMapStage({
   insets: RecordMapInsets
   mapRequest: RecordMapRequest | null
   focusId: number
+  focusMode?: MapFocusMode
   picker: ReturnType<typeof useMapPicker>
   canAddAtLocation: boolean
   hideMapControls: boolean
@@ -73,6 +76,7 @@ export default function WorkbenchMapStage({
             insets={picking ? fullMapInsets : insets}
             request={picking ? null : mapRequest}
             focusId={focusId}
+            focusMode={focusMode}
             picking={!!picking}
             pickedLocation={picking?.location}
             onPick={picking ? picker.placePin : undefined}

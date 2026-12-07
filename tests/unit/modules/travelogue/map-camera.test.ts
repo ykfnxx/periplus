@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Map } from "maplibre-gl"
 import type { JourneyEvent } from "@/modules/domain/contracts"
+import { fitMapPoints } from "@/lib/map"
 import {
   haversineDistanceKm,
   standaloneTransitPath,
@@ -177,6 +178,56 @@ describe("adaptive camera choreography", () => {
     expect(target?.isTransit).toBe(false)
   })
 
+  it("targets the record location when focusMode is location while keeping photo framing for ordinary event selection", () => {
+    const photos: MapPhoto[] = [
+      {
+        id: "p-nanjing",
+        assetId: "p-nanjing",
+        url: "/nanjing.jpg",
+        caption: "南京照片",
+        eventId: "e-mixed",
+        eventTitle: "上海车站",
+        location: {
+          name: "南京",
+          address: null,
+          coordinates: { lng: 118.8, lat: 32.05, coordinateSystem: "WGS84" },
+        },
+        inherited: false,
+        source: { userId: "u1", name: "作者", image: null },
+        canEdit: true,
+        isCover: true,
+        coordinate: { lng: 118.8, lat: 32.05 },
+      },
+    ]
+    const points: RecordMapPoint[] = [
+      {
+        eventId: "e-mixed",
+        title: "上海车站",
+        locationName: "上海车站",
+        lng: 121.48,
+        lat: 31.22,
+      },
+    ]
+
+    const eventTarget = collectEventFocusTarget({
+      eventId: "e-mixed",
+      events: [],
+      points,
+      photos,
+      focusMode: "event",
+    })
+    expect(eventTarget?.points).toEqual([{ lng: 118.8, lat: 32.05 }])
+
+    const locationTarget = collectEventFocusTarget({
+      eventId: "e-mixed",
+      events: [],
+      points,
+      photos,
+      focusMode: "location",
+    })
+    expect(locationTarget?.points).toEqual([{ lng: 121.48, lat: 31.22 }])
+  })
+
   it("holds camera still when a nearby single-point target sits inside the safe zone", () => {
     expect(
       isPointInSafeZone({
@@ -270,14 +321,16 @@ describe("adaptive camera choreography", () => {
     expect(reduced.kind).toBe("jump")
   })
 
-  it("stops in-flight animation and uses cameraForBounds + flyTo for transit flight framing", () => {
+  it("uses absolutePadding across cameraForBounds, fitBounds, and fitMapPoints so prior single-point padding never stacks", () => {
+    const padding = { top: 92, bottom: 504, left: 80, right: 116 }
     const map = {
       stop: vi.fn(),
       flyTo: vi.fn(),
       fitBounds: vi.fn(),
       cameraForBounds: vi.fn(() => ({
         center: [120.8, 30.7],
-        zoom: 9.2,
+        zoom: 7.4,
+        padding,
       })),
     } as unknown as Map
 
@@ -287,7 +340,7 @@ describe("adaptive camera choreography", () => {
         { lng: 120.21, lat: 30.29 },
         { lng: 121.32, lat: 31.19 },
       ],
-      padding: { top: 80, bottom: 40, left: 480, right: 80 },
+      padding,
       maxZoom: 14,
       duration: 900,
       fly: true,
@@ -295,15 +348,64 @@ describe("adaptive camera choreography", () => {
     })
 
     expect(map.stop).toHaveBeenCalledTimes(1)
-    expect(map.cameraForBounds).toHaveBeenCalledTimes(1)
+    expect(map.cameraForBounds).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ padding, maxZoom: 14, absolutePadding: true })
+    )
     expect(map.flyTo).toHaveBeenCalledWith(
       expect.objectContaining({
         center: [120.8, 30.7],
-        zoom: 9.2,
+        zoom: 7.4,
+        padding,
         curve: 1.25,
         duration: 900,
       })
     )
     expect(map.fitBounds).not.toHaveBeenCalled()
+
+    // Same-city multi-EXIF fitBounds uses linear easeTo + absolutePadding.
+    executeCameraPlan(map, {
+      kind: "fitBounds",
+      points: [
+        { lng: 120.1, lat: 30.24 },
+        { lng: 120.11, lat: 30.245 },
+      ],
+      padding,
+      maxZoom: 15.4,
+      duration: 540,
+      fly: false,
+    })
+    expect(map.fitBounds).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        padding,
+        maxZoom: 15.4,
+        duration: 540,
+        linear: true,
+        absolutePadding: true,
+      })
+    )
+
+    // Shared fitMapPoints helper also replaces padding absolutely.
+    ;(map.fitBounds as ReturnType<typeof vi.fn>).mockClear()
+    fitMapPoints(
+      map,
+      [
+        { lng: 120.21, lat: 30.29 },
+        { lng: 121.32, lat: 31.19 },
+      ],
+      padding,
+      14.4,
+      480
+    )
+    expect(map.fitBounds).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        padding,
+        maxZoom: 14.4,
+        duration: 480,
+        absolutePadding: true,
+      })
+    )
   })
 })

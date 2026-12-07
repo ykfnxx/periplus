@@ -3,6 +3,7 @@ import type {
   EventLocation,
 } from "@/modules/domain/contracts"
 import { createStore } from "zustand/vanilla"
+import type { MapFocusMode } from "../map/camera"
 
 export type EventWindowRequest = {
   eventId: string | null
@@ -25,6 +26,7 @@ export const createWorkbenchStore = () =>
     selected: null as string | null,
     view: "list" as "list" | "timeline",
     focusId: 0,
+    focusMode: "event" as MapFocusMode,
     activeDay: null as string | null,
     detailsId: null as string | null,
     subpage: null as WorkbenchSubpage | null,

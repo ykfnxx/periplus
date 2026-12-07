@@ -11,6 +11,8 @@ export interface MapCoordinate {
   lat: number
 }
 
+export type MapFocusMode = "event" | "location"
+
 export interface FocusTarget {
   points: MapCoordinate[]
   isTransit: boolean
@@ -128,13 +130,24 @@ export function collectEventFocusTarget({
   events,
   points,
   photos,
+  focusMode = "event",
 }: {
   eventId: string | null | undefined
   events: readonly JourneyEvent[]
   points: readonly RecordMapPoint[]
   photos: readonly MapPhoto[]
+  focusMode?: MapFocusMode
 }): FocusTarget | null {
   if (!eventId) return null
+  const point = points.find((item) => item.eventId === eventId)
+  // Explicit place-button clicks target the record's own location rather than EXIF photo coordinates.
+  if (focusMode === "location" && point) {
+    return {
+      points: [{ lng: point.lng, lat: point.lat }],
+      isTransit: false,
+      hasPrintHeadroom: true,
+    }
+  }
   const event = events.find((item) => item.id === eventId)
   const routePositions = event ? eventRoutePositions(event) : []
   const eventPhotos = photos
@@ -157,7 +170,6 @@ export function collectEventFocusTarget({
       hasPrintHeadroom: true,
     }
   }
-  const point = points.find((item) => item.eventId === eventId)
   if (point) {
     return {
       points: [{ lng: point.lng, lat: point.lat }],
@@ -392,15 +404,17 @@ export function executeCameraPlan(map: Map, plan: CameraPlan) {
     plan.duration > 0 &&
     typeof map.cameraForBounds === "function"
   ) {
+    // Replace persistent single-point padding instead of stacking on top of it.
     const camera = map.cameraForBounds(bounds, {
       padding: plan.padding,
       maxZoom: plan.maxZoom,
+      absolutePadding: true,
     })
     if (camera?.center && typeof camera.zoom === "number") {
       map.flyTo({
         center: camera.center,
         zoom: camera.zoom,
-        padding: plan.padding,
+        padding: camera.padding ?? plan.padding,
         curve: plan.curve ?? FLY_CURVE,
         duration: plan.duration,
         essential: true,
@@ -412,5 +426,7 @@ export function executeCameraPlan(map: Map, plan: CameraPlan) {
     padding: plan.padding,
     maxZoom: plan.maxZoom,
     duration: plan.duration,
+    linear: !plan.fly,
+    absolutePadding: true,
   })
 }

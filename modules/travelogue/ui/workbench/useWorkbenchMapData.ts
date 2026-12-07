@@ -44,6 +44,7 @@ export function useWorkbenchMapData({
             {
               eventId: event.id,
               title: eventTitle(event),
+              locationName: event.location.name,
               category: event.category,
               ...recordingCoordinateToMap(event.location.coordinates),
             },
