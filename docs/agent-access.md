@@ -217,8 +217,8 @@ input schemas with `tools/list`; tools without the token's scope are omitted.
 | Scope | Tools |
 | --- | --- |
 | create | `create_journey` |
-| read | `list_journeys`, `get_journey`, `get_event`, `get_photo`, `extract_receipt` |
-| write | `update_journey`, `create_event`, `update_event`, `move_event`, `remove_event`, `set_event_photos`, `update_photo`, `move_photo`, `add_receipt`, `update_receipt`, `remove_receipt` |
+| read | `list_journeys`, `get_journey`, `get_event`, `get_photo`, `extract_receipt`, `search_place`, `plan_route`, `plan_route_matrix`, `search_trains`, `search_flights` |
+| write | `update_journey`, `create_event`, `update_event`, `move_event`, `remove_event`, `set_event_photos`, `update_photo`, `move_photo`, `add_receipt`, `update_receipt`, `remove_receipt`, `batch_events`, `revert_revision` |
 
 Successful data is in `structuredContent`, except image content from
 `get_photo`. Business failures set `isError: true` and return
@@ -348,3 +348,68 @@ upgrade migration.
 
 Sharing, invitations, cross-Journey maps, weather, offline browser drafts and
 account administration are not exposed through these Agent tools.
+
+
+## Route-planning tools and built-in sessions
+
+The five travel tools require `journey:read`. `search_place` returns sourced
+WGS84 coordinates; provide `city` and an English/local-language `localName`
+when resolving an overseas place. `plan_route_matrix` compares up to 20 locations for stop ordering.
+`plan_route` returns road distances and
+travel times for walking, car, taxi, rental car or bicycle. `search_trains`
+queries intercity schedules. `search_flights` labels real schedules as `live`
+and historical route estimates as `estimated`; estimates never supply flight
+numbers. Empty or unavailable results must not be converted into invented
+coordinates, schedules or city bus/subway services. Hotel search is unsupported.
+
+The built-in planner uses Pi 1.8.0 with the same tool schemas and execution
+functions as MCP. Its available tools are `get_journey`, `get_event`,
+`batch_events` and the five travel tools. Planning cannot override recorded-event
+protection or write to another Journey. It preserves unrelated planned IDs and
+rereads after revision conflicts. The remaining editing and image tools stay
+available to external MCP clients with the corresponding scopes.
+
+Configure `PERIPLUS_AGENT_PROVIDER=deepseek`, `PERIPLUS_AGENT_MODEL=deepseek-flash`,
+`PERIPLUS_AGENT_BASE_URL=https://api.deepseek.com` and `PERIPLUS_AGENT_API_KEY` on
+the server. No key is sent to the browser. A missing key returns
+`AGENT_UNAVAILABLE` before creating a message. The default limit is 12 model
+steps and 120 seconds (`PERIPLUS_AGENT_MAX_STEPS`, `PERIPLUS_AGENT_TIMEOUT_MS`).
+
+Authenticated session endpoints are scoped to the current user and Journey:
+
+- `GET /api/journeys/{id}/plan/session` returns `{ sessionId, journeyId, messages }`.
+  Each message includes `id`, `role`, `content`, `toolCalls`, `appliedRevision`
+  and `createdAt`. An unused conversation has `sessionId: null` and an empty
+  message array, without inserting a database row.
+- `POST /api/journeys/{id}/plan/messages` accepts `{ "message": "..." }`, trimmed
+  to 1–4000 characters. Its response is `text/event-stream`.
+- `DELETE /api/journeys/{id}/plan/session` clears this user's conversation and
+  leaves the saved Journey intact. An overlapping generation or clear request
+  reports `AGENT_BUSY`.
+
+SSE events carry a JSON `data` payload:
+
+| Event | Payload |
+| --- | --- |
+| `status` | `{ phase: "thinking" or "tooling" }` |
+| `tool_start` | `{ toolName }` |
+| `tool_end` | `{ toolName, isError, durationMs }` |
+| `text_delta` | `{ delta }` |
+| `journey_updated` | `{ revision, appliedRevision }` |
+| `done` | `{ messageId, content, appliedRevision, revision }` |
+| `error` | `{ code, message }` |
+
+Refresh Journey data on `journey_updated`; this event is emitted after a new
+revision has committed. `appliedRevision` identifies the most recent saved
+batch. The existing revision-undo tool can undo that batch if no later edit has
+occurred. Disconnecting aborts further model/tool work; it does not roll back a
+batch already committed. Read the saved conversation and latest Journey before
+retrying. Conversation history stores text, tool names/status/timing and applied
+revision, excluding provider error details and credentials.
+
+Evaluation code can call `runPlanningTurn()` with an injected Pi model/stream,
+or use the configured real model. It returns `toolTraces` with `turnIndex`,
+`toolName`, `args`, `result`, `isError`, `durationMs` and `transport`. The default
+transport is `in_process`; `{ mode: "http_mcp", url, token }` uses an authorized
+HTTP MCP endpoint with the same planning tool subset. URL/token settings stay
+server-side and are not accepted from the browser session API.

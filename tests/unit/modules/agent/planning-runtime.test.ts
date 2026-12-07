@@ -1,0 +1,417 @@
+// @vitest-environment node
+import { randomUUID } from "node:crypto"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai"
+import type { StreamFn } from "@earendil-works/pi-agent-core"
+import { prisma } from "@/modules/data/db/prisma"
+import {
+  createRecordingJourney,
+  getRecordingJourney,
+  mutateRecordingJourney,
+} from "@/modules/data/journeys/recording-service"
+import { setTestAuthContext } from "@/modules/auth/server/context"
+import { runPlanningTurn } from "@/modules/agent/server/planning-runtime/runtime"
+import {
+  clearPlanningSession,
+  getPlanningSession,
+  runPlanningSession,
+} from "@/modules/agent/server/planning-runtime/session"
+import { planningMessageResponse } from "@/modules/agent/server/planning-runtime/http"
+import { planningModel } from "@/modules/agent/server/planning-runtime/model"
+import {
+  PlanningError,
+  type PlanningEvent,
+} from "@/modules/agent/server/planning-runtime/contracts"
+import { GET, DELETE } from "@/app/api/journeys/[id]/plan/session/route"
+import { POST } from "@/app/api/journeys/[id]/plan/messages/route"
+
+import {
+  model,
+  message,
+  scripted,
+  call,
+  say,
+  batch,
+  add,
+  lastTool,
+} from "./planning-fixture"
+
+const owner = { userId: `planner-${randomUUID()}`, role: "user" as const }
+const other = { userId: `other-${randomUUID()}`, role: "user" as const }
+const create = async () =>
+  (
+    await createRecordingJourney(owner, {
+      title: "Plan",
+      idempotencyKey: randomUUID(),
+    })
+  ).journey
+beforeAll(async () => {
+  for (const context of [owner, other])
+    await prisma.user.create({
+      data: {
+        id: context.userId,
+        name: "Planner",
+        email: `${context.userId}@example.test`,
+      },
+    })
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  setTestAuthContext(undefined)
+})
+
+describe("built-in planning", () => {
+  it("runs the real Pi loop through shared batch tools and preserves IDs across turns", async () => {
+    const journey = await create(),
+      events: PlanningEvent[] = []
+    const first = await runPlanningSession(
+      owner,
+      journey.id,
+      "Plan two stops",
+      new AbortController().signal,
+      (event) => {
+        events.push(event)
+      },
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        (context) =>
+          batch(journey.id, lastTool(context).journey.revision, [
+            add("lake"),
+            add("lunch", "lake"),
+          ]),
+        () => say("Two planned stops saved.")
+      )
+    )
+    expect(first.error).toBeNull()
+    expect(first.appliedRevision).toBe(2)
+    expect(first.toolTraces.map((trace) => trace.toolName)).toEqual([
+      "periplus_get_journey",
+      "periplus_batch_events",
+    ])
+    expect(events.map((event) => event.type)).toContain("text_delta")
+    expect(events.find((event) => event.type === "journey_updated")).toEqual({
+      type: "journey_updated",
+      revision: 2,
+      appliedRevision: 2,
+    })
+    const saved = await getRecordingJourney(owner, journey.id),
+      ids = saved.events.map((event) => event.id)
+    const second = await runPlanningSession(
+      owner,
+      journey.id,
+      "Change lunch notes",
+      new AbortController().signal,
+      () => {},
+      scripted(
+        (context) => {
+          expect(JSON.stringify(context)).toContain("Two planned stops saved.")
+          return call("periplus_get_journey", { journeyId: journey.id })
+        },
+        (context) =>
+          batch(journey.id, lastTool(context).journey.revision, [
+            {
+              name: "event.update",
+              eventId: ids[1],
+              patch: { body: "Later lunch" },
+            },
+          ]),
+        () => say("Lunch notes updated.")
+      )
+    )
+    expect(second.error).toBeNull()
+    const updated = await getRecordingJourney(owner, journey.id)
+    expect(updated.events.map((event) => event.id)).toEqual(ids)
+    expect(updated.events.every((event) => event.stage === "PLANNED")).toBe(
+      true
+    )
+    expect(updated.planBaselineRevision).toBeNull()
+    const session = await getPlanningSession(owner, journey.id)
+    expect(session.messages.map((item) => item.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+      "assistant",
+    ])
+    expect(session.messages[3].content).toBe("Lunch notes updated.")
+    expect(session.messages[3].appliedRevision).toBe(3)
+  })
+
+  it("rereads after a revision conflict without overwriting the concurrent edit", async () => {
+    const journey = await create()
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Plan",
+        revision: 1,
+      },
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        async () => {
+          await mutateRecordingJourney(owner, journey.id, {
+            expectedRevision: 1,
+            idempotencyKey: randomUUID(),
+            command: {
+              name: "journey.update",
+              patch: { title: "Edited elsewhere" },
+            },
+          })
+          return batch(journey.id, 1, [add("lake")])
+        },
+        (context) => {
+          expect(lastTool(context).code).toBe("REVISION_CONFLICT")
+          return call("periplus_get_journey", { journeyId: journey.id })
+        },
+        (context) =>
+          batch(journey.id, lastTool(context).journey.revision, [add("lake")]),
+        () => say("Saved using the latest version.")
+      )
+    )
+    expect(result.error).toBeNull()
+    expect(result.toolTraces[1].isError).toBe(true)
+    expect((await getRecordingJourney(owner, journey.id)).title).toBe(
+      "Edited elsewhere"
+    )
+    expect(result.revision).toBe(3)
+  })
+
+  it("protects recorded events and blocks model-supplied overrides", async () => {
+    const journey = await create()
+    const recorded = await mutateRecordingJourney(owner, journey.id, {
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "event.add",
+        afterEventId: null,
+        content: { title: "Visited", date: "2026-12-15" },
+      },
+    })
+    const operation = { name: "event.remove", eventId: recorded.eventId! }
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Replan",
+        revision: 2,
+      },
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () => batch(journey.id, 2, [operation]),
+        (context) => {
+          expect(lastTool(context).code).toBe("RECORDED_EVENT_PROTECTED")
+          return batch(journey.id, 2, [{ ...operation, allowRecorded: true }])
+        },
+        () => say("Recorded stop preserved.")
+      )
+    )
+    expect(result.error).toBeNull()
+    expect(result.appliedRevision).toBeNull()
+    expect(result.toolTraces.filter((trace) => trace.isError)).toHaveLength(2)
+    expect((await getRecordingJourney(owner, journey.id)).events[0].id).toBe(
+      recorded.eventId
+    )
+  })
+
+  it("exposes hotel, city-transit and missing-destination boundaries without writes", async () => {
+    const journey = await create()
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Hotels and metro?",
+        revision: 1,
+      },
+      scripted((context) => {
+        const prompt = JSON.stringify(context)
+        expect(prompt).toContain(
+          "Hotel search, hotel prices, and city bus/subway routing are not supported"
+        )
+        expect(prompt).toContain("destination is missing")
+        expect(prompt).toContain("Never invent coordinates")
+        return say(
+          "Which city? Hotel and city-transit search are not supported; I can plan the stops."
+        )
+      })
+    )
+    expect(result.error).toBeNull()
+    expect(result.toolTraces).toHaveLength(0)
+    expect((await getRecordingJourney(owner, journey.id)).revision).toBe(1)
+  })
+
+  it("fails fast without a key and limits model steps", async () => {
+    vi.stubEnv("PERIPLUS_AGENT_API_KEY", "")
+    expect(planningModel).toThrow(PlanningError)
+    const journey = await create()
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Plan",
+        revision: 1,
+        maxSteps: 2,
+      },
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () => call("periplus_get_journey", { journeyId: journey.id })
+      )
+    )
+    expect(result.error?.code).toBe("AGENT_STEP_LIMIT")
+    expect(result.steps).toBe(2)
+  })
+
+  it("propagates timeout and request cancellation to the model stream", async () => {
+    for (const mode of ["timeout", "cancel"]) {
+      const journey = await create(),
+        controller = new AbortController()
+      let observedAbort = false
+      const streamFn: StreamFn = (_model, _context, options) => {
+        const stream = createAssistantMessageEventStream()
+        options!.signal!.addEventListener(
+          "abort",
+          () => {
+            observedAbort = true
+            stream.push({
+              type: "error",
+              reason: "aborted",
+              error: { ...message([], "aborted"), errorMessage: "aborted" },
+            })
+          },
+          { once: true }
+        )
+        if (mode === "cancel") queueMicrotask(() => controller.abort())
+        return stream
+      }
+      const result = await runPlanningTurn(
+        {
+          context: owner,
+          journeyId: journey.id,
+          sessionId: randomUUID(),
+          message: "Plan",
+          revision: 1,
+          signal: controller.signal,
+          timeoutMs: 30,
+        },
+        { model, streamFn }
+      )
+      expect(observedAbort).toBe(true)
+      expect(result.error?.code).toBe(
+        mode === "timeout" ? "AGENT_TIMEOUT" : "AGENT_CANCELLED"
+      )
+    }
+  })
+
+  it("streams saved revisions and final persistence, isolates users and clears only conversation", async () => {
+    const journey = await create(),
+      route = { params: Promise.resolve({ id: journey.id }) }
+    setTestAuthContext(owner)
+    expect(
+      await (await GET(new Request("http://localhost"), route)).json()
+    ).toEqual({ sessionId: null, journeyId: journey.id, messages: [] })
+    expect(
+      await prisma.planningSession.count({ where: { journeyId: journey.id } })
+    ).toBe(0)
+    const response = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ message: "Plan a stop" }),
+      }),
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () => batch(journey.id, 1, [add("lake")]),
+        () => say("Saved.")
+      )
+    )
+    expect(response.headers.get("content-type")).toBe("text/event-stream")
+    const text = await response.text()
+    expect(text).toContain("event: tool_start")
+    expect(text.indexOf("event: journey_updated")).toBeLessThan(
+      text.indexOf("event: done")
+    )
+    expect(text).toContain('"appliedRevision":2')
+    expect((await getPlanningSession(owner, journey.id)).messages).toHaveLength(
+      2
+    )
+    setTestAuthContext(other)
+    expect((await GET(new Request("http://localhost"), route)).status).toBe(404)
+    setTestAuthContext(null)
+    expect((await GET(new Request("http://localhost"), route)).status).toBe(401)
+    setTestAuthContext(owner)
+    expect(
+      (
+        await POST(
+          new Request("http://localhost", {
+            method: "POST",
+            body: JSON.stringify({ message: "  " }),
+          }),
+          route
+        )
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await DELETE(
+          new Request("http://localhost", { method: "DELETE" }),
+          route
+        )
+      ).status
+    ).toBe(200)
+    expect((await getPlanningSession(owner, journey.id)).messages).toHaveLength(
+      0
+    )
+    expect((await getRecordingJourney(owner, journey.id)).events).toHaveLength(
+      1
+    )
+  })
+
+  it("rejects overlapping generation and clearing and sanitizes provider failures", async () => {
+    const journey = await create()
+    let release!: () => void, entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const pending = runPlanningSession(
+      owner,
+      journey.id,
+      "Plan",
+      new AbortController().signal,
+      () => {},
+      scripted(async () => {
+        entered()
+        await gate
+        return {
+          ...message([], "error"),
+          errorMessage: "provider-secret-and-stack",
+        }
+      })
+    )
+    await started
+    await expect(
+      runPlanningSession(
+        owner,
+        journey.id,
+        "Again",
+        new AbortController().signal,
+        () => {},
+        scripted(() => say("No"))
+      )
+    ).rejects.toMatchObject({ code: "AGENT_BUSY" })
+    await expect(clearPlanningSession(owner, journey.id)).rejects.toMatchObject(
+      { code: "AGENT_BUSY" }
+    )
+    release()
+    expect((await pending).error?.code).toBe("AGENT_FAILED")
+    expect(
+      JSON.stringify(await getPlanningSession(owner, journey.id))
+    ).not.toContain("provider-secret")
+  })
+})

@@ -22,6 +22,9 @@
     "@better-auth/cimd": "1.7.20",
     "@better-auth/oauth-provider": "1.7.20",
     "@dnd-kit/react": "0.5.1",
+    "@earendil-works/pi-agent-core": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@prisma/client": "^6.19.3",
     "better-auth": "1.7.20",
@@ -44,7 +47,6 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
     "@playwright/test": "^1.61.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.1",

@@ -70,6 +70,26 @@ export const periplusServerConfig = {
       return envString("PERIPLUS_FLIGHT_SIDECAR_URL", "http://127.0.0.1:24803")
     },
   },
+  agent: {
+    get provider() {
+      return envString("PERIPLUS_AGENT_PROVIDER", "deepseek")
+    },
+    get model() {
+      return envString("PERIPLUS_AGENT_MODEL", "deepseek-flash")
+    },
+    get apiKey() {
+      return envString("PERIPLUS_AGENT_API_KEY")
+    },
+    get baseUrl() {
+      return envString("PERIPLUS_AGENT_BASE_URL", "https://api.deepseek.com")
+    },
+    get maxSteps() {
+      return envNumber("PERIPLUS_AGENT_MAX_STEPS", 12)
+    },
+    get timeoutMs() {
+      return envNumber("PERIPLUS_AGENT_TIMEOUT_MS", 120000)
+    },
+  },
   weather: {
     get archiveUrl() {
       return envString(

@@ -13,6 +13,7 @@ import { z } from "zod"
 import { targetDateTimeSchema } from "@/modules/domain/contracts/common"
 import {
   journeyCommandSchema,
+  journeyBatchOperationSchema,
   journeyCreateSchema,
   receiptExtractionSchema,
   journeyEventSchema,
@@ -36,7 +37,10 @@ import {
   JourneyRevisionConflictError,
   JourneyIdempotencyConflictError,
 } from "@/modules/data/journeys/journey-repository"
-import { PermissionDeniedError } from "@/modules/auth/server/context"
+import {
+  PermissionDeniedError,
+  type AuthContext,
+} from "@/modules/auth/server/context"
 import { getAgentPhoto } from "./photos"
 import { assetOperator } from "@/modules/data/assets/object-storage"
 import {
@@ -50,6 +54,24 @@ import {
 import { AgentAuthorizationError } from "../contracts"
 import { type AgentIdentity } from "./access"
 import { agentResource } from "./oauth"
+
+import {
+  placeInput,
+  placeOutput,
+  searchPlace,
+  routeInput,
+  routeOutput,
+  planRoute,
+  planRouteMatrix,
+  matrixInput,
+  matrixOutput,
+  trainInput,
+  trainOutput,
+  searchTrains,
+  flightInput,
+  flightOutput,
+  searchFlights,
+} from "./travel-tools"
 
 const id = z.string().min(1).max(200)
 const readInput = z.object({ journeyId: id }).strict()
@@ -134,7 +156,7 @@ function metadata(journey: JourneySnapshot) {
     revision: journey.revision,
   }
 }
-function toolError(error: unknown) {
+export function toolError(error: unknown) {
   if (error instanceof RecordedEventProtectedError)
     return { code: "RECORDED_EVENT_PROTECTED", message: error.message }
   if (error instanceof JourneyRevisionConflictError)
@@ -165,6 +187,149 @@ function toolError(error: unknown) {
     }
   console.error("Agent tool failed", error)
   throw new Error("The operation failed on the server")
+}
+
+export interface PlanningTool {
+  name: string
+  description: string
+  inputSchema: z.ZodObject
+  outputSchema: z.ZodType
+  write: boolean
+  execute: (
+    input: unknown,
+    signal?: AbortSignal
+  ) => Promise<Record<string, unknown>>
+}
+
+export function createPlanningTools(
+  context: AuthContext,
+  journeyId: string,
+  namespace: string
+) {
+  const tools: PlanningTool[] = []
+  function add<I extends z.ZodObject, O extends z.ZodType>(
+    name: string,
+    description: string,
+    inputSchema: I,
+    outputSchema: O,
+    action: (input: z.output<I>, signal?: AbortSignal) => Promise<z.output<O>>,
+    write = false
+  ) {
+    tools.push({
+      name,
+      description,
+      inputSchema,
+      outputSchema,
+      write,
+      async execute(input, signal) {
+        signal?.throwIfAborted()
+        return (await action(inputSchema.parse(input), signal)) as Record<
+          string,
+          unknown
+        >
+      },
+    })
+  }
+  async function read(id: string) {
+    if (id !== journeyId) throw new RecordingNotFoundError()
+    return getRecordingJourney(context, id)
+  }
+  add(
+    "periplus_get_journey",
+    "Read Journey metadata, current revision and ordered event index.",
+    readInput,
+    z.object({ journey: metadataSchema, eventIndex: z.array(indexSchema) }),
+    async ({ journeyId }) => {
+      const journey = await read(journeyId)
+      return { journey: metadata(journey), eventIndex: eventIndex(journey) }
+    }
+  )
+  add(
+    "periplus_get_event",
+    "Read an event, confirmed receipts and complete photo membership. Use periplus_get_photo for image content.",
+    readInput.extend({ eventId: id }),
+    z.object({ journeyId: id, revision: z.number(), event: eventSchema }),
+    async ({ journeyId, eventId }) => {
+      const journey = await read(journeyId),
+        event = journey.events.find((item) => item.id === eventId)
+      if (!event) throw new RecordingNotFoundError()
+      return {
+        journeyId,
+        revision: journey.revision,
+        event: eventProjection(event),
+      }
+    }
+  )
+
+  add(
+    "periplus_batch_events",
+    "Apply up to 100 ordered journey.update/event.add/update/move/remove operations atomically in one revision. New events default to PLANNED. Give adds a unique clientRef to reference them in later eventId/afterEventId fields; returned refMap contains persisted IDs. Editing, moving or removing RECORDED events requires allowRecorded: true on each operation and explicit user intent. Read the current revision first.",
+    z
+      .object({
+        journeyId: id,
+        expectedRevision: z.number().int().nonnegative(),
+        idempotencyKey: id,
+        operations: z.array(journeyBatchOperationSchema).min(1).max(100),
+      })
+      .strict(),
+    writeOutput,
+    async (input) => {
+      if (input.journeyId !== journeyId) throw new RecordingNotFoundError()
+      const key = createHash("sha256")
+        .update(JSON.stringify([namespace, input.idempotencyKey]))
+        .digest("hex")
+      const result = await mutateRecordingJourney(context, journeyId, {
+        expectedRevision: input.expectedRevision,
+        idempotencyKey: `agent-${key}`,
+        command: { name: "journey.batch", operations: input.operations },
+      })
+      return {
+        journeyId,
+        revision: result.journey.revision,
+        replayed: result.replayed,
+        refMap: result.refMap,
+        eventIndex: eventIndex(result.journey),
+        journey: metadata(result.journey),
+      }
+    },
+    true
+  )
+  add(
+    "periplus_search_place",
+    "Find real WGS84 places. Supply the destination city and an English or local-language localName for overseas places. Empty results are not permission to invent coordinates.",
+    placeInput,
+    placeOutput,
+    searchPlace
+  )
+  add(
+    "periplus_plan_route",
+    "Query road distance and duration for walking, driving, taxi or bicycle. This does not query city bus or subway routes.",
+    routeInput,
+    routeOutput,
+    planRoute
+  )
+  add(
+    "periplus_plan_route_matrix",
+    "Query road distances and durations between up to 20 WGS84 locations to compare stop ordering. City bus and subway routing are unsupported.",
+    matrixInput,
+    matrixOutput,
+    planRouteMatrix
+  )
+  add(
+    "periplus_search_trains",
+    "Query actual intercity train numbers and schedules. Supply a travel date and origin/destination cities; overseas queries may need coordinates.",
+    trainInput,
+    trainOutput,
+    searchTrains
+  )
+  add(
+    "periplus_search_flights",
+    "Query flight schedules with an estimated historical-route fallback. Only scheduleSource=live supplies real flight numbers and times; estimated results must be labeled and never expanded into invented flights.",
+    flightInput,
+    flightOutput,
+    searchFlights
+  )
+  return tools
 }
 
 export function createAgentMcpServer(identity: AgentIdentity) {
@@ -269,32 +434,19 @@ export function createAgentMcpServer(identity: AgentIdentity) {
         : [],
     })
   )
-  register(
-    "periplus_get_journey",
-    "Read Journey metadata, current revision and ordered event index.",
-    readInput,
-    z.object({ journey: metadataSchema, eventIndex: z.array(indexSchema) }),
-    async ({ journeyId }) => {
-      const journey = await read(journeyId)
-      return { journey: metadata(journey), eventIndex: eventIndex(journey) }
-    }
-  )
-  register(
-    "periplus_get_event",
-    "Read an event, confirmed receipts and complete photo membership. Use periplus_get_photo for image content.",
-    readInput.extend({ eventId: id }),
-    z.object({ journeyId: id, revision: z.number(), event: eventSchema }),
-    async ({ journeyId, eventId }) => {
-      const journey = await read(journeyId),
-        event = journey.events.find((item) => item.id === eventId)
-      if (!event) throw new RecordingNotFoundError()
-      return {
-        journeyId,
-        revision: journey.revision,
-        event: eventProjection(event),
-      }
-    }
-  )
+  for (const tool of createPlanningTools(
+    identity.context,
+    identity.grant.journeyId ?? "",
+    identity.grant.id
+  ))
+    register(
+      tool.name,
+      tool.description,
+      tool.inputSchema,
+      tool.outputSchema,
+      tool.execute,
+      tool.write
+    )
   register(
     "periplus_create_journey",
     "Create a private Journey only on the user's request. Requires journey:create; authorization alone creates nothing. Obtain a separate Journey grant to edit it.",
@@ -380,11 +532,6 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     scope: "journey:read",
   })
   const mutations = [
-    [
-      "periplus_batch_events",
-      "journey.batch",
-      "Apply up to 100 ordered journey.update/event.add/update/move/remove operations atomically in one revision. New events default to PLANNED. Give adds a unique clientRef to reference them in later eventId/afterEventId fields; returned refMap contains persisted IDs. Editing, moving or removing RECORDED events requires allowRecorded: true on each operation and explicit user intent. Read the current revision first.",
-    ],
     [
       "periplus_revert_revision",
       "journey.revert",
