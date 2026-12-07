@@ -53,6 +53,23 @@ export const periplusServerConfig = {
       return url
     },
   },
+  travelTools: {
+    get photon() {
+      return envString("PERIPLUS_PHOTON_URL", "http://127.0.0.1:24232")
+    },
+    get nominatim() {
+      return envString("PERIPLUS_NOMINATIM_URL")
+    },
+    get valhalla() {
+      return envString("PERIPLUS_VALHALLA_URL", "http://127.0.0.1:24802")
+    },
+    get motis() {
+      return envString("PERIPLUS_MOTIS_RAIL_URL", "https://api.transitous.org")
+    },
+    get flights() {
+      return envString("PERIPLUS_FLIGHT_SIDECAR_URL", "http://127.0.0.1:24803")
+    },
+  },
   weather: {
     get archiveUrl() {
       return envString(
