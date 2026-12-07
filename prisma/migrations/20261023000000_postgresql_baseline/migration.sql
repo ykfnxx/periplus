@@ -548,7 +548,7 @@ CREATE FUNCTION periplus_event_index() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE content jsonb;
 BEGIN
  SELECT "snapshotJson"::jsonb->'events'->NEW."rank" INTO content FROM "Journey" WHERE "id"=NEW."journeyId";
- IF content IS NULL OR content->>'id'<>NEW."id" OR content->'source'->>'userId'<>NEW."sourceUserId" THEN RAISE EXCEPTION 'Event index must match the canonical Journey order and source' USING ERRCODE='23514'; END IF;
+ IF content IS NULL OR content->>'id'<>NEW."id" OR content->'source'->>'userId'<>NEW."sourceUserId" OR COALESCE(content->>'stage', 'RECORDED')<>NEW."stage"::text THEN RAISE EXCEPTION 'Event index must match the canonical Journey order and source' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END;
 $$;
@@ -843,3 +843,28 @@ ALTER TABLE "OauthConsent" ADD CONSTRAINT "OauthConsent_clientId_fkey" FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE "OauthConsent" ADD CONSTRAINT "OauthConsent_userId_fkey" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+CREATE TYPE "EventStage" AS ENUM ('PLANNED', 'RECORDED');
+ALTER TABLE "JourneyEvent" ADD COLUMN "stage" "EventStage" NOT NULL DEFAULT 'RECORDED';
+ALTER TABLE "Journey" ADD COLUMN "planBaselineRevision" INTEGER;
+ALTER TABLE "Journey" ADD CONSTRAINT "Journey_plan_baseline_fkey"
+  FOREIGN KEY ("id", "planBaselineRevision") REFERENCES "JourneyRevision"("journeyId", "revision") DEFERRABLE INITIALLY DEFERRED;
+
+CREATE TABLE "PlanningSession" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "journeyId" TEXT NOT NULL REFERENCES "Journey"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "userId" TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL
+);
+CREATE INDEX "PlanningSession_journeyId_userId_idx" ON "PlanningSession"("journeyId", "userId");
+CREATE TABLE "PlanningMessage" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "sessionId" TEXT NOT NULL REFERENCES "PlanningSession"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "role" TEXT NOT NULL,
+  "content" TEXT NOT NULL,
+  "toolCallsJson" TEXT,
+  "appliedRevision" INTEGER,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "PlanningMessage_sessionId_createdAt_idx" ON "PlanningMessage"("sessionId", "createdAt");

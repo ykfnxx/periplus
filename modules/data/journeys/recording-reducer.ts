@@ -9,9 +9,14 @@ import {
   type EventInput,
   MAX_PHOTO_CAPTION_LENGTH,
   eventTransitSchema,
+  parseStoredJourneySnapshot,
 } from "@/modules/domain/contracts"
 import { prisma } from "@/modules/data/db/prisma"
-import { JourneyInputError } from "./journey-repository"
+import {
+  JourneyInputError,
+  RecordedEventProtectedError,
+} from "./journey-repository"
+import { assertJourneyCommandAccess } from "./recording-access"
 export function recordingId(journeyId: string, key: string, label: string) {
   return `event-${createHash("sha256").update(`${journeyId}:${key}:${label}`).digest("hex").slice(0, 32)}`
 }
@@ -28,6 +33,7 @@ export function blankEvent(
 ): JourneyEvent {
   return {
     id,
+    stage: "RECORDED",
     title: "",
     body: "",
     category: "VISIT",
@@ -97,7 +103,7 @@ export async function reduceJourneyCommand(
   key: string,
   now: string,
   tx: Prisma.TransactionClient = prisma
-) {
+): Promise<{ eventId?: string; refMap?: Record<string, string> }> {
   const before = structuredClone(journey)
   let eventId: string | undefined
   type AssetRecord = Prisma.AssetGetPayload<{
@@ -180,6 +186,95 @@ export async function reduceJourneyCommand(
     journey.events.splice(at + 1, 0, event)
   }
   switch (command.name) {
+    case "journey.batch": {
+      const refMap = new Map<string, string>()
+      const existingIds = new Set(journey.events.map((event) => event.id))
+      const recordedIds = new Set(
+        journey.events
+          .filter((event) => event.stage === "RECORDED")
+          .map((event) => event.id)
+      )
+      for (const [index, operation] of command.operations.entries()) {
+        const resolve = (id: string | null) =>
+          id === null ? null : (refMap.get(id) ?? id)
+        let resolved: JourneyCommand
+        if (operation.name === "event.add") {
+          const { clientRef, ...fields } = operation
+          if (
+            clientRef &&
+            (refMap.has(clientRef) || existingIds.has(clientRef))
+          )
+            throw new JourneyInputError(
+              "clientRef must be unique and cannot be an existing event id"
+            )
+          resolved = {
+            ...fields,
+            afterEventId: resolve(fields.afterEventId),
+            content: {
+              ...fields.content,
+              stage: fields.content.stage ?? "PLANNED",
+            },
+          }
+        } else if (operation.name === "journey.update") {
+          resolved = operation
+        } else {
+          const { allowRecorded, ...fields } = operation
+          const eventId = resolve(fields.eventId)!
+          if (
+            (recordedIds.has(eventId) ||
+              requireJourneyEvent(journey, eventId).stage === "RECORDED") &&
+            !allowRecorded
+          )
+            throw new RecordedEventProtectedError(eventId)
+          resolved =
+            fields.name === "event.move"
+              ? {
+                  ...fields,
+                  eventId,
+                  afterEventId: resolve(fields.afterEventId),
+                }
+              : { ...fields, eventId }
+        }
+        await assertJourneyCommandAccess(tx, context, journey, resolved)
+        const result = await reduceJourneyCommand(
+          context,
+          journey,
+          resolved,
+          `${key}:${index}`,
+          now,
+          tx
+        )
+        if (operation.name === "event.add") {
+          existingIds.add(result.eventId!)
+          if (operation.clientRef)
+            refMap.set(operation.clientRef, result.eventId!)
+        }
+      }
+      return { refMap: Object.fromEntries(refMap) }
+    }
+    case "journey.revert": {
+      if (command.targetRevision >= journey.revision - 1)
+        throw new JourneyInputError(
+          "Target revision must precede the current revision"
+        )
+      const target = await tx.journeyRevision.findUnique({
+        where: {
+          journeyId_revision: {
+            journeyId: journey.id,
+            revision: command.targetRevision,
+          },
+        },
+      })
+      if (!target) throw new JourneyInputError("Target revision not found")
+      const restored = parseStoredJourneySnapshot(target.snapshotJson)
+      Object.assign(journey, restored, {
+        revision: journey.revision,
+        planBaselineRevision:
+          journey.planBaselineRevision ?? restored.planBaselineRevision,
+        updatedAt: now,
+      })
+      return {}
+    }
     case "journey.update":
       Object.assign(journey, command.patch)
       break
@@ -202,6 +297,7 @@ export async function reduceJourneyCommand(
       insert(event, command.afterEventId)
       eventId = event.id
       if (command.receipt) {
+        event.stage = "RECORDED"
         const { assetId, ...fields } = command.receipt
         const assets = await loadAssets([assetId])
         event.receipts.push({
@@ -215,6 +311,12 @@ export async function reduceJourneyCommand(
     case "event.update": {
       const event = requireJourneyEvent(journey, command.eventId)
       applyEventPatch(event, command.patch)
+      if (
+        !context.agentGrantId &&
+        command.patch.body?.trim() &&
+        command.patch.stage !== "PLANNED"
+      )
+        event.stage = "RECORDED"
       event.updatedAt = now
       eventId = event.id
       break
@@ -247,7 +349,9 @@ export async function reduceJourneyCommand(
         !command.photos.some((item) => item.assetId === command.coverAssetId)
       )
         throw new JourneyInputError("Cover must belong to this event")
-      const assets = await loadAssets(command.photos.map((item) => item.assetId))
+      const assets = await loadAssets(
+        command.photos.map((item) => item.assetId)
+      )
       const photos = []
       for (const photo of command.photos) {
         const previous = event.photos.find(
@@ -270,6 +374,7 @@ export async function reduceJourneyCommand(
         })
       }
       event.photos = photos
+      if (photos.length) event.stage = "RECORDED"
       event.updatedAt = now
       eventId = event.id
       break
@@ -307,12 +412,14 @@ export async function reduceJourneyCommand(
         throw new JourneyInputError("Photo insertion anchor not found")
       from.photos = from.photos.filter((item) => item.assetId !== photo.assetId)
       to.photos.splice(at + 1, 0, { ...photo, isCover: false })
+      to.stage = "RECORDED"
       from.updatedAt = to.updatedAt = now
       eventId = to.id
       break
     }
     case "receipt.add": {
       const event = requireJourneyEvent(journey, command.eventId)
+      event.stage = "RECORDED"
       if (
         event.receipts.length >= 20 ||
         event.receipts.some((item) => item.assetId === command.receipt.assetId)
@@ -349,5 +456,5 @@ export async function reduceJourneyCommand(
     }
   }
   journey.updatedAt = now
-  return eventId
+  return eventId ? { eventId } : {}
 }

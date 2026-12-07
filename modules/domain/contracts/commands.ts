@@ -2,6 +2,7 @@ import { z } from "zod"
 import { targetIdSchema as id, targetDateTimeSchema as instant } from "./common"
 import {
   eventContentSchema,
+  eventStageSchema,
   eventDateSchema,
   eventLocationSchema,
   MAX_PHOTO_CAPTION_LENGTH,
@@ -13,6 +14,7 @@ import { TARGET_TRANSPORT_MODES } from "./enums"
 export const eventInputSchema = eventContentSchema
   .partial()
   .extend({
+    stage: eventStageSchema.optional(),
     startAt: instant.nullable().optional(),
     endAt: instant.nullable().optional(),
     transit: z
@@ -39,7 +41,7 @@ const eventPatch = eventInput.refine(
   "At least one field must be supplied"
 )
 
-export const journeyCommandSchema = z.discriminatedUnion("name", [
+const singleCommandSchema = z.discriminatedUnion("name", [
   z
     .object({
       name: z.literal("journey.update"),
@@ -152,6 +154,38 @@ export const journeyCommandSchema = z.discriminatedUnion("name", [
     .strict(),
 ])
 
+export const journeyBatchOperationSchema = z.discriminatedUnion("name", [
+  singleCommandSchema.options[0],
+  singleCommandSchema.options[1].extend({
+    clientRef: z.string().min(1).max(64).optional(),
+  }),
+  singleCommandSchema.options[2].extend({
+    allowRecorded: z.boolean().optional(),
+  }),
+  singleCommandSchema.options[3].extend({
+    allowRecorded: z.boolean().optional(),
+  }),
+  singleCommandSchema.options[4].extend({
+    allowRecorded: z.boolean().optional(),
+  }),
+])
+
+export const journeyCommandSchema = z.discriminatedUnion("name", [
+  ...singleCommandSchema.options,
+  z
+    .object({
+      name: z.literal("journey.batch"),
+      operations: z.array(journeyBatchOperationSchema).min(1).max(100),
+    })
+    .strict(),
+  z
+    .object({
+      name: z.literal("journey.revert"),
+      targetRevision: z.number().int().positive(),
+    })
+    .strict(),
+])
+
 export const journeyMutationSchema = z
   .object({
     expectedRevision: z.number().int().nonnegative(),
@@ -164,6 +198,7 @@ export const journeyMutationResultSchema = z
   .object({
     journey: journeySnapshotSchema,
     eventId: id.optional(),
+    refMap: z.record(z.string(), id).optional(),
     replayed: z.boolean(),
   })
   .strict()
@@ -177,6 +212,7 @@ export const journeyApiErrorSchema = z.object({
   error: z.string(),
   code: z.enum([
     "INVALID_INPUT",
+    "RECORDED_EVENT_PROTECTED",
     "NOT_FOUND",
     "FORBIDDEN",
     "REVISION_CONFLICT",

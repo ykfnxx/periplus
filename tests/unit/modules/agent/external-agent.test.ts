@@ -224,6 +224,135 @@ beforeAll(async () => {
 }, 30000)
 
 describe("external Agent authorization and editing", () => {
+  it("batches plans through MCP with replay, recorded protection and revision undo", async () => {
+    const target = await journey()
+    const access = await authorize(target)
+    const client = await connect(access.access_token)
+    try {
+      const args = {
+        journeyId: target.id,
+        expectedRevision: 1,
+        idempotencyKey: randomUUID(),
+        operations: [
+          {
+            name: "event.add",
+            clientRef: "start",
+            afterEventId: null,
+            content: {
+              date: "2026-12-09",
+              title: "Start",
+              body: "Planning notes",
+            },
+          },
+          {
+            name: "event.add",
+            clientRef: "end",
+            afterEventId: "start",
+            content: { date: "2026-12-09", title: "End" },
+          },
+        ],
+      }
+      const result = await client.callTool({
+        name: "periplus_batch_events",
+        arguments: args,
+      })
+      expect(result.isError).not.toBe(true)
+      const saved = result.structuredContent as {
+        revision: number
+        refMap: Record<string, string>
+        eventIndex: { id: string; stage: string }[]
+        journey: { planBaselineRevision: number | null }
+      }
+      expect(saved.revision).toBe(2)
+      expect(saved.eventIndex.map((e) => [e.id, e.stage])).toEqual([
+        [saved.refMap.start, "PLANNED"],
+        [saved.refMap.end, "PLANNED"],
+      ])
+      expect(saved.journey.planBaselineRevision).toBeNull()
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_batch_events",
+            arguments: args,
+          })
+        ).structuredContent
+      ).toMatchObject({ replayed: true, refMap: saved.refMap })
+      const mark = await client.callTool({
+        name: "periplus_update_event",
+        arguments: {
+          journeyId: target.id,
+          expectedRevision: 2,
+          idempotencyKey: randomUUID(),
+          eventId: saved.refMap.start,
+          patch: { stage: "RECORDED" },
+        },
+      })
+      expect(mark.structuredContent).toMatchObject({
+        revision: 3,
+        journey: { planBaselineRevision: 2 },
+        event: { stage: "RECORDED" },
+      })
+      const protectedArgs = {
+        journeyId: target.id,
+        expectedRevision: 3,
+        idempotencyKey: randomUUID(),
+        operations: [{ name: "event.remove", eventId: saved.refMap.start }],
+      }
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_batch_events",
+            arguments: protectedArgs,
+          })
+        ).structuredContent
+      ).toMatchObject({ code: "RECORDED_EVENT_PROTECTED" })
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_batch_events",
+            arguments: {
+              ...protectedArgs,
+              operations: [
+                { ...protectedArgs.operations[0], allowRecorded: true },
+              ],
+            },
+          })
+        ).structuredContent
+      ).toMatchObject({ revision: 4 })
+      const reverted = await client.callTool({
+        name: "periplus_revert_revision",
+        arguments: {
+          journeyId: target.id,
+          expectedRevision: 4,
+          targetRevision: 3,
+          idempotencyKey: randomUUID(),
+        },
+      })
+      expect(reverted.structuredContent).toMatchObject({
+        revision: 5,
+        eventIndex: [
+          { id: saved.refMap.start, stage: "RECORDED" },
+          { id: saved.refMap.end, stage: "PLANNED" },
+        ],
+      })
+      expect(
+        (
+          await client.callTool({
+            name: "periplus_revert_revision",
+            arguments: {
+              journeyId: target.id,
+              expectedRevision: 4,
+              targetRevision: 3,
+              idempotencyKey: randomUUID(),
+            },
+          })
+        ).structuredContent
+      ).toMatchObject({ code: "REVISION_CONFLICT" })
+    } finally {
+      await client.close()
+    }
+  }, 15000)
+
   it("advertises creation permission in protected resource discovery", async () => {
     const metadata = await protectedResource().json()
     expect(metadata.scopes_supported).toEqual(oauthScopes)
@@ -859,7 +988,7 @@ describe("external Agent authorization and editing", () => {
       client = await connect(access.access_token)
     try {
       const tools = await client.listTools()
-      expect(tools.tools).toHaveLength(16)
+      expect(tools.tools).toHaveLength(18)
       let revision = target.revision,
         afterEventId: string | null = null
       for (const category of ["VISIT", "MEAL", "STAY", "TRANSIT"]) {

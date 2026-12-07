@@ -15,7 +15,10 @@ import {
   isPointInSafeZone,
   planFocusCamera,
 } from "@/modules/travelogue/ui/map/camera"
-import type { MapPhoto, RecordMapPoint } from "@/modules/travelogue/ui/map/types"
+import type {
+  MapPhoto,
+  RecordMapPoint,
+} from "@/modules/travelogue/ui/map/types"
 
 const baseNow = "2026-10-28T08:00:00Z"
 
@@ -27,6 +30,7 @@ function makeEvent(
     title: "测试事件",
     body: "",
     category: "VISIT",
+    stage: "RECORDED",
     date: "2026-10-28",
     time: "10:00",
     timeZone: "Asia/Shanghai",
@@ -75,12 +79,20 @@ describe("route path geometry", () => {
         fromLocation: {
           name: "杭州东",
           address: null,
-          coordinates: { lng: 120.2127, lat: 30.2908, coordinateSystem: "WGS84" },
+          coordinates: {
+            lng: 120.2127,
+            lat: 30.2908,
+            coordinateSystem: "WGS84",
+          },
         },
         toLocation: {
           name: "上海虹桥",
           address: null,
-          coordinates: { lng: 121.3189, lat: 31.1941, coordinateSystem: "WGS84" },
+          coordinates: {
+            lng: 121.3189,
+            lat: 31.1941,
+            coordinateSystem: "WGS84",
+          },
         },
       },
     })

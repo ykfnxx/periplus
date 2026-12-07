@@ -89,6 +89,7 @@ export async function createRecordingJourney(
     title: request.title,
     description: request.description,
     status: "DRAFT",
+    planBaselineRevision: null,
     visibility: "PRIVATE",
     events: [],
     createdAt: now,

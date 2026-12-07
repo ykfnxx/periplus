@@ -21,6 +21,7 @@ const { values, positionals } = parseArgs({
     journey: { type: "string" },
     name: { type: "string" },
     args: { type: "string", default: "{}" },
+    "args-file": { type: "string" },
     file: { type: "string" },
     mime: { type: "string" },
     "upload-id": { type: "string" },
@@ -208,7 +209,7 @@ if (positionals[0] === "authorize") {
       const result =
         name === "tools/list"
           ? await client.listTools()
-          : await client.callTool({ name, arguments: JSON.parse(values.args) })
+          : await client.callTool({ name, arguments: JSON.parse(values["args-file"] ? await readFile(values["args-file"], "utf8") : values.args) })
       console.log(JSON.stringify(result, null, 2))
       if (result.isError) process.exitCode = 1
     } finally {
