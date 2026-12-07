@@ -265,8 +265,11 @@ Adds default to `PLANNED`. A unique `clientRef` may be referenced by later
 `eventId` or `afterEventId` fields in the same batch. The response's `refMap`
 contains their saved IDs. Existing events expose `stage`; Journey metadata
 exposes `planBaselineRevision`. Ordinary manual additions remain `RECORDED`.
-Photo attachment, receipt recording, or a user's nonempty body edit records a
-planned event automatically; Agent-authored planning text does not.
+Photo attachment, receipt recording, or a user's direct single-event nonempty
+body edit records a planned event automatically. Batch body edits preserve the
+stage, including calls made with a user session; set `stage: "RECORDED"` explicitly
+to record a planned event in a batch. Agent-authored planning text does not
+automatically record an event.
 
 Updating, moving or removing a recorded event in a batch returns
 `RECORDED_EVENT_PROTECTED` unless that operation explicitly sets

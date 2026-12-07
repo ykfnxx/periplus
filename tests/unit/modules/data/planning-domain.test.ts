@@ -220,6 +220,38 @@ describe("planning domain", () => {
     expect(current.planBaselineRevision).toBeNull()
   })
 
+  it("keeps session-context batch notes planned until explicitly recorded", async () => {
+    let current = (
+      await write(await create(), {
+        name: "journey.batch",
+        operations: [plan()],
+      })
+    ).journey
+    const eventId = current.events[0].id
+    for (const body of ["Planning notes", "Revised planning notes"]) {
+      current = (
+        await write(current, {
+          name: "journey.batch",
+          operations: [{ name: "event.update", eventId, patch: { body } }],
+        })
+      ).journey
+      expect(current.events[0].body).toBe(body)
+      expect(current.events[0].stage).toBe("PLANNED")
+      expect(current.planBaselineRevision).toBeNull()
+    }
+    const baseline = current.revision
+    current = (
+      await write(current, {
+        name: "journey.batch",
+        operations: [
+          { name: "event.update", eventId, patch: { stage: "RECORDED" } },
+        ],
+      })
+    ).journey
+    expect(current.events[0].stage).toBe("RECORDED")
+    expect(current.planBaselineRevision).toBe(baseline)
+  })
+
   it("records body, photo and receipt edits and pins the preceding plan exactly once", async () => {
     for (const mode of ["body", "photo", "receipt"] as const) {
       let current = (
