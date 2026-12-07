@@ -385,7 +385,8 @@ Authenticated session endpoints are scoped to the current user and Journey:
   to 1–4000 characters. Its response is `text/event-stream`.
 - `DELETE /api/journeys/{id}/plan/session` clears this user's conversation and
   leaves the saved Journey intact. An overlapping generation or clear request
-  reports `AGENT_BUSY`.
+  reports `AGENT_BUSY`. This mutex is shared within the single server process;
+  model streaming does not hold a database connection.
 
 SSE events carry a JSON `data` payload:
 

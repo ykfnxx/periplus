@@ -408,10 +408,67 @@ describe("built-in planning", () => {
     await expect(clearPlanningSession(owner, journey.id)).rejects.toMatchObject(
       { code: "AGENT_BUSY" }
     )
+    const otherJourney = await create()
+    const independent = await runPlanningSession(
+      owner,
+      otherJourney.id,
+      "Independent plan",
+      new AbortController().signal,
+      () => {},
+      scripted(() => say("Ready"))
+    )
+    expect(independent.error).toBeNull()
     release()
     expect((await pending).error?.code).toBe("AGENT_FAILED")
     expect(
       JSON.stringify(await getPlanningSession(owner, journey.id))
     ).not.toContain("provider-secret")
+    await expect(clearPlanningSession(owner, journey.id)).resolves.toEqual({
+      cleared: true,
+    })
+  })
+
+  it("releases session locks after cancellation and database errors", async () => {
+    const journey = await create()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      runPlanningSession(
+        owner,
+        journey.id,
+        "Plan",
+        controller.signal,
+        () => {},
+        scripted(() => say("Ready"))
+      )
+    ).rejects.toMatchObject({ code: "AGENT_CANCELLED" })
+    const failure = new Error("Database unavailable")
+    vi.spyOn(prisma.planningSession, "deleteMany").mockRejectedValueOnce(
+      failure
+    )
+    await expect(clearPlanningSession(owner, journey.id)).rejects.toBe(failure)
+    vi.spyOn(prisma.planningMessage, "create").mockRejectedValueOnce(failure)
+    await expect(
+      runPlanningSession(
+        owner,
+        journey.id,
+        "Plan",
+        new AbortController().signal,
+        () => {},
+        scripted(() => say("Ready"))
+      )
+    ).rejects.toBe(failure)
+    await expect(clearPlanningSession(owner, journey.id)).resolves.toEqual({
+      cleared: true,
+    })
+    const result = await runPlanningSession(
+      owner,
+      journey.id,
+      "Retry",
+      new AbortController().signal,
+      () => {},
+      scripted(() => say("Ready"))
+    )
+    expect(result.error).toBeNull()
   })
 })
