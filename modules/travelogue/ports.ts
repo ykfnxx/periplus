@@ -38,6 +38,7 @@ export interface RecordingApi {
   atlas(): Promise<JourneyAtlas>
   list(): Promise<JourneySummary[]>
   get(id: string): Promise<JourneySnapshot>
+  revision(id: string, revision: number): Promise<JourneySnapshot>
   weather(id: string): Promise<JourneyWeatherResult>
   create(input: JourneyCreate): Promise<JourneyMutationResult>
   command(id: string, mutation: JourneyMutation): Promise<JourneyMutationResult>

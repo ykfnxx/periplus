@@ -29,6 +29,7 @@ import {
   planFocusCamera,
   type MapFocusMode,
 } from "./camera"
+import { usePlanOverlay } from "./usePlanOverlay"
 import type {
   MapPhoto,
   RecordMapInsets,
@@ -51,6 +52,7 @@ const RAPID_FOCUS_DEBOUNCE_MS = 120
 
 export default function RecordMap({
   points,
+  baseline,
   events = emptyEvents,
   selectedEventId,
   highlightedJourneyId = null,
@@ -71,6 +73,7 @@ export default function RecordMap({
   initialViewport?: MapViewport | null
   onViewport?: (viewport: MapViewport) => void
   points: RecordMapPoint[]
+  baseline?: JourneyEvent[]
   events?: JourneyEvent[]
   photos?: MapPhoto[]
   onOpenPhotos?: (ids: string[]) => void
@@ -122,6 +125,7 @@ export default function RecordMap({
     onAddAtLocation,
   })
 
+  usePlanOverlay(map, baseline)
   useJourneyRoutes(map, events, selectedEventId, onSelect, !picking)
   const photoMode = usePhotoMapLayer(
     map,

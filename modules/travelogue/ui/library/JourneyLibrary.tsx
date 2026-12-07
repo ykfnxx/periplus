@@ -268,7 +268,7 @@ export default function JourneyLibrary({
                 )}
                 <div className="flex justify-end">
                   <Button variant="primary" type="submit" loading={saving}>
-                    {form.id ? "保存" : "开始记录"}
+                    {form.id ? "保存" : form.request?.plan ? "开始规划" : "开始记录"}
                   </Button>
                 </div>
               </form>
@@ -289,6 +289,7 @@ export default function JourneyLibrary({
                   取消
                 </Button>
               )}
+              {!destination && <Button variant="ghost" size="sm" disabled={loading || !!error} onClick={() => create({ plan: true })}>开始规划</Button>}
               {draftEntry}
               {items.length > 0 && (
                 <Button

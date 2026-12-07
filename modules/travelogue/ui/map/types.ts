@@ -5,6 +5,7 @@ export interface RecordMapPoint {
   eventId: string
   title: string
   locationName?: string | null
+  stage?: JourneyEvent["stage"]
   category?: JourneyEvent["category"]
   lat: number
   lng: number

@@ -21,6 +21,7 @@ const fullMapInsets: RecordMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 
 export default function WorkbenchMapStage({
   journey,
+  baseline,
   points,
   mapPhotos,
   hasRoutes,
@@ -38,6 +39,7 @@ export default function WorkbenchMapStage({
   onAddAtLocation,
   onRequestControl,
 }: {
+  baseline?: JourneySnapshot
   journey: JourneySnapshot | null
   points: RecordMapPoint[]
   mapPhotos: MapPhoto[]
@@ -67,6 +69,7 @@ export default function WorkbenchMapStage({
           ? mapPreview(picker)
           : mapPreview) || (
           <RecordMap
+            baseline={baseline?.events}
             events={journey?.events}
             points={points}
             photos={mapPhotos}

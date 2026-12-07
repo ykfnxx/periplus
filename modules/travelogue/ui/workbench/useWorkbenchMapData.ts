@@ -46,6 +46,7 @@ export function useWorkbenchMapData({
               title: eventTitle(event),
               locationName: event.location.name,
               category: event.category,
+              stage: event.stage,
               ...recordingCoordinateToMap(event.location.coordinates),
             },
           ]
@@ -68,7 +69,7 @@ export function useWorkbenchMapData({
 
   const mapPhotos = useMemo(
     () =>
-      photos.filter((photo): photo is MapPhoto => photo.coordinate !== null),
+      photos.filter((photo): photo is typeof photo & MapPhoto => photo.coordinate !== null),
     [photos]
   )
 

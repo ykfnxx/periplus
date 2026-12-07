@@ -167,6 +167,8 @@ export const recordingApi: RecordingApi = {
   list: () => request<JourneySummary[]>("/api/journeys"),
   get: (id: string) =>
     request<JourneySnapshot>(`/api/journeys/${encodeURIComponent(id)}`),
+  revision: (id: string, revision: number) =>
+    request<JourneySnapshot>(`/api/journeys/${encodeURIComponent(id)}/revisions/${revision}`),
   weather: (id: string) =>
     request<JourneyWeatherResult>(
       `/api/journeys/${encodeURIComponent(id)}/weather`,

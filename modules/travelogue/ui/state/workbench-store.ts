@@ -20,6 +20,7 @@ export type WorkbenchSubpage =
   | { kind: "receipt-details"; eventId: string; assetId: string }
   | { kind: "members" }
   | { kind: "settings" }
+  | { kind: "planning" }
 
 export const createWorkbenchStore = () =>
   createStore(() => ({
@@ -28,6 +29,7 @@ export const createWorkbenchStore = () =>
     focusId: 0,
     focusMode: "event" as MapFocusMode,
     activeDay: null as string | null,
+    skippedRevision: null as number | null,
     detailsId: null as string | null,
     subpage: null as WorkbenchSubpage | null,
     photoViewer: null as { ids: string[]; index: number } | null,

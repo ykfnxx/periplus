@@ -3,7 +3,10 @@
 import { useState, type ReactNode } from "react"
 import { ArrowLeft, Plus } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
-import type { JourneySnapshot, JourneySummary } from "@/modules/domain/contracts"
+import type {
+  JourneySnapshot,
+  JourneySummary,
+} from "@/modules/domain/contracts"
 import type { JourneyOpenRequest } from "../../contracts"
 import type {
   EventWindowRequest,
@@ -81,6 +84,16 @@ export default function WorkbenchHeader({
           </h1>
         )}
       </div>
+      {canEdit && journey && (
+        <Button
+          variant="ghost"
+          size="sm"
+          id="open-planning"
+          onClick={() => onOpenSubpage({ kind: "planning" })}
+        >
+          规划
+        </Button>
+      )}
       {draftEntry}
       {canEdit && (
         <Button
@@ -126,9 +139,7 @@ export default function WorkbenchHeader({
               : undefined
           }
           onSettings={
-            isOwner
-              ? () => onOpenSubpage({ kind: "settings" })
-              : undefined
+            isOwner ? () => onOpenSubpage({ kind: "settings" }) : undefined
           }
         />
       )}
