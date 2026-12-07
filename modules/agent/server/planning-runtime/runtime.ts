@@ -29,6 +29,12 @@ export interface PlanningDependencies {
   model: Model<Api>
   streamFn: StreamFn
 }
+export type PlanningToolInterceptor = (
+  name: string,
+  args: Record<string, unknown>,
+  next: () => Promise<{ result: unknown; isError: boolean }>
+) => Promise<{ result: unknown; isError: boolean }>
+
 export interface PlanningTurnInput {
   context: AuthContext
   journeyId: string
@@ -39,6 +45,7 @@ export interface PlanningTurnInput {
   turnIndex?: number
   signal?: AbortSignal
   transport?: PlanningTransport
+  toolInterceptor?: PlanningToolInterceptor
   maxSteps?: number
   timeoutMs?: number
   onEvent?: (event: PlanningEvent) => void | Promise<void>
@@ -126,10 +133,11 @@ export async function runPlanningTurn(
           async execute(_id, args, signal) {
             signal?.throwIfAborted()
             abort.signal.throwIfAborted()
-            const output = await activeTransport.call(
-              tool.name,
-              args as Record<string, unknown>
-            )
+            const parameters = args as Record<string, unknown>
+            const next = () => activeTransport.call(tool.name, parameters)
+            const output = input.toolInterceptor
+              ? await input.toolInterceptor(tool.name, parameters, next)
+              : await next()
             return {
               content: [
                 { type: "text" as const, text: JSON.stringify(output.result) },
