@@ -111,17 +111,17 @@
   box-shadow: none;
 }
 
-.journal-dates button[aria-pressed="false"] {
+.journal-dates button[data-day-pill][aria-pressed="false"] {
   background: var(--color-journal-canvas-recess);
   color: var(--color-journal-muted);
 }
 
-.journal-dates button[aria-pressed="false"]:hover {
+.journal-dates button[data-day-pill][aria-pressed="false"]:hover {
   color: var(--color-journal-ink);
 }
 
-.journal-dates button[aria-pressed="true"],
-.journal-workbench .journal-dates button[aria-pressed="true"] {
+.journal-dates button[data-day-pill][aria-pressed="true"],
+.journal-workbench .journal-dates button[data-day-pill][aria-pressed="true"] {
   background: var(--color-journal-ink);
   color: var(--color-white);
 }
