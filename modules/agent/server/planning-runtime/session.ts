@@ -17,6 +17,7 @@ import {
   runPlanningTurn,
   type PlanningDependencies,
   type PlanningHistoryMessage,
+  type PlanningToolTrace,
 } from "./runtime"
 
 const globalForPlanning = globalThis as typeof globalThis & {
@@ -40,6 +41,10 @@ function sessionWhere(context: AuthContext, journeyId: string) {
   return { journeyId, userId: context.userId }
 }
 
+function sameOptionIds(a: string[], b: string[]) {
+  return a.length === b.length && a.every((id) => b.includes(id))
+}
+
 async function upsertMessageSelectionInTx(
   tx: Prisma.TransactionClient,
   context: AuthContext,
@@ -49,8 +54,16 @@ async function upsertMessageSelectionInTx(
     groupId: string
     selection: PlanningOptionSelection | null
   },
-  throwOnMissing: boolean
-) {
+  throwOnMissing: boolean,
+  guard?: {
+    expectAppliedRevision?: number
+    expectOptionIds?: string[]
+    preserveNewer?: boolean
+  }
+): Promise<{
+  committed: boolean
+  actualSelection: PlanningOptionSelection | null
+}> {
   const rows = await tx.$queryRaw<
     Array<{
       id: string
@@ -75,7 +88,7 @@ async function upsertMessageSelectionInTx(
         "Planning message not found.",
         404
       )
-    return false
+    return { committed: false, actualSelection: null }
   }
   const optionGroups = row.uiOptionsJson
     ? planningOptionGroupSchema.array().parse(JSON.parse(row.uiOptionsJson))
@@ -87,13 +100,34 @@ async function upsertMessageSelectionInTx(
         "Planning option group not found.",
         404
       )
-    return false
+    return { committed: false, actualSelection: null }
   }
   const current: Record<string, PlanningOptionSelection> = row.uiSelectionsJson
     ? z
         .record(z.string(), planningOptionSelectionSchema)
         .parse(JSON.parse(row.uiSelectionsJson))
     : {}
+  const existing = current[input.groupId] ?? null
+  if (guard?.expectAppliedRevision !== undefined) {
+    const stillMatches = Boolean(
+      existing &&
+        existing.appliedRevision === guard.expectAppliedRevision &&
+        (!guard.expectOptionIds ||
+          sameOptionIds(existing.optionIds, guard.expectOptionIds))
+    )
+    // Do not overwrite a concurrent switch or undo that landed after the Agent write.
+    if (!stillMatches) {
+      return { committed: true, actualSelection: existing }
+    }
+  }
+  if (
+    guard?.preserveNewer &&
+    existing?.appliedRevision != null &&
+    (input.selection?.appliedRevision == null ||
+      existing.appliedRevision > input.selection.appliedRevision)
+  ) {
+    return { committed: true, actualSelection: existing }
+  }
   if (input.selection) current[input.groupId] = input.selection
   else delete current[input.groupId]
   await tx.planningMessage.update({
@@ -105,7 +139,7 @@ async function upsertMessageSelectionInTx(
     },
     select: { id: true },
   })
-  return true
+  return { committed: true, actualSelection: input.selection }
 }
 
 function parseOptionGroups(raw: string | null) {
@@ -155,13 +189,20 @@ export async function savePlanningOptionSelection(
 ) {
   const input = planningOptionSelectionUpdateSchema.parse(rawInput)
   await getRecordingJourney(context, journeyId)
-  await prisma.$transaction((tx) =>
-    upsertMessageSelectionInTx(tx, context, journeyId, input, true)
+  const saved = await prisma.$transaction((tx) =>
+    upsertMessageSelectionInTx(
+      tx,
+      context,
+      journeyId,
+      input,
+      true,
+      input.selection ? { preserveNewer: true } : undefined
+    )
   )
   return {
     messageId: input.messageId,
     groupId: input.groupId,
-    selection: input.selection,
+    selection: saved.actualSelection,
   }
 }
 
@@ -223,6 +264,52 @@ export async function runPlanningSession(
         const persisted = parseOptionSelections(proposal.uiSelectionsJson)[
           optionAdoption.groupId
         ]
+        // Return the already-committed adoption when a stale tab clicks the exact same card again.
+        if (
+          persisted &&
+          sameOptionIds(persisted.optionIds, optionAdoption.optionIds) &&
+          (!optionAdoption.requiresWrite || persisted.appliedRevision !== null)
+        ) {
+          const proposalIndex = previous.findIndex(
+            (item) => item.id === proposal.id
+          )
+          const existingReply =
+            (persisted.appliedRevision !== null
+              ? previous.findLast(
+                  (item) =>
+                    item.role === "assistant" &&
+                    item.appliedRevision === persisted.appliedRevision
+                )
+              : previous
+                  .slice(proposalIndex + 1)
+                  .findLast((item) => item.role === "assistant")) ?? null
+          if (persisted.appliedRevision !== null) {
+            await onEvent({
+              type: "journey_updated",
+              revision: journey.revision,
+              appliedRevision: persisted.appliedRevision,
+            })
+          }
+          return {
+            messageId: existingReply?.id ?? proposal.id,
+            content: existingReply?.content ?? "已采纳该方案。",
+            toolTraces: [] as PlanningToolTrace[],
+            appliedRevision: persisted.appliedRevision,
+            revision: journey.revision,
+            steps: 0,
+            toolCalls: existingReply?.toolCallsJson
+              ? planningToolStepSchema
+                  .array()
+                  .parse(JSON.parse(existingReply.toolCallsJson))
+              : [],
+            optionGroups: existingReply?.uiOptionsJson
+              ? parseOptionGroups(existingReply.uiOptionsJson)
+              : [],
+            error: null,
+            selectionCommitted: true,
+            committedSelection: persisted,
+          }
+        }
         if (
           optionAdoption.replaceFromRevision !== undefined ||
           optionAdoption.revertToRevision !== undefined
@@ -248,8 +335,10 @@ export async function runPlanningSession(
           }
         } else if (
           persisted &&
+          persisted.appliedRevision !== null &&
           persisted.canReplace &&
           persisted.appliedRevision === journey.revision &&
+          persisted.optionIds.length < optionAdoption.optionIds.length &&
           persisted.optionIds.every((id) =>
             optionAdoption.optionIds.includes(id)
           )
@@ -259,6 +348,12 @@ export async function runPlanningSession(
             baseRevision: persisted.baseRevision,
             priorAppliedRevision: persisted.appliedRevision,
           }
+        } else if (persisted && persisted.appliedRevision !== null) {
+          throw new PlanningError(
+            "REVISION_CONFLICT",
+            "行程已有其他修改，请重新规划。",
+            409
+          )
         } else {
           // Derive undo baseline from live server revision rather than a stale client view.
           effectiveOptionAdoption = {
@@ -316,7 +411,8 @@ export async function runPlanningSession(
         (result.appliedRevision !== null ||
           !effectiveOptionAdoption.requiresWrite)
     )
-    let committedSelection: PlanningOptionSelection | undefined
+    let committedSelection: PlanningOptionSelection | null | undefined
+    let latestJourneyRevision = result.revision
     if (shouldCommitSelection && effectiveOptionAdoption) {
       const appliedRevision = result.appliedRevision
       const uniqueWrites =
@@ -354,6 +450,7 @@ export async function runPlanningSession(
         appliedRevision !== null
           ? await getRecordingJourney(context, journeyId)
           : null
+      if (latestJourney) latestJourneyRevision = latestJourney.revision
       const baseSnapshot =
         appliedRevision !== null
           ? actualBaseRevision === journey.revision
@@ -385,6 +482,7 @@ export async function runPlanningSession(
       }
     }
     let selectionCommitted = false
+    let finalSelection: PlanningOptionSelection | null | undefined
     const saved = await prisma.$transaction(async (tx) => {
       const assistantMessage = await tx.planningMessage.create({
         data: {
@@ -398,7 +496,7 @@ export async function runPlanningSession(
         },
       })
       if (committedSelection && effectiveOptionAdoption) {
-        selectionCommitted = await upsertMessageSelectionInTx(
+        const update = await upsertMessageSelectionInTx(
           tx,
           context,
           journeyId,
@@ -407,8 +505,16 @@ export async function runPlanningSession(
             groupId: effectiveOptionAdoption.groupId,
             selection: committedSelection,
           },
-          false
+          false,
+          committedSelection.appliedRevision !== null
+            ? {
+                expectAppliedRevision: committedSelection.appliedRevision,
+                expectOptionIds: effectiveOptionAdoption.optionIds,
+              }
+            : { preserveNewer: true }
         )
+        selectionCommitted = update.committed
+        if (update.committed) finalSelection = update.actualSelection
       }
       await tx.planningSession.update({
         where: { id: session.id },
@@ -418,9 +524,13 @@ export async function runPlanningSession(
     })
     return {
       ...result,
+      revision: Math.max(
+        latestJourneyRevision,
+        finalSelection?.appliedRevision ?? 0
+      ),
       messageId: saved.id,
       selectionCommitted,
-      ...(selectionCommitted && committedSelection ? { committedSelection } : {}),
+      ...(selectionCommitted ? { committedSelection: finalSelection } : {}),
     }
   } finally {
     sessionLocks.delete(key)

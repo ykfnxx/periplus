@@ -1259,4 +1259,441 @@ describe("built-in planning", () => {
       { title: "清水寺", date: "2026-12-12" },
     ])
   })
+
+  it("deduplicates repeated same-card adoptions from a stale tab while still permitting hybrid multi-select continuations", async () => {
+    const journey = await create()
+    const comparisonGroup = {
+      kind: "place_choice" as const,
+      groupId: "comparison",
+      multiSelect: true,
+      options: [
+        { id: "bamboo", title: "岚山竹林", adoptPrompt: "加入岚山竹林" },
+        { id: "west", title: "渡月桥", adoptPrompt: "加入渡月桥" },
+      ],
+    }
+    const presentRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ message: "推荐景点" }),
+      }),
+      scripted(
+        () =>
+          call("periplus_present_options", {
+            journeyId: journey.id,
+            group: comparisonGroup,
+          }),
+        () => say("请选择。")
+      )
+    )
+    const presentEvents = (await presentRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    const proposalDone = presentEvents.at(-1)
+    const proposalId =
+      proposalDone?.type === "done" ? proposalDone.messageId : ""
+
+    // Tab A adopts Bamboo -> rev 2.
+    const tabARes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "加入岚山竹林",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "comparison",
+            optionId: "bamboo",
+            optionIds: ["bamboo"],
+            baseRevision: 1,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () =>
+          batch(journey.id, 1, [
+            {
+              name: "event.add",
+              afterEventId: null,
+              content: { title: "岚山竹林", date: "2026-12-11" },
+            },
+          ]),
+        () => say("已按要求更新行程。")
+      )
+    )
+    await tabARes.text()
+    expect((await getRecordingJourney(owner, journey.id)).revision).toBe(2)
+
+    // Stale Tab B clicks the exact same Bamboo card -> must NOT run model or write a duplicate stop.
+    const duplicateModelStep = vi.fn(() => say("不应再次执行"))
+    const tabBRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "加入岚山竹林",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "comparison",
+            optionId: "bamboo",
+            optionIds: ["bamboo"],
+            baseRevision: 1,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(duplicateModelStep)
+    )
+    const tabBEvents = (await tabBRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(duplicateModelStep).not.toHaveBeenCalled()
+    expect(tabBEvents.at(-1)).toMatchObject({
+      type: "done",
+      content: "已按要求更新行程。",
+      appliedRevision: 2,
+      revision: 2,
+      selectionCommitted: true,
+      committedSelection: {
+        optionId: "bamboo",
+        optionIds: ["bamboo"],
+        baseRevision: 1,
+        appliedRevision: 2,
+        canReplace: true,
+      },
+    })
+    const afterDuplicate = await getRecordingJourney(owner, journey.id)
+    expect(afterDuplicate.revision).toBe(2)
+    expect(afterDuplicate.events.map((e) => e.title)).toEqual(["岚山竹林"])
+
+    // A stale tab picking a different card without replaceFromRevision must fail with REVISION_CONFLICT.
+    const staleOtherRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "加入渡月桥",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "comparison",
+            optionId: "west",
+            optionIds: ["west"],
+            baseRevision: 1,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(() => say("不应执行"))
+    )
+    const staleOtherEvents = (await staleOtherRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(staleOtherEvents.at(-1)).toMatchObject({
+      type: "error",
+      code: "REVISION_CONFLICT",
+    })
+
+    // Hybrid multi-select strict superset ["bamboo", "west"] still continues cleanly from rev 2 -> rev 3 with baseRevision 1.
+    const hybridRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "再加入渡月桥",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "comparison",
+            optionId: "bamboo",
+            optionIds: ["bamboo", "west"],
+            baseRevision: 1,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () =>
+          batch(journey.id, 2, [
+            {
+              name: "event.add",
+              afterEventId: null,
+              content: { title: "渡月桥", date: "2026-12-11" },
+            },
+          ]),
+        () => say("已补全渡月桥。")
+      )
+    )
+    const hybridEvents = (await hybridRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(hybridEvents.at(-1)).toMatchObject({
+      type: "done",
+      appliedRevision: 3,
+      selectionCommitted: true,
+      committedSelection: {
+        optionIds: ["bamboo", "west"],
+        baseRevision: 1,
+        appliedRevision: 3,
+        addedStops: 2,
+        canReplace: true,
+      },
+    })
+  })
+
+  it("does not overwrite a newer switch or undo when an earlier Agent reply finishes afterward", async () => {
+    const journey = await create()
+    const group = {
+      kind: "route_bundle" as const,
+      groupId: "comparison",
+      options: [
+        { id: "bamboo", title: "岚山竹林", stops: ["岚山竹林"], adoptPrompt: "加入岚山竹林" },
+        { id: "west", title: "渡月桥", stops: ["渡月桥"], adoptPrompt: "加入渡月桥" },
+      ],
+    }
+    const presentRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ message: "推荐景点" }),
+      }),
+      scripted(
+        () => call("periplus_present_options", { journeyId: journey.id, group }),
+        () => say("请选择。")
+      )
+    )
+    const presentEvents = (await presentRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    const proposalDone = presentEvents.at(-1)
+    const proposalId =
+      proposalDone?.type === "done" ? proposalDone.messageId : ""
+
+    // 1. Tab A writes Bamboo (rev 2), pauses before final text; Tab B switches to West (rev 3); Tab A finishes.
+    const written = gate()
+    const finishA = gate()
+    const tabAPromise = planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "加入岚山竹林",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "comparison",
+            optionId: "bamboo",
+            optionIds: ["bamboo"],
+            baseRevision: 1,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () =>
+          batch(journey.id, 1, [
+            {
+              name: "event.add",
+              afterEventId: null,
+              content: { title: "岚山竹林", date: "2026-12-11" },
+            },
+          ]),
+        async () => {
+          written.release()
+          await finishA.promise
+          return say("已按要求更新行程。")
+        }
+      )
+    ).then((res) => res.text())
+
+    await written.promise
+    // Tab B switches from Bamboo (rev 2) to West (rev 3) while Tab A is still replying.
+    const switched = await mutateRecordingJourney(owner, journey.id, {
+      expectedRevision: 2,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        revertToRevision: 1,
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { title: "渡月桥", date: "2026-12-11" },
+          },
+        ],
+      },
+      planningSelection: {
+        messageId: proposalId,
+        groupId: "comparison",
+        selection: {
+          optionId: "west",
+          optionIds: ["west"],
+          baseRevision: 1,
+          addedStops: 1,
+          canReplace: true,
+        },
+      },
+    })
+    expect(switched.journey.revision).toBe(3)
+
+    finishA.release()
+    const tabAText = await tabAPromise
+    const tabAEvents = tabAText
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(tabAEvents.at(-1)).toMatchObject({
+      type: "done",
+      appliedRevision: 2,
+      revision: 3,
+      selectionCommitted: true,
+      committedSelection: {
+        optionId: "west",
+        appliedRevision: 3,
+        canReplace: true,
+      },
+    })
+    // Reopening must keep West selected at rev 3 with Undo intact.
+    const reopenedAfterSwitch = await getPlanningSession(owner, journey.id)
+    expect(
+      reopenedAfterSwitch.messages.find((m) => m.id === proposalId)
+        ?.optionSelections.comparison
+    ).toMatchObject({
+      optionId: "west",
+      baseRevision: 1,
+      appliedRevision: 3,
+      canReplace: true,
+    })
+
+    // 2. Concurrent Undo while reply is in flight: Tab A replaces West (rev 3) -> Bamboo (rev 4), Tab B undoes to rev 5, Tab A finishes -> must NOT resurrect Bamboo.
+    const written2 = gate()
+    const finishA2 = gate()
+    const tabA2Promise = planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "加入岚山竹林",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "comparison",
+            optionId: "bamboo",
+            optionIds: ["bamboo"],
+            baseRevision: 1,
+            replaceFromRevision: 3,
+            revertToRevision: 1,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () =>
+          batch(journey.id, 3, [
+            {
+              name: "event.add",
+              afterEventId: null,
+              content: { title: "岚山竹林", date: "2026-12-11" },
+            },
+          ]),
+        async () => {
+          written2.release()
+          await finishA2.promise
+          return say("已改选岚山竹林。")
+        }
+      )
+    ).then((res) => res.text())
+
+    await written2.promise
+    const undone = await mutateRecordingJourney(owner, journey.id, {
+      expectedRevision: 4,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        revertToRevision: 1,
+        operations: [],
+      },
+      planningSelection: {
+        messageId: proposalId,
+        groupId: "comparison",
+        selection: null,
+      },
+    })
+    expect(undone.journey.revision).toBe(5)
+
+    finishA2.release()
+    const tabA2Text = await tabA2Promise
+    const tabA2Events = tabA2Text
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(tabA2Events.at(-1)).toMatchObject({
+      type: "done",
+      appliedRevision: 4,
+      revision: 5,
+      selectionCommitted: true,
+      committedSelection: null,
+    })
+    const reopenedAfterUndo = await getPlanningSession(owner, journey.id)
+    expect(
+      reopenedAfterUndo.messages.find((m) => m.id === proposalId)
+        ?.optionSelections
+    ).toEqual({})
+  })
 })
