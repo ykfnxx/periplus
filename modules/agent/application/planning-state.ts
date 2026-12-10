@@ -23,6 +23,7 @@ export const createPlanningState = () =>
     activeSteps: [] as PlanningToolStep[],
     liveOptionGroups: [] as PlanningOptionGroup[],
     selectedOptions: Object.create(null) as Record<string, PlanSelection>,
+    unsavedSelections: Object.create(null) as Record<string, PlanSelection>,
     choiceDrafts: Object.create(null) as Record<string, string[]>,
     adopting: false,
     pendingOptionsCount: 0,

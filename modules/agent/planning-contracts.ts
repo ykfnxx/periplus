@@ -24,8 +24,24 @@ export const planningOptionSelectionUpdateSchema = z
   })
   .strict()
 
+export const planningOptionAdoptionSchema = z
+  .object({
+    messageId: z.string().trim().min(1).max(200),
+    groupId: z.string().trim().min(1).max(80),
+    optionId: z.string().trim().min(1).max(200),
+    optionIds: z.array(z.string().trim().min(1).max(200)).min(1).max(32),
+    baseRevision: z.number().int().positive(),
+    replaceFromRevision: z.number().int().positive().optional(),
+    revertToRevision: z.number().int().positive().optional(),
+    requiresWrite: z.boolean(),
+  })
+  .strict()
+
 export type PlanningOptionSelectionUpdate = z.infer<
   typeof planningOptionSelectionUpdateSchema
+>
+export type PlanningOptionAdoption = z.infer<
+  typeof planningOptionAdoptionSchema
 >
 
 export function optionGroupKey(messageId: string, groupId: string) {
@@ -272,6 +288,7 @@ export const planningEventSchema = z.discriminatedUnion("type", [
     revision: z.number(),
     toolCalls: z.array(planningToolStepSchema).optional(),
     optionGroups: z.array(planningOptionGroupSchema).optional(),
+    selectionCommitted: z.boolean().optional(),
   }),
   z.object({ type: z.literal("error"), code: z.string(), message: z.string() }),
 ])

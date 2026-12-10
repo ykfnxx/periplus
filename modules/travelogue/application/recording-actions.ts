@@ -9,23 +9,35 @@ export function createRecordingActions(
     planEdits: {
       async apply(revision, operations, key, options) {
         const result = await store.getState().mutate(
-          (journey) => {
-            if (journey.revision !== revision)
+          (journey, superseded) => {
+            const sameProposal =
+              superseded?.planningSelection &&
+              options?.planningSelection &&
+              superseded.planningSelection.messageId ===
+                options.planningSelection.messageId &&
+              superseded.planningSelection.groupId ===
+                options.planningSelection.groupId &&
+              journey.revision === superseded.expectedRevision + 1
+            if (journey.revision !== revision && !sameProposal)
               throw new Error(
                 operations.length
                   ? "行程已有其他修改，请重新规划。"
                   : "行程已更新，无法撤销这次调整。"
               )
-            return options?.revertToRevision === undefined
+            const revertToRevision = sameProposal
+              ? (options?.revertToRevision ?? superseded.expectedRevision)
+              : options?.revertToRevision
+            return revertToRevision === undefined
               ? { name: "journey.batch", operations }
               : {
                   name: "journey.batch",
                   operations,
-                  revertToRevision: options.revertToRevision,
+                  revertToRevision,
                 }
           },
           key,
-          options?.planningSelection
+          options?.planningSelection,
+          { supersedeUncertain: true }
         )
         return result.journey.revision
       },

@@ -24,6 +24,7 @@ import {
   PlanningError,
   type PlanningEvent,
   type PlanningMapCoordinate,
+  type PlanningOptionAdoption,
   type PlanningOptionGroup,
   type PlanningToolStep,
 } from "./contracts"
@@ -68,6 +69,7 @@ export interface PlanningTurnInput {
   toolInterceptor?: PlanningToolInterceptor
   maxSteps?: number
   timeoutMs?: number
+  optionAdoption?: PlanningOptionAdoption
   onEvent?: (event: PlanningEvent) => void | Promise<void>
 }
 const emptyUsage = {
@@ -214,7 +216,8 @@ export async function runPlanningTurn(
       input.journeyId,
       input.sessionId,
       mode,
-      abort.signal
+      abort.signal,
+      input.optionAdoption
     )
     const activeTransport = transport
     const agent = new Agent({

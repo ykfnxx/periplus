@@ -33,6 +33,7 @@ export default function PlanningDrawer({
   activeSteps,
   liveOptionGroups,
   selectedOptions,
+  unsavedSelections,
   choiceDrafts,
   adopting,
   revision,
@@ -42,6 +43,7 @@ export default function PlanningDrawer({
   onAdopt,
   onPreview,
   onUndoSelection,
+  onRetrySaveSelection,
   onViewItinerary,
 }: {
   draft: string
@@ -61,6 +63,7 @@ export default function PlanningDrawer({
   activeSteps: PlanningToolStep[]
   liveOptionGroups: PlanningOptionGroup[]
   selectedOptions: Record<string, OptionSelection>
+  unsavedSelections?: Record<string, OptionSelection>
   choiceDrafts: Record<string, string[]>
   adopting: boolean
   revision: number
@@ -76,6 +79,7 @@ export default function PlanningDrawer({
   onViewItinerary: () => void
   onPreview: (preview: PlanningMapPreview | null) => void
   onUndoSelection: (messageId: string, groupId: string) => Promise<unknown>
+  onRetrySaveSelection?: (messageId: string, groupId: string) => Promise<unknown>
 }) {
   const [undoError, setUndoError] = useState("")
   const scroller = useRef<HTMLDivElement>(null)
@@ -120,6 +124,7 @@ export default function PlanningDrawer({
   function deck(messageId: string | null, group: PlanningOptionGroup) {
     const key = optionGroupKey(messageId ?? "__live__", group.groupId)
     const selected = selectedOptions[key]
+    const unsaved = unsavedSelections?.[key]
     return (
       <div key={key}>
         <PlanningOptionDeck
@@ -142,6 +147,20 @@ export default function PlanningDrawer({
               ? () => onUndoSelection(messageId, group.groupId)
               : undefined
           )}
+        {messageId && unsaved && onRetrySaveSelection && (
+          <div className="planning-change">
+            <button type="button" onClick={onViewItinerary}>
+              查看行程
+            </button>
+            <button
+              type="button"
+              disabled={!ready}
+              onClick={() => void onRetrySaveSelection(messageId, group.groupId)}
+            >
+              重试保存状态
+            </button>
+          </div>
+        )}
       </div>
     )
   }

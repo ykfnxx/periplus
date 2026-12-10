@@ -164,6 +164,8 @@ export function usePlanningPreviewLayer(
 
     let movedCamera = false
     if (typeof map.getContainer === "function" && insetsRef.current) {
+      // Halt active drag inertia before measuring visibility or starting a preview fit.
+      if (typeof map.stop === "function") map.stop()
       const el = map.getContainer()
       const width = el.clientWidth
       const height = el.clientHeight

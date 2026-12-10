@@ -850,6 +850,13 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
       stopOption("nishiki", "锦市场", "2026-12-11", 35.005, 135.7649),
       // Same coordinate as Kiyomizu-dera to exercise reframing when that point is pushed behind the mobile sheet.
       stopOption("fushimi", "伏见稻荷", "2026-12-11", 34.9949, 135.785),
+      stopOption("uji", "宇治抹茶", "2026-12-11", 34.8893, 135.8077),
+      {
+        id: "kinkakuji-agent",
+        title: "金阁寺替代",
+        stops: ["金阁寺"],
+        adoptPrompt: "改去金阁寺",
+      },
     ],
   }
   const promptRouteGroup: PlanningOptionGroup = {
@@ -861,6 +868,18 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
         title: "岚山竹林",
         stops: ["岚山竹林"],
         adoptPrompt: "加入岚山竹林",
+      },
+    ],
+  }
+  const reloadRecoverGroup: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "agent-route-recover",
+    options: [
+      {
+        id: "gion",
+        title: "祇园夜游",
+        stops: ["祇园夜游"],
+        adoptPrompt: "加入祇园夜游",
       },
     ],
   }
@@ -906,19 +925,33 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
         role: "assistant",
         content: "补充安排",
         toolCallsJson: "[]",
-        uiOptionsJson: JSON.stringify([promptRouteGroup, prefsGroup]),
+        uiOptionsJson: JSON.stringify([
+          promptRouteGroup,
+          reloadRecoverGroup,
+          prefsGroup,
+        ]),
         createdAt: new Date(now + 3),
       },
     }),
   ])
   expect(m1.id && m2.id && m3.id).toBeTruthy()
 
-  // Intercept only POST /plan/messages for the unwritten-card retry and preference chip assertions.
+  // Intercept only POST /plan/messages for prompt-only retries, mid-stream reload, and PATCH 503 recovery.
   let promptRouteAttempts = 0
+  let gionAttempts = 0
+  let holdAgentReplacement!: () => void
+  const agentReplacementStarted = new Promise<void>((resolve) => {
+    holdAgentReplacement = resolve
+  })
   await page.route(`**${base}/plan/messages`, async (route) => {
     const body = route.request().postDataJSON() as { message: string }
+    if (body.message === "改去金阁寺") {
+      holdAgentReplacement()
+      await new Promise(() => {})
+    }
     const current = await read()
     let appliedRevision: number | null = null
+    let replyText = "请先确认后再写入。"
     if (body.message === "加入岚山竹林") {
       promptRouteAttempts++
       if (promptRouteAttempts === 2) {
@@ -945,13 +978,40 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
         expect(write.ok()).toBe(true)
         appliedRevision = ((await write.json()) as { journey: JourneySnapshot })
           .journey.revision
+        replyText = "已加入岚山竹林。"
       }
+    } else if (body.message === "加入祇园夜游") {
+      gionAttempts++
+      const write = await page.request.post(`${base}/commands`, {
+        data: {
+          expectedRevision: current.revision,
+          idempotencyKey: randomUUID(),
+          command: {
+            name: "journey.batch",
+            operations: [
+              {
+                name: "event.add",
+                afterEventId: null,
+                content: {
+                  category: "VISIT",
+                  title: "祇园夜游",
+                  date: "2026-12-12",
+                },
+              },
+            ],
+          },
+        },
+      })
+      expect(write.ok()).toBe(true)
+      appliedRevision = ((await write.json()) as { journey: JourneySnapshot })
+        .journey.revision
+      replyText = "已加入祇园夜游。"
     }
     const reply = await prisma.planningMessage.create({
       data: {
         sessionId: session.id,
         role: "assistant",
-        content: appliedRevision ? "已加入岚山竹林。" : "请先确认后再写入。",
+        content: replyText,
         toolCallsJson: "[]",
         appliedRevision,
         createdAt: new Date(Date.now() + 100),
@@ -1025,10 +1085,11 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
       })
       .toBe(true)
     const startBox = (await marker.boundingBox())!
-    // Drag the map canvas downward so the coordinate (anchor=bottom, box.y + box.height) moves inside the canvas (< viewport.height) but completely behind the drawer (>= sheetBox.y).
+    // Fast-drag the map canvas downward (generating drag inertia) so the coordinate moves behind the drawer,
+    // then immediately focus the second group's Fushimi card without waiting for inertia to coast.
     await page.mouse.move(viewport.width / 2, 60)
     await page.mouse.down()
-    await page.mouse.move(viewport.width / 2, 285, { steps: 12 })
+    await page.mouse.move(viewport.width / 2, 285, { steps: 4 })
     await page.mouse.up()
     await expect
       .poll(async () => {
@@ -1059,13 +1120,13 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
     .toEqual(["锦市场", "清水寺"])
   expect((await read()).revision).toBe(3)
 
-  // 3. Inject 503 once when replacing Nishiki Market with Fushimi Inari -> old selection and itinerary stay intact; retry succeeds.
-  let failOnce = true
+  // 3A. Inject 503 when replacing Nishiki Market with Fushimi Inari, then switch to THIRD card Uji -> Fushimi is never written and Uji matches DB + reload.
+  let failCommandsCount = 1
   const commandInterceptor = async (
     route: Parameters<Parameters<typeof page.route>[1]>[0]
   ) => {
-    if (failOnce && route.request().method() === "POST") {
-      failOnce = false
+    if (failCommandsCount > 0 && route.request().method() === "POST") {
+      failCommandsCount--
       await route.fulfill({
         status: 503,
         contentType: "application/json",
@@ -1089,30 +1150,127 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
     drawer.getByRole("button", { name: "撤销本次调整" })
   ).toBeVisible()
 
+  await drawer.locator('[data-option="uji"]').click()
+  await expect
+    .poll(async () => (await read()).events.map((e) => e.title))
+    .toEqual(["宇治抹茶", "清水寺"])
+  expect((await read()).revision).toBe(4)
+  await expect(drawer.locator('[data-option="uji"]')).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await page.reload()
+  await page.getByRole("button", { name: "规划", exact: true }).click()
+  await expect(drawer.locator('[data-option="uji"]')).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await expect(
+    drawer.getByRole("button", { name: "撤销本次调整" })
+  ).toBeVisible()
+
+  // 3B. Inject 503 when switching from Uji to Fushimi, then RETRY the same card Fushimi -> succeeds atomically.
+  failCommandsCount = 1
+  await drawer.locator('[data-option="fushimi"]').click()
+  await expect(drawer.getByRole("alert")).toContainText("服务暂时不可用")
+  expect((await read()).revision).toBe(4)
+  expect((await read()).events.map((e) => e.title)).toEqual(["宇治抹茶", "清水寺"])
   await drawer.locator('[data-option="fushimi"]').click()
   await expect
     .poll(async () => (await read()).events.map((e) => e.title))
     .toEqual(["伏见稻荷", "清水寺"])
-  expect((await read()).revision).toBe(4)
+  expect((await read()).revision).toBe(5)
   await page.unroute(`**${base}/commands`, commandInterceptor)
 
-  // 4. Prompt-only route card that finishes with appliedRevision=null stays unselected and retries cleanly; constraint chips stay selected.
+  // 3C. Switching to a prompt-only replacement card and reloading mid-stream must preserve Fushimi (rev 5) and Undo.
+  await drawer.locator('[data-option="kinkakuji-agent"]').click()
+  await agentReplacementStarted
+  expect((await read()).revision).toBe(5)
+  expect((await read()).events.map((e) => e.title)).toEqual(["伏见稻荷", "清水寺"])
+  await page.reload()
+  await page.getByRole("button", { name: "规划", exact: true }).click()
+  expect((await read()).revision).toBe(5)
+  expect((await read()).events.map((e) => e.title)).toEqual(["伏见稻荷", "清水寺"])
+  await expect(drawer.locator('[data-option="fushimi"]')).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await expect(
+    drawer.getByRole("button", { name: "撤销本次调整" })
+  ).toBeVisible()
+
+  // 4A. Prompt-only route card: appliedRevision=null stays unselected & retryable; when 2nd click writes rev 6 but PATCH returns 503,
+  // card stays unsaved and retrying saves ONLY the state without re-running the Agent.
   const bambooCard = drawer.locator('[data-option="bamboo"]')
   await bambooCard.click()
-  await expect
-    .poll(() => promptRouteAttempts)
-    .toBe(1)
+  await expect.poll(() => promptRouteAttempts).toBe(1)
   await expect(bambooCard).toHaveAttribute("aria-pressed", "false")
-  expect((await read()).revision).toBe(4)
+  expect((await read()).revision).toBe(5)
+
+  let failPatchCount = 1
+  const patchInterceptor = async (
+    route: Parameters<Parameters<typeof page.route>[1]>[0]
+  ) => {
+    if (failPatchCount > 0 && route.request().method() === "PATCH") {
+      failPatchCount--
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "保存状态失败" }),
+      })
+      return
+    }
+    await route.continue()
+  }
+  await page.route(`**${base}/plan/session`, patchInterceptor)
 
   await bambooCard.click()
-  await expect
-    .poll(() => promptRouteAttempts)
-    .toBe(2)
+  await expect.poll(() => promptRouteAttempts).toBe(2)
   await expect
     .poll(async () => (await read()).events.map((e) => e.title))
     .toContain("岚山竹林")
+  expect((await read()).revision).toBe(6)
+  await expect(drawer.getByRole("alert")).toContainText("保存状态失败")
+  await expect(bambooCard).toHaveAttribute("aria-pressed", "false")
+  await expect(
+    drawer.getByRole("button", { name: "重试保存状态" })
+  ).toBeVisible()
+
+  // Re-clicking the card retries ONLY PATCH without a 3rd Agent turn or duplicate stop.
+  await bambooCard.click()
   await expect(bambooCard).toHaveAttribute("aria-pressed", "true")
+  expect(promptRouteAttempts).toBe(2)
+  expect((await read()).revision).toBe(6)
+  expect(
+    (await read()).events.filter((e) => e.title === "岚山竹林")
+  ).toHaveLength(1)
+
+  // 4B. Agent writes Gion (rev 7) and PATCH returns 503 -> reload immediately recovers the card from the committed revision without duplicating.
+  failPatchCount = 1
+  const gionCard = drawer.locator('[data-option="gion"]')
+  await gionCard.click()
+  await expect.poll(() => gionAttempts).toBe(1)
+  await expect
+    .poll(async () => (await read()).events.map((e) => e.title))
+    .toContain("祇园夜游")
+  await expect(gionCard).toHaveAttribute("aria-pressed", "false")
+  await page.unroute(`**${base}/plan/session`, patchInterceptor)
+
+  await page.reload()
+  await page.getByRole("button", { name: "规划", exact: true }).click()
+  await expect(drawer.locator('[data-option="gion"]')).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await expect(
+    drawer.getByRole("button", { name: "撤销本次调整" })
+  ).toBeVisible()
+  await drawer.locator('[data-option="gion"]').click()
+  expect(gionAttempts).toBe(1)
+  expect((await read()).revision).toBe(7)
+  expect(
+    (await read()).events.filter((e) => e.title === "祇园夜游")
+  ).toHaveLength(1)
 
   await drawer.getByRole("button", { name: "慢游", exact: true }).click()
   const chipSave = page.waitForResponse(

@@ -735,3 +735,152 @@ it("keeps local event references distinct in a combined place selection", async 
   expect(ops[1].eventId).toBe(ops[0].clientRef)
   expect(ops[3].eventId).toBe(ops[2].clientRef)
 })
+
+it("keeps the prior itinerary untouched while a prompt-only replacement turn is in flight", async () => {
+  const group: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      {
+        id: "kiyomizu",
+        title: "清水寺",
+        stops: ["清水寺"],
+        adoptPrompt: "去清水寺",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "清水寺" },
+          },
+        ],
+      },
+      {
+        id: "bamboo",
+        title: "岚山竹林",
+        stops: ["岚山竹林"],
+        adoptPrompt: "改去岚山竹林",
+      },
+    ],
+  }
+  const key = optionGroupKey("m1", "daily-routes")
+  const send = vi.fn(async (_id, _message, _signal, _emit, optionAdoption) => {
+    expect(optionAdoption).toMatchObject({
+      messageId: "m1",
+      groupId: "daily-routes",
+      optionId: "bamboo",
+      baseRevision: 1,
+      replaceFromRevision: 2,
+      revertToRevision: 1,
+      requiresWrite: true,
+    })
+    throw new Error("页面已刷新中断")
+  })
+  const session = createPlanningSession(
+    "j",
+    {
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m1",
+            role: "assistant",
+            content: "路线",
+            appliedRevision: null,
+            optionGroups: [group],
+            optionSelections: {
+              "daily-routes": {
+                optionId: "kiyomizu",
+                optionIds: ["kiyomizu"],
+                baseRevision: 1,
+                appliedRevision: 2,
+                addedStops: 1,
+                canReplace: true,
+              },
+            },
+          },
+        ],
+      }),
+      send,
+      clear: vi.fn(),
+      saveSelection: vi.fn(),
+    },
+    vi.fn()
+  )
+  await session.load()
+  const apply = vi.fn()
+  await session.adopt("m1", group, ["bamboo"], 2, { apply })
+  // Must NEVER revert the prior itinerary before the replacement Agent turn writes.
+  expect(apply).not.toHaveBeenCalled()
+  expect(send).toHaveBeenCalledOnce()
+  expect(session.state.getState().selectedOptions[key]).toMatchObject({
+    optionId: "kiyomizu",
+    appliedRevision: 2,
+  })
+})
+
+it("keeps an unsaved selection retryable without re-running the Agent when PATCH returns 503", async () => {
+  const group: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "agent-route",
+    options: [
+      { id: "bamboo", title: "岚山竹林", stops: ["岚山竹林"], adoptPrompt: "加入岚山竹林" },
+    ],
+  }
+  const key = optionGroupKey("m1", "agent-route")
+  const send = vi.fn(async (_id, _message, _signal, emit) => {
+    emit({ type: "journey_updated", revision: 2, appliedRevision: 2 })
+    emit({
+      type: "done",
+      messageId: "m2",
+      content: "已加入岚山竹林",
+      appliedRevision: 2,
+      revision: 2,
+    })
+  })
+  const saveSelection = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("保存状态失败（503）"))
+    .mockResolvedValueOnce(undefined)
+  const session = createPlanningSession(
+    "j",
+    {
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m1",
+            role: "assistant",
+            content: "建议",
+            appliedRevision: null,
+            optionGroups: [group],
+          },
+        ],
+      }),
+      send,
+      clear: vi.fn(),
+      saveSelection,
+    },
+    vi.fn()
+  )
+  await session.load()
+  const edits = { apply: vi.fn() }
+  await session.adopt("m1", group, ["bamboo"], 1, edits)
+  // PATCH failed -> must NOT falsely mark selected; keep pending save retryable.
+  expect(session.state.getState().selectedOptions[key]).toBeUndefined()
+  expect(session.state.getState().unsavedSelections[key]).toMatchObject({
+    optionId: "bamboo",
+    appliedRevision: 2,
+  })
+  expect(session.state.getState().error).toContain("503")
+
+  // Re-clicking the same card retries ONLY saveSelection without calling send or edits.apply again.
+  await session.adopt("m1", group, ["bamboo"], 2, edits)
+  expect(send).toHaveBeenCalledOnce()
+  expect(edits.apply).not.toHaveBeenCalled()
+  expect(saveSelection).toHaveBeenCalledTimes(2)
+  expect(session.state.getState().unsavedSelections[key]).toBeUndefined()
+  expect(session.state.getState().selectedOptions[key]).toMatchObject({
+    optionId: "bamboo",
+    appliedRevision: 2,
+  })
+})
