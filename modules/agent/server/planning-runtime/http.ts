@@ -42,7 +42,7 @@ export async function planningMessageResponse(
   const { message, optionAdoption } = planningMessageInput.parse(
     await request.json()
   )
-  await getRecordingJourney(context, journeyId)
+  const journey = await getRecordingJourney(context, journeyId)
   const model = dependencies ?? planningModel()
   const abort = new AbortController()
   const cancel = () => abort.abort()
@@ -63,7 +63,7 @@ export async function planningMessageResponse(
         emit({ type: "status", phase: "thinking" })
         const result = await runPlanningSession(
           context,
-          journeyId,
+          journey,
           message,
           abort.signal,
           emit,

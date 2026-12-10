@@ -1,40 +1,13 @@
 import { randomUUID } from "node:crypto"
-import { test, expect, type APIRequestContext } from "@playwright/test"
+import { test, expect } from "@playwright/test"
 import { prisma } from "@/modules/data/db/prisma"
-import { registrationCode } from "@/tests/fixtures/registration"
+import { signUpUser } from "@/tests/fixtures/browser-account"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import type {
   PlanningEvent,
   PlanningMessage,
   PlanningOptionGroup,
 } from "@/modules/agent/planning-contracts"
-
-async function signUpUser(
-  request: APIRequestContext,
-  baseURL: string,
-  name: string,
-  prefix: string
-) {
-  const email = `${prefix}-${randomUUID()}@example.test`
-  const password = randomUUID()
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await request.post("/api/auth/sign-up/email", {
-      headers: { "x-invite-code": await registrationCode(), Origin: baseURL },
-      data: { name, email, password },
-    })
-    if (response.status() === 429 && attempt === 0) {
-      const retryAfter = Number(response.headers()["retry-after"] ?? 11)
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(12_000, (retryAfter + 1) * 1000))
-      )
-      continue
-    }
-    expect(response.ok()).toBe(true)
-    const payload = (await response.json()) as { user: { id: string } }
-    return { userId: payload.user.id, email }
-  }
-  throw new Error("Sign-up did not succeed after rate-limit retry")
-}
 
 test("plans in the workbench, undoes one adjustment and compares the original route after arrival", async ({
   page,
@@ -1075,9 +1048,26 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
     })
   })
 
+  let historyReads = 0
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === base + "/plan/session"
+    )
+      historyReads++
+  })
   await page.goto(`/journeys/${journey.id}`)
-  await page.getByRole("button", { name: "规划", exact: true }).click()
+  const openPlanning = page.getByRole("button", { name: "规划", exact: true })
+  await expect(openPlanning).toBeVisible()
+  if (!isMobile)
+    await expect(
+      page.getByRole("button", { name: "打开路线规划" })
+    ).toBeVisible()
+  expect(historyReads).toBe(0)
+  await openPlanning.click()
   const drawer = page.getByRole("region", { name: "路线规划" })
+  await expect(drawer.locator('[data-option="kiyomizu"]')).toBeVisible()
+  expect(historyReads).toBe(1)
 
   // 1. Adopt Kiyomizu-dera, reload page, verify persisted selection + Undo and idempotent re-click.
   await drawer.locator('[data-option="kiyomizu"]').click()

@@ -336,23 +336,8 @@ async function validateSourcesAndAssets(
       )
     ),
   ]
-  const assetsById = new Map<
-    string,
-    { id: string; ownerId: string; deletedAt: Date | null; kind: string }
-  >()
-  if (idsToValidate.length) {
-    await lockAssetRows(tx, idsToValidate)
-    const assets = await tx.asset.findMany({
-      where: { id: { in: idsToValidate } },
-      select: {
-        id: true,
-        ownerId: true,
-        deletedAt: true,
-        kind: true,
-      },
-    })
-    for (const asset of assets) assetsById.set(asset.id, asset)
-  }
+  const assets = await lockAssetRows(tx, idsToValidate)
+  const assetsById = new Map(assets.map((asset) => [asset.id, asset]))
   const previousEvents = new Map(
     before?.events.map((item) => [item.id, item]) ?? []
   )
@@ -676,30 +661,37 @@ export function presentOptionSelections(
   return presented
 }
 
-async function commitPlanningSelectionInTx(
+interface LockedPlanningMessage {
+  id: string
+  uiOptionsJson: string | null
+  uiSelectionsJson: string | null
+}
+
+async function lockPlanningMessage(
   tx: Tx,
   context: AuthContext,
   journeyId: string,
-  commit: PlanningSelectionCommit,
-  appliedRevision: number
+  messageId: string
 ) {
-  const rows = await tx.$queryRaw<
-    Array<{
-      id: string
-      uiOptionsJson: string | null
-      uiSelectionsJson: string | null
-    }>
-  >`
+  const rows = await tx.$queryRaw<LockedPlanningMessage[]>`
     SELECT m."id", m."uiOptionsJson", m."uiSelectionsJson"
     FROM "PlanningMessage" m
     JOIN "PlanningSession" s ON s."id" = m."sessionId"
-    WHERE m."id" = ${commit.messageId}
+    WHERE m."id" = ${messageId}
       AND m."role" = 'assistant'
       AND s."journeyId" = ${journeyId}
       AND s."userId" = ${context.userId}
     FOR UPDATE OF m
   `
-  const row = rows[0]
+  return rows[0]
+}
+
+async function commitPlanningSelectionInTx(
+  tx: Tx,
+  row: LockedPlanningMessage | undefined,
+  commit: PlanningSelectionCommit,
+  appliedRevision: number
+) {
   if (!row) return
   const rawGroups = row.uiOptionsJson ? JSON.parse(row.uiOptionsJson) : []
   if (
@@ -742,28 +734,10 @@ export interface PlanningSelectionGuard {
   expectedOptionIds?: string[]
 }
 
-async function assertPlanningSelectionGuardInTx(
-  tx: Tx,
-  context: AuthContext,
-  journeyId: string,
+function assertPlanningSelectionGuard(
+  row: LockedPlanningMessage | undefined,
   guard: PlanningSelectionGuard
 ) {
-  const rows = await tx.$queryRaw<
-    Array<{
-      id: string
-      uiSelectionsJson: string | null
-    }>
-  >`
-    SELECT m."id", m."uiSelectionsJson"
-    FROM "PlanningMessage" m
-    JOIN "PlanningSession" s ON s."id" = m."sessionId"
-    WHERE m."id" = ${guard.messageId}
-      AND m."role" = 'assistant'
-      AND s."journeyId" = ${journeyId}
-      AND s."userId" = ${context.userId}
-    FOR UPDATE OF m
-  `
-  const row = rows[0]
   if (!row) throw new JourneyRevisionConflictError()
   const current = parseStoredOptionSelectionStates(row.uiSelectionsJson)
   const entry = current[guard.groupId] ?? { version: 0, selection: null }
@@ -861,17 +835,19 @@ export async function mutateJourneyTransaction(
     // the exact abandoned idempotency key from the same actor.
     const supersedingCommittedHead = Boolean(
       request.supersedeIdempotencyKey &&
-        request.command.name === "journey.batch" &&
-        row.revision === request.expectedRevision + 1 &&
-        headRevision &&
-        headRevision.idempotencyKey === request.supersedeIdempotencyKey &&
-        headRevision.actorUserId === context.userId
+      request.command.name === "journey.batch" &&
+      row.revision === request.expectedRevision + 1 &&
+      headRevision &&
+      headRevision.idempotencyKey === request.supersedeIdempotencyKey &&
+      headRevision.actorUserId === context.userId
     )
     if (row.revision !== request.expectedRevision && !supersedingCommittedHead)
       throw new JourneyRevisionConflictError()
-    if (selectionGuard) {
-      await assertPlanningSelectionGuardInTx(tx, context, id, selectionGuard)
-    }
+    const guardedMessage = selectionGuard
+      ? await lockPlanningMessage(tx, context, id, selectionGuard.messageId)
+      : undefined
+    if (selectionGuard)
+      assertPlanningSelectionGuard(guardedMessage, selectionGuard)
     const effectiveCommand: JourneyCommand =
       supersedingCommittedHead &&
       request.command.name === "journey.batch" &&
@@ -925,8 +901,14 @@ export async function mutateJourneyTransaction(
     if (request.planningSelection) {
       await commitPlanningSelectionInTx(
         tx,
-        context,
-        id,
+        guardedMessage?.id === request.planningSelection.messageId
+          ? guardedMessage
+          : await lockPlanningMessage(
+              tx,
+              context,
+              id,
+              request.planningSelection.messageId
+            ),
         request.planningSelection,
         saved.revision
       )

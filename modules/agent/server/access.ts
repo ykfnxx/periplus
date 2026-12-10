@@ -48,10 +48,17 @@ export async function authenticateAgent(
   const grant = await requireAgentGrant(claims.grant_id, claims.sub, required)
   if (grant.clientId !== claims.client_id)
     throw new AgentAuthorizationError("Client does not match authorization")
-  await prisma.agentGrant.update({
-    where: { id: grant.id },
-    data: { lastUsedAt: new Date() },
-  })
+  const now = new Date()
+  const cutoff = new Date(now.getTime() - 5 * 60_000)
+  if (!grant.lastUsedAt || grant.lastUsedAt <= cutoff) {
+    await prisma.agentGrant.updateMany({
+      where: {
+        id: grant.id,
+        OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: cutoff } }],
+      },
+      data: { lastUsedAt: now },
+    })
+  }
   return {
     context: {
       userId: grant.userId,

@@ -1,3 +1,4 @@
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/modules/data/db/prisma"
 import type { AuthContext } from "@/modules/auth/server/types"
@@ -6,7 +7,11 @@ import {
   parseStoredOptionSelectionStates,
   presentOptionSelections,
 } from "@/modules/data/journeys/journey-repository"
-import { getRecordingJourney } from "@/modules/data/journeys/recording-service"
+import { journeyReadScope } from "@/modules/data/journeys/recording-access"
+import {
+  getRecordingJourney,
+  RecordingNotFoundError,
+} from "@/modules/data/journeys/recording-service"
 import {
   planningOptionGroupSchema,
   planningOptionSelectionUpdateSchema,
@@ -120,9 +125,9 @@ async function upsertMessageSelectionInTx(
   if (guard?.expectAppliedRevision !== undefined) {
     const stillMatches = Boolean(
       existing &&
-        existing.appliedRevision === guard.expectAppliedRevision &&
-        (!guard.expectOptionIds ||
-          sameOptionIds(existing.optionIds, guard.expectOptionIds))
+      existing.appliedRevision === guard.expectAppliedRevision &&
+      (!guard.expectOptionIds ||
+        sameOptionIds(existing.optionIds, guard.expectOptionIds))
     )
     // Do not overwrite a concurrent switch or undo that landed after the Agent write.
     if (!stillMatches) {
@@ -155,11 +160,19 @@ function parseOptionGroups(raw: string | null) {
   return raw ? planningOptionGroupSchema.array().parse(JSON.parse(raw)) : []
 }
 
+async function requirePlanningJourney(context: AuthContext, journeyId: string) {
+  const row = await prisma.journey.findFirst({
+    where: { id: journeyId, deletedAt: null, ...journeyReadScope(context) },
+    select: { id: true },
+  })
+  if (!row) throw new RecordingNotFoundError()
+}
+
 export async function getPlanningSession(
   context: AuthContext,
   journeyId: string
 ) {
-  await getRecordingJourney(context, journeyId)
+  await requirePlanningJourney(context, journeyId)
   const session = await prisma.planningSession.findFirst({
     where: sessionWhere(context, journeyId),
     include: { messages: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
@@ -189,7 +202,7 @@ export async function savePlanningOptionSelection(
   rawInput: unknown
 ) {
   const input = planningOptionSelectionUpdateSchema.parse(rawInput)
-  await getRecordingJourney(context, journeyId)
+  await requirePlanningJourney(context, journeyId)
   const saved = await prisma.$transaction((tx) =>
     upsertMessageSelectionInTx(
       tx,
@@ -211,7 +224,7 @@ export async function clearPlanningSession(
   context: AuthContext,
   journeyId: string
 ) {
-  await getRecordingJourney(context, journeyId)
+  await requirePlanningJourney(context, journeyId)
   const key = lockSession(context, journeyId)
   try {
     await prisma.planningSession.deleteMany({
@@ -225,14 +238,18 @@ export async function clearPlanningSession(
 
 export async function runPlanningSession(
   context: AuthContext,
-  journeyId: string,
+  inputJourney: string | JourneySnapshot,
   message: string,
   signal: AbortSignal,
   onEvent: (event: PlanningEvent) => void | Promise<void>,
   dependencies: PlanningDependencies,
   optionAdoption?: PlanningOptionAdoption
 ) {
-  await getRecordingJourney(context, journeyId)
+  const journey =
+    typeof inputJourney === "string"
+      ? await getRecordingJourney(context, inputJourney)
+      : inputJourney
+  const journeyId = journey.id
   const key = lockSession(context, journeyId)
   try {
     if (signal.aborted)
@@ -248,7 +265,6 @@ export async function runPlanningSession(
       where: { sessionId: session.id },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
-    const journey = await getRecordingJourney(context, journeyId)
     let effectiveOptionAdoption:
       | (PlanningOptionAdoption & {
           priorAppliedRevision?: number
@@ -415,9 +431,9 @@ export async function runPlanningSession(
     )
     const shouldCommitSelection = Boolean(
       effectiveOptionAdoption &&
-        !result.error &&
-        (result.appliedRevision !== null ||
-          !effectiveOptionAdoption.requiresWrite)
+      !result.error &&
+      (result.appliedRevision !== null ||
+        !effectiveOptionAdoption.requiresWrite)
     )
     let committedSelection: PlanningOptionSelection | null | undefined
     let expectedFinalVersion: number | undefined

@@ -21,10 +21,15 @@ export async function lockAssetRows(
   assetIds: readonly string[]
 ) {
   const ids = [...new Set(assetIds)]
-  if (!ids.length) return
+  if (!ids.length) return []
   // Reference guards lock one Asset at a time. Acquire the complete write set
   // in database ID order first, so opposite photo orders cannot deadlock.
-  await tx.$queryRaw`SELECT "id" FROM "Asset" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`
+  return tx.$queryRaw<
+    { id: string; ownerId: string; deletedAt: Date | null; kind: string }[]
+  >`
+    SELECT "id", "ownerId", "deletedAt", "kind"::text AS "kind" FROM "Asset"
+    WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE
+  `
 }
 
 export async function findAssetUpload(
