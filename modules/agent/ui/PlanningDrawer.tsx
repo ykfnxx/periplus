@@ -1,10 +1,18 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, ArrowUp, Square } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { ChevronDown, Trash2, Undo2 } from "lucide-react"
 import { useConfirmation } from "@/components/ui/Modal"
-import type { PlanningMessage } from "../planning-contracts"
+import type {
+  PlanningMapPreview,
+  PlanningMessage,
+  PlanningOptionGroup,
+  PlanningToolStep,
+} from "../planning-contracts"
+import InkSettleText from "./InkSettleText"
+import PlanningDockBar from "./PlanningDockBar"
+import PlanningOptionDeck, { type OptionSelection } from "./PlanningOptionDeck"
+import PlanningTrace from "./PlanningTrace"
 
 export default function PlanningDrawer({
   messages,
@@ -21,6 +29,18 @@ export default function PlanningDrawer({
   onClear,
   onReload,
   onClose,
+  activeSteps,
+  liveOptionGroups,
+  selectedOptions,
+  choiceDrafts,
+  adopting,
+  revision,
+  canUndo,
+  onEditChoices,
+  onAdopt,
+  onPreview,
+  onUndoSelection,
+  onViewItinerary,
 }: {
   draft: string
   onDraftChange: (value: string) => void
@@ -36,48 +56,95 @@ export default function PlanningDrawer({
   onClear: () => void
   onReload: () => void
   onClose: () => void
+  activeSteps: PlanningToolStep[]
+  liveOptionGroups: PlanningOptionGroup[]
+  selectedOptions: Record<string, OptionSelection>
+  choiceDrafts: Record<string, string[]>
+  adopting: boolean
+  revision: number
+  canUndo: boolean
+  onEditChoices: (key: string, ids: string[]) => void
+  onAdopt: (group: PlanningOptionGroup, ids: string[], prompt?: string) => void
+  onViewItinerary: () => void
+  onPreview: (preview: PlanningMapPreview | null) => void
+  onUndoSelection: (groupId: string) => Promise<unknown>
 }) {
   const [undoError, setUndoError] = useState("")
-  const close = useRef<HTMLButtonElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const { ask, confirmation } = useConfirmation()
   useEffect(() => {
-    close.current?.focus({ preventScroll: true })
-  }, [])
-  useEffect(() => {
     if (follow.current && scroller.current)
       scroller.current.scrollTop = scroller.current.scrollHeight
-  }, [messages, partial, activity])
-  return (
-    <section
-      className="journal-subpage min-h-0 flex flex-col"
-      aria-label="路线规划"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !confirmation) {
-          event.preventDefault()
-          onClose()
-        }
-      }}
-    >
-      <header className="journal-subpage-header flex items-center justify-between">
-        <div className="gap-2 flex items-center">
-          <Button
-            ref={close}
-            variant="ghost"
-            shape="square"
-            aria-label="收起规划"
-            onClick={onClose}
+  }, [messages, partial, activity, liveOptionGroups, selectedOptions])
+  const ready = phase === "ready" && !adopting
+  const send = (value: string) => {
+    follow.current = true
+    onSend(value)
+  }
+  function changeBar(undo?: () => Promise<unknown>) {
+    return (
+      <div className="planning-change">
+        <button type="button" onClick={onViewItinerary}>
+          查看行程
+        </button>
+        {undo && (
+          <button
+            type="button"
+            disabled={!ready}
+            aria-label="撤销本次调整"
+            onClick={async () => {
+              try {
+                setUndoError("")
+                await undo()
+              } catch (cause) {
+                setUndoError((cause as Error).message)
+              }
+            }}
           >
-            <ArrowLeft size={16} />
-          </Button>
-          <h2 className="text-lg font-bold font-editorial">路线规划</h2>
-        </div>
+            <Undo2 size={12} />
+            撤销
+          </button>
+        )}
+      </div>
+    )
+  }
+  function deck(group: PlanningOptionGroup) {
+    const key = group.groupId
+    const selected = selectedOptions[key]
+    return (
+      <div key={key}>
+        <PlanningOptionDeck
+          group={group}
+          selected={selected}
+          choices={choiceDrafts[key]}
+          disabled={!ready}
+          onEdit={(ids) => onEditChoices(key, ids)}
+          onAdopt={(ids, prompt) => onAdopt(group, ids, prompt)}
+          onPreview={onPreview}
+        />
+        {selected?.appliedRevision != null &&
+          changeBar(
+            canUndo &&
+              selected.canReplace &&
+              selected.appliedRevision === revision
+              ? () => onUndoSelection(key)
+              : undefined
+          )}
+      </div>
+    )
+  }
+  return (
+    <section className="planning-drawer" aria-label="路线规划">
+      <div className="planning-tools">
+        <button type="button" aria-label="收起规划" onClick={onClose}>
+          <ChevronDown size={16} />
+        </button>
         {messages.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={phase !== "ready"}
+          <button
+            type="button"
+            disabled={!ready}
+            aria-label="清空对话"
             onClick={async () => {
               if (
                 await ask("行程中的地点和路线会保留。", {
@@ -88,118 +155,86 @@ export default function PlanningDrawer({
                 onClear()
             }}
           >
-            清空对话
-          </Button>
+            <Trash2 size={14} />
+          </button>
         )}
-      </header>
+      </div>
       <div
         ref={scroller}
+        className="planning-history"
         onScroll={(e) => {
           const node = e.currentTarget
           follow.current =
             node.scrollHeight - node.scrollTop - node.clientHeight < 60
         }}
-        className="min-h-0 space-y-5 px-5 py-5 text-sm leading-6 flex-1 overflow-y-auto"
       >
-        {phase === "ready" && !messages.length && (
-          <p className="text-lg font-editorial text-journal-muted">
-            想去哪里，准备待几天？
-          </p>
-        )}
         {phase === "loading" && <p role="status">正在读取对话…</p>}
+        {ready && !messages.length && (
+          <div className="planning-chips planning-cold">
+            {["轻松慢游", "城市漫步", "美食优先"].map((label) => (
+              <button type="button" key={label} onClick={() => send(label)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {messages.map((message) => (
           <div
             key={message.id}
             className={
-              message.role === "user"
-                ? "ml-8 rounded-xl px-3 py-2 bg-journal-paper-soft"
-                : "mr-4"
+              message.role === "user" ? "planning-user" : "planning-answer"
             }
           >
-            <span className="sr-only">
-              {message.role === "user" ? "你" : "规划助手"}
-            </span>
-            <p className="break-words whitespace-pre-wrap">{message.content}</p>
-            {undoId === message.id && message.appliedRevision !== null && (
-              <button
-                type="button"
-                className="text-xs text-journal-muted underline underline-offset-4"
-                onClick={async () => {
-                  try {
-                    setUndoError("")
-                    await onUndo(message.appliedRevision!)
-                  } catch (cause) {
-                    setUndoError((cause as Error).message)
-                  }
-                }}
-              >
-                撤销本次调整
-              </button>
+            {message.role === "assistant" && (
+              <PlanningTrace steps={message.toolCalls ?? []} />
             )}
+            {message.content && (
+              <p className="break-words whitespace-pre-wrap">
+                {message.content}
+              </p>
+            )}
+            {message.optionGroups?.map(deck)}
+            {message.appliedRevision !== null &&
+              !Object.values(selectedOptions).some(
+                (sel) => sel.appliedRevision === message.appliedRevision
+              ) &&
+              changeBar(
+                undoId === message.id
+                  ? () => onUndo(message.appliedRevision!)
+                  : undefined
+              )}
           </div>
         ))}
+        {phase === "sending" && (
+          <PlanningTrace steps={activeSteps} activity={activity} />
+        )}
         {partial && (
-          <p className="break-words whitespace-pre-wrap">{partial}</p>
+          <InkSettleText
+            text={partial}
+            streaming
+            className="break-words whitespace-pre-wrap"
+          />
         )}
-        {activity && (
-          <p role="status" className="text-xs text-journal-muted">
-            {activity}
-          </p>
-        )}
+        {liveOptionGroups.map(deck)}
         {(error || undoError) && (
-          <p role="alert" className="text-sm text-walnut">
-            {undoError || error}
+          <p role="alert" className="text-walnut">
+            {error || undoError}
           </p>
         )}
         {phase === "unavailable" && (
-          <Button variant="secondary" onClick={onReload}>
+          <button type="button" onClick={onReload}>
             重新读取对话
-          </Button>
+          </button>
         )}
       </div>
-      <form
-        className="gap-2 p-3 flex items-end border-t border-journal-line"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (phase === "ready" && draft.trim()) {
-            follow.current = true
-            onSend(draft)
-          }
-        }}
-      >
-        <textarea
-          aria-label="规划要求"
-          placeholder="目的地、日期或想调整的安排"
-          rows={2}
-          maxLength={4000}
-          value={draft}
-          onChange={(event) => onDraftChange(event.target.value)}
-          className="min-w-0 rounded-lg px-3 py-2 text-sm flex-1 resize-none border border-journal-line bg-journal-card"
-        />
-        {phase === "sending" ? (
-          <Button
-            key="stop"
-            type="button"
-            variant="secondary"
-            shape="square"
-            aria-label="停止规划"
-            onClick={onStop}
-          >
-            <Square size={15} />
-          </Button>
-        ) : (
-          <Button
-            key="send"
-            type="submit"
-            variant="primary"
-            shape="square"
-            disabled={phase !== "ready" || !draft.trim()}
-            aria-label="发送规划要求"
-          >
-            <ArrowUp size={17} />
-          </Button>
-        )}
-      </form>
+      <PlanningDockBar
+        draft={draft}
+        ready={ready}
+        sending={phase === "sending"}
+        onChange={onDraftChange}
+        onSend={send}
+        onStop={onStop}
+      />
       {confirmation}
     </section>
   )

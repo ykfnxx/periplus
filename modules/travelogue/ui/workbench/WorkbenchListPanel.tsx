@@ -15,6 +15,8 @@ export default function WorkbenchListPanel({
   actions,
   panels,
   header,
+  collapsedEntry,
+  onMode,
   picking,
   pickLocation,
   mainRef,
@@ -25,6 +27,8 @@ export default function WorkbenchListPanel({
   snapshot: RecordingSnapshot
   actions: RecordingActions
   panels: RecordingPanels
+  collapsedEntry: ReactNode
+  onMode: (planning: boolean) => void
   header: ReactNode
   picking: boolean
   pickLocation: PickLocation
@@ -42,7 +46,10 @@ export default function WorkbenchListPanel({
       width={model.panelWidth}
       onWidth={(nextWidth) => model.ui.setState({ panelWidth: nextWidth })}
       sheetRatio={model.visibleSheetRatio}
-      hideDragHandle={model.editorOpen || model.subpage?.kind === "planning"}
+      hideDragHandle={model.editorOpen}
+      planningSheet={model.planningSheet}
+      desktopCollapsed={model.collapsed}
+      collapsedEntry={model.planningSheet && collapsedEntry}
       onSheetRatio={(nextRatio) => model.ui.setState({ sheetRatio: nextRatio })}
       onObscuringTopChange={onObscuringTopChange}
     >
@@ -78,6 +85,11 @@ export default function WorkbenchListPanel({
           onOpenPhotoPanel={model.handleOpenPhotos}
           onOpenReceiptImport={model.handleOpenReceiptImport}
         />
+      ) : model.planning && panels.Planning && model.canEdit && journey ? (
+        <>
+          <header className="journal-dates shrink-0">{header}</header>
+          <panels.Planning journey={journey} onClose={() => onMode(false)} />
+        </>
       ) : (
         <EventStreamList
           ui={model.ui}
@@ -105,6 +117,13 @@ export default function WorkbenchListPanel({
           onRead={model.handleReadEvent}
           onReceipt={model.handleReceiptDetails}
           onInspectUploads={model.handleOpenPhotos}
+        />
+      )}
+      {model.planningSheet && !model.planning && panels.Planning && journey && (
+        <panels.Planning
+          journey={journey}
+          onOpen={() => onMode(true)}
+          onClose={() => onMode(false)}
         />
       )}
     </ResizableMapPanel>
