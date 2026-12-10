@@ -34,6 +34,7 @@ import {
   type MapFocusMode,
 } from "./camera"
 import { usePlanOverlay } from "./usePlanOverlay"
+import { usePlanningPreviewLayer } from "./usePlanningPreviewLayer"
 import type {
   MapPhoto,
   RecordMapInsets,
@@ -99,9 +100,6 @@ export default function RecordMap({
   planningPulse?: PlanningMapPulse | null
   routeAnimateKey?: number
 }) {
-  void planningPreview
-  void planningPulse
-  void routeAnimateKey
   const reducedMotion = usePrefersReducedMotion()
   const restoredViewport = useRef(initialViewport)
   const framed = useRef(false)
@@ -139,7 +137,22 @@ export default function RecordMap({
   })
 
   usePlanOverlay(map, baseline)
-  useJourneyRoutes(map, events, selectedEventId, onSelect, !picking)
+  useJourneyRoutes(
+    map,
+    events,
+    selectedEventId,
+    onSelect,
+    !picking,
+    routeAnimateKey,
+    reducedMotion
+  )
+  usePlanningPreviewLayer(
+    map,
+    picking ? null : planningPreview,
+    picking ? null : planningPulse,
+    insets,
+    reducedMotion
+  )
   const photoMode = usePhotoMapLayer(
     map,
     photos,
