@@ -6,7 +6,27 @@ import {
 import { contentText, type Api, type Model } from "@earendil-works/pi-ai"
 import type { AuthContext } from "@/modules/auth/server/types"
 import { periplusServerConfig } from "@/config/periplus.server"
-import { PlanningError, type PlanningEvent } from "./contracts"
+import {
+  planningMapCoordinateSchema,
+  presentOptionsOutputSchema,
+} from "../../planning-contracts"
+import {
+  flightInput,
+  flightOutput,
+  matrixInput,
+  placeInput,
+  placeOutput,
+  routeInput,
+  routeOutput,
+  trainInput,
+} from "../travel-tools"
+import {
+  PlanningError,
+  type PlanningEvent,
+  type PlanningMapCoordinate,
+  type PlanningOptionGroup,
+  type PlanningToolStep,
+} from "./contracts"
 import { planningModel } from "./model"
 import { planningSystemPrompt } from "./prompt"
 import { planningTransport, type PlanningTransport } from "./transport"
@@ -59,6 +79,80 @@ const emptyUsage = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 }
 
+type ToolActivity = {
+  target?: string
+  coordinate?: PlanningMapCoordinate
+}
+
+function mapCoordinate(point?: PlanningMapCoordinate | null) {
+  if (point)
+    return planningMapCoordinateSchema.safeParse({
+      lat: point.lat,
+      lng: point.lng,
+    }).data
+}
+
+function toolActivity(name: string, args: unknown): ToolActivity {
+  switch (name) {
+    case "periplus_search_place": {
+      const { data } = placeInput.safeParse(args)
+      return {
+        target: data?.query.slice(0, 120),
+        coordinate: mapCoordinate(data?.near),
+      }
+    }
+    case "periplus_search_trains": {
+      const { data } = trainInput.safeParse(args)
+      return data
+        ? {
+            target: `${data.fromCity} → ${data.toCity}`.slice(0, 120),
+            coordinate: mapCoordinate(data.toCoords),
+          }
+        : {}
+    }
+    case "periplus_search_flights": {
+      const { data } = flightInput.safeParse(args)
+      return data
+        ? { target: `${data.fromCity} → ${data.toCity}`.slice(0, 120) }
+        : {}
+    }
+    case "periplus_plan_route":
+      return { coordinate: mapCoordinate(routeInput.safeParse(args).data?.to) }
+    case "periplus_plan_route_matrix":
+      return {
+        coordinate: mapCoordinate(
+          matrixInput.safeParse(args).data?.locations[0]
+        ),
+      }
+    default:
+      return {}
+  }
+}
+
+function resultActivity(name: string, result: unknown) {
+  switch (name) {
+    case "periplus_search_place": {
+      const place = placeOutput.safeParse(result).data?.places[0]
+      return {
+        coordinate: mapCoordinate(place?.coordinate),
+        summary: place?.name.slice(0, 120),
+      }
+    }
+    case "periplus_search_flights":
+      return {
+        coordinate: mapCoordinate(
+          flightOutput.safeParse(result).data?.toAirport
+        ),
+      }
+    case "periplus_plan_route":
+      return {
+        summary: routeOutput.safeParse(result).data?.durationText || undefined,
+      }
+    default:
+      return {}
+  }
+}
+
 export async function runPlanningTurn(
   input: PlanningTurnInput,
   dependencies: PlanningDependencies = planningModel()
@@ -104,6 +198,8 @@ export async function runPlanningTurn(
     abort.abort()
   }, input.timeoutMs ?? periplusServerConfig.agent.timeoutMs)
   const traces: PlanningToolTrace[] = []
+  const toolCalls: PlanningToolStep[] = []
+  const optionGroups = new Map<string, PlanningOptionGroup>()
   let revision = input.revision,
     appliedRevision: number | null = null,
     steps = 0
@@ -185,7 +281,7 @@ export async function runPlanningTurn(
       },
     })
     abort.signal.addEventListener("abort", () => agent.abort(), { once: true })
-    const pending = new Map<string, unknown>()
+    const pending = new Map<string, ToolActivity & { args: unknown }>()
     agent.subscribe(async (event) => {
       if (event.type === "turn_start")
         await emit({ type: "status", phase: "thinking" })
@@ -198,31 +294,54 @@ export async function runPlanningTurn(
           delta: event.assistantMessageEvent.delta,
         })
       if (event.type === "tool_execution_start") {
-        pending.set(event.toolCallId, event.args)
+        const activity = toolActivity(event.toolName, event.args)
+        pending.set(event.toolCallId, { args: event.args, ...activity })
         await emit({ type: "status", phase: "tooling" })
-        await emit({ type: "tool_start", toolName: event.toolName })
+        await emit({
+          type: "tool_start",
+          callId: event.toolCallId,
+          toolName: event.toolName,
+          ...activity,
+        })
       }
       if (event.type === "tool_execution_end") {
+        const activity = pending.get(event.toolCallId)
         const result = Object.keys(event.result.details ?? {}).length
           ? event.result.details
           : { message: contentText(event.result.content) }
-        traces.push({
-          turnIndex: input.turnIndex ?? 1,
+        const feedback = event.isError
+          ? {}
+          : resultActivity(event.toolName, result)
+        const step = {
+          callId: event.toolCallId,
           toolName: event.toolName,
-          args: pending.get(event.toolCallId),
-          result,
+          target: activity?.target,
+          summary: feedback.summary,
           isError: event.isError,
           durationMs: event.durationMs ?? 0,
+        }
+        toolCalls.push(step)
+        traces.push({
+          turnIndex: input.turnIndex ?? 1,
+          toolName: step.toolName,
+          args: activity?.args,
+          result,
+          isError: step.isError,
+          durationMs: step.durationMs,
           transport: mode.mode,
         })
         pending.delete(event.toolCallId)
         await emit({
           type: "tool_end",
-          toolName: event.toolName,
-          isError: event.isError,
-          durationMs: event.durationMs ?? 0,
+          ...step,
+          coordinate: feedback.coordinate ?? activity?.coordinate,
         })
         if (!event.isError) {
+          if (event.toolName === "periplus_present_options") {
+            const { group } = presentOptionsOutputSchema.parse(result)
+            optionGroups.set(group.groupId, group)
+            await emit({ type: "ui_options", group })
+          }
           if (event.toolName === "periplus_get_journey")
             revision = Math.max(revision, result.journey.revision)
           if (event.toolName === "periplus_batch_events") {
@@ -256,6 +375,8 @@ export async function runPlanningTurn(
     return {
       content,
       toolTraces: traces,
+      toolCalls,
+      optionGroups: [...optionGroups.values()],
       appliedRevision,
       revision,
       steps,
@@ -273,6 +394,8 @@ export async function runPlanningTurn(
     return {
       content: problem.message,
       toolTraces: traces,
+      toolCalls,
+      optionGroups: [...optionGroups.values()],
       appliedRevision,
       revision,
       steps,

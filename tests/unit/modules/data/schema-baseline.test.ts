@@ -43,6 +43,25 @@ async function saved() {
   return journey
 }
 describe("fresh PostgreSQL single-event baseline", () => {
+  it("adds planning options without changing existing assistant messages", async () => {
+    await saved()
+    await client.query(
+      `INSERT INTO "PlanningSession"("id","journeyId","userId","updatedAt") VALUES ('planning','journey','owner',now())`
+    )
+    await client.query(
+      `INSERT INTO "PlanningMessage"("id","sessionId","role","content","toolCallsJson","appliedRevision") VALUES ('assistant','planning','assistant','Saved.','[]',1)`
+    )
+    const before = await client.query('SELECT * FROM "PlanningMessage"')
+    await client.query(
+      readFileSync(
+        "prisma/migrations/20261210000000_planning_ui_options/migration.sql",
+        "utf8"
+      )
+    )
+    const after = await client.query('SELECT * FROM "PlanningMessage"')
+    expect(after.rows).toEqual([{ ...before.rows[0], uiOptionsJson: null }])
+  })
+
   it("upgrades existing Journey grants and permits separate creation grants", async () => {
     await saved()
     await client.query(

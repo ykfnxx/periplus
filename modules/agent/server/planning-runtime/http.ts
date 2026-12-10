@@ -75,6 +75,8 @@ export async function planningMessageResponse(
             content: result.content,
             appliedRevision: result.appliedRevision,
             revision: result.revision,
+            toolCalls: result.toolCalls,
+            optionGroups: result.optionGroups,
           })
       } catch (error) {
         emit({

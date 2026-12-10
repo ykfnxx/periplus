@@ -6,6 +6,8 @@ import type { StreamFn } from "@earendil-works/pi-agent-core"
 import { Client } from "@modelcontextprotocol/client"
 import { z } from "zod"
 import * as mcp from "@/modules/agent/server/mcp"
+import * as travelTools from "@/modules/agent/server/travel-tools"
+import { planningEventSchema } from "@/modules/agent/planning-contracts"
 import { planningTransport } from "@/modules/agent/server/planning-runtime/transport"
 import { prisma } from "@/modules/data/db/prisma"
 import {
@@ -38,6 +40,7 @@ import {
   batch,
   add,
   lastTool,
+  optionGroups,
 } from "./planning-fixture"
 
 function gate() {
@@ -74,6 +77,236 @@ afterEach(() => {
 })
 
 describe("built-in planning", () => {
+  it("streams and saves all four proposal kinds without writing Journey events", async () => {
+    const journey = await create()
+    const response = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ message: "Show me some choices" }),
+      }),
+      scripted(
+        ...optionGroups.map(
+          (group) => () =>
+            call("periplus_present_options", { journeyId: journey.id, group })
+        ),
+        () => say("Choose an option.")
+      )
+    )
+    const events = (await response.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(
+      events.flatMap((event) =>
+        event.type === "ui_options" ? [event.group] : []
+      )
+    ).toEqual(optionGroups)
+    expect(events.at(-1)).toMatchObject({
+      type: "done",
+      appliedRevision: null,
+      revision: 1,
+      optionGroups,
+    })
+    expect(events.some((event) => event.type === "journey_updated")).toBe(false)
+
+    const session = await getPlanningSession(owner, journey.id)
+    const assistant = session.messages[1]
+    expect(assistant.optionGroups).toEqual(optionGroups)
+    expect(assistant.toolCalls).toEqual(
+      optionGroups.map(() =>
+        expect.objectContaining({
+          toolName: "periplus_present_options",
+          callId: expect.any(String),
+          isError: false,
+        })
+      )
+    )
+    expect(events.at(-1)).toMatchObject({ toolCalls: assistant.toolCalls })
+    expect((await getRecordingJourney(owner, journey.id)).events).toEqual([])
+
+    const legacyToolCalls = [
+      { toolName: "periplus_get_journey", isError: false, durationMs: 5 },
+    ]
+    await prisma.planningMessage.update({
+      where: { id: assistant.id },
+      data: {
+        toolCallsJson: JSON.stringify(legacyToolCalls),
+        uiOptionsJson: null,
+      },
+    })
+    expect(
+      (await getPlanningSession(owner, journey.id)).messages[1]
+    ).toMatchObject({
+      optionGroups: [],
+      toolCalls: legacyToolCalls,
+    })
+  })
+
+  it("pairs tool activity and pulses on supplied and resolved WGS84 points", async () => {
+    const journey = await create(),
+      events: PlanningEvent[] = []
+    const near = { lat: 48.85, lng: 2.35 }
+    const resolved = { lat: 48.86, lng: 2.34 }
+    const airport = { lat: 48.99, lng: 2.55 }
+    vi.spyOn(travelTools, "searchPlace").mockResolvedValue({
+      status: "ok",
+      places: [
+        {
+          name: "Musée du Louvre",
+          city: "Paris",
+          countryCode: "FR",
+          coordinate: { ...resolved, coordinateSystem: "WGS84" },
+          source: "photon",
+          sourceId: "1",
+        },
+      ],
+    })
+    vi.spyOn(travelTools, "searchFlights").mockResolvedValue({
+      status: "not_found",
+      scheduleSource: "estimated",
+      fromAirport: null,
+      toAirport: {
+        ...airport,
+        iata: "CDG",
+        name: "Charles de Gaulle",
+        city: "Paris",
+        country: "FR",
+        timeZone: "Europe/Paris",
+      },
+      directAvailable: null,
+      flights: [],
+    })
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Find the Louvre and flights to Paris",
+        revision: 1,
+        onEvent: (event) => {
+          events.push(event)
+        },
+      },
+      scripted(
+        () => call("periplus_search_place", { query: "Louvre", near }),
+        () =>
+          call("periplus_search_flights", {
+            fromCity: "Berlin",
+            toCity: "Paris",
+            date: "2026-12-15",
+          }),
+        () => say("The Louvre is in central Paris.")
+      )
+    )
+    expect(result.error).toBeNull()
+    const [place, flight] = result.toolCalls
+    expect(place).toMatchObject({
+      target: "Louvre",
+      summary: "Musée du Louvre",
+    })
+    expect(flight).toMatchObject({ target: "Berlin → Paris" })
+    expect(flight.callId).not.toBe(place.callId)
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "tool_start",
+          callId: place.callId,
+          target: "Louvre",
+          coordinate: near,
+        }),
+        expect.objectContaining({
+          type: "tool_end",
+          callId: place.callId,
+          target: "Louvre",
+          coordinate: resolved,
+        }),
+        expect.objectContaining({
+          type: "tool_start",
+          callId: flight.callId,
+          target: "Berlin → Paris",
+        }),
+        expect.objectContaining({
+          type: "tool_end",
+          callId: flight.callId,
+          target: "Berlin → Paris",
+          coordinate: airport,
+        }),
+      ])
+    )
+  })
+
+  it("rejects duplicate options and proposals that override recorded protection", async () => {
+    const journey = await create()
+    const [routes, , , preferences] = optionGroups
+    const route = routes.options[0]
+    const preference = preferences.groups[0]
+    const inputs = [
+      { ...routes, options: [route, route] },
+      {
+        ...preferences,
+        groups: [
+          { ...preference, chips: [preference.chips[0], preference.chips[0]] },
+        ],
+      },
+      {
+        ...routes,
+        options: [
+          {
+            ...route,
+            operations: [
+              {
+                name: "event.remove",
+                eventId: "recorded",
+                allowRecorded: true,
+              },
+            ],
+          },
+        ],
+      },
+    ]
+    const result = await runPlanningTurn(
+      {
+        context: owner,
+        journeyId: journey.id,
+        sessionId: randomUUID(),
+        message: "Compare routes",
+        revision: 1,
+      },
+      scripted(
+        ...inputs.map(
+          (group) => () =>
+            call("periplus_present_options", { journeyId: journey.id, group })
+        ),
+        () => say("No proposal is available.")
+      )
+    )
+    expect(result.toolTraces.map(({ isError }) => isError)).toEqual([
+      true,
+      true,
+      true,
+    ])
+    expect(result.toolTraces[0].result).toMatchObject({
+      code: "INVALID_INPUT",
+      message: expect.stringContaining("unique"),
+    })
+    expect(result.toolTraces[1].result).toMatchObject({
+      code: "INVALID_INPUT",
+      message: expect.stringContaining("unique"),
+    })
+    expect(JSON.stringify(result.toolTraces[2].result)).toContain(
+      "recorded-event protection"
+    )
+    expect(result.optionGroups).toEqual([])
+  })
+
   it("runs the real Pi loop through shared batch tools and preserves IDs across turns", async () => {
     const journey = await create(),
       events: PlanningEvent[] = []

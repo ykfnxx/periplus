@@ -526,6 +526,7 @@ model PlanningMessage {
   role            String
   content         String
   toolCallsJson   String?
+  uiOptionsJson   String?
   appliedRevision Int?
   createdAt       DateTime        @default(now())
   session         PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
