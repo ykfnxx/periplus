@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   planningEventSchema,
   planningOptionGroupSchema,
+  planningOptionSelectionSchema,
   planningToolStepSchema,
   type PlanningEvent,
 } from "../planning-contracts"
@@ -76,6 +77,9 @@ const historySchema = z.object({
       appliedRevision: z.number().int().nullable(),
       toolCalls: z.array(planningToolStepSchema).optional(),
       optionGroups: z.array(planningOptionGroupSchema).optional(),
+      optionSelections: z
+        .record(z.string(), planningOptionSelectionSchema)
+        .optional(),
     })
   ),
 })
@@ -101,5 +105,12 @@ export const planningApi: PlanningApi = {
   },
   async clear(id, signal) {
     await request(id, "session", { method: "DELETE", signal })
+  },
+  async saveSelection(id, input) {
+    await request(id, "session", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    })
   },
 }

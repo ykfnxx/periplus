@@ -10,6 +10,7 @@ export default function PlanningController({
   session,
   revision,
   canUndo,
+  canUndoSelection = canUndo,
   onUndo,
   onClose,
   onOpen,
@@ -19,6 +20,7 @@ export default function PlanningController({
   session: ReturnType<typeof createPlanningSession>
   revision: number
   canUndo: boolean
+  canUndoSelection?: boolean
   onViewItinerary?: () => void
   onUndo: (revision: number) => Promise<unknown>
   onClose: () => void
@@ -60,13 +62,16 @@ export default function PlanningController({
           : undefined
       }
       canUndo={canUndo}
+      canUndoSelection={canUndoSelection}
       revision={revision}
       onUndo={onUndo}
       onEditChoices={session.editChoices}
-      onAdopt={(group, ids, prompt) =>
-        void session.adopt(group, ids, revision, edits, prompt)
+      onAdopt={(messageId, group, ids, prompt) =>
+        void session.adopt(messageId, group, ids, revision, edits, prompt)
       }
-      onUndoSelection={(id) => session.undoSelection(id, revision, edits)}
+      onUndoSelection={(messageId, groupId) =>
+        session.undoSelection(messageId, groupId, revision, edits)
+      }
       onPreview={session.preview}
       onDraftChange={session.edit}
       onSend={session.send}

@@ -1,12 +1,13 @@
 import { operationId } from "@/modules/travelogue/application/operation-id"
 import { createStore } from "zustand/vanilla"
-import type {
-  PlanningEvent,
-  PlanningMapPreview,
-  PlanningMapPulse,
-  PlanningMessage,
-  PlanningOptionGroup,
-  PlanningToolStep,
+import {
+  optionGroupKey,
+  type PlanningEvent,
+  type PlanningMapPreview,
+  type PlanningMapPulse,
+  type PlanningMessage,
+  type PlanningOptionGroup,
+  type PlanningToolStep,
 } from "../planning-contracts"
 import { countPending, type PlanSelection } from "./planning-options"
 
@@ -39,7 +40,14 @@ export function pendingGroups(
   selected: Record<string, PlanSelection>
 ) {
   return countPending(
-    [...messages.flatMap((message) => message.optionGroups ?? []), ...live],
+    [
+      ...messages.flatMap((message) =>
+        (message.optionGroups ?? []).map((group) =>
+          optionGroupKey(message.id, group.groupId)
+        )
+      ),
+      ...live.map((group) => optionGroupKey("__live__", group.groupId)),
+    ],
     selected
   )
 }

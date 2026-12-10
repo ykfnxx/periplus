@@ -24,6 +24,10 @@ import {
   type JourneyCommand,
   type JourneySnapshot,
 } from "@/modules/domain/contracts"
+import {
+  getPlanningSession,
+  savePlanningOptionSelection,
+} from "@/modules/agent/server/planning-runtime/session"
 import { PermissionDeniedError } from "@/modules/auth/server/context"
 
 const owner = {
@@ -553,5 +557,286 @@ describe("planning domain", () => {
     expect(
       await prisma.planningMessage.count({ where: { sessionId: session.id } })
     ).toBe(0)
+  })
+
+  it("commits atomic option replacements and selection persistence for owners and collaborators within their write permissions", async () => {
+    const initial = await create()
+    // Owner seeds an existing recorded stop.
+    const withOwnerStop = (
+      await write(initial, {
+        name: "event.add",
+        afterEventId: null,
+        content: { date: "2026-12-10", title: "房主记录" },
+      })
+    ).journey
+    await prisma.journeyMember.create({
+      data: { journeyId: withOwnerStop.id, userId: member.userId },
+    })
+
+    const optionGroup = {
+      kind: "route_bundle" as const,
+      groupId: "daily-routes",
+      options: [
+        {
+          id: "kiyomizu",
+          title: "清水寺",
+          stops: ["清水寺"],
+          adoptPrompt: "去清水寺",
+        },
+        {
+          id: "togetsukyo",
+          title: "渡月桥",
+          stops: ["渡月桥"],
+          adoptPrompt: "去渡月桥",
+        },
+      ],
+    }
+
+    // Create a planning session and assistant message for member and owner.
+    const [memberSession, ownerSession] = await Promise.all(
+      [member, owner].map((actor) =>
+        prisma.planningSession.create({
+          data: {
+            journeyId: withOwnerStop.id,
+            userId: actor.userId,
+            messages: {
+              create: {
+                role: "assistant",
+                content: "推荐两站",
+                toolCallsJson: "[]",
+                uiOptionsJson: JSON.stringify([optionGroup]),
+              },
+            },
+          },
+          include: { messages: true },
+        })
+      )
+    )
+    const memberMessageId = memberSession.messages[0].id
+    const ownerMessageId = ownerSession.messages[0].id
+
+    // Member adopts Kiyomizu-dera with transactional selection commit.
+    const adoptKey = `adopt-member-${randomUUID()}`
+    const memberAdopt = await mutateRecordingJourney(member, withOwnerStop.id, {
+      expectedRevision: withOwnerStop.revision,
+      idempotencyKey: adoptKey,
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: withOwnerStop.events[0].id,
+            content: { date: "2026-12-11", title: "清水寺" },
+          },
+        ],
+      },
+      planningSelection: {
+        messageId: memberMessageId,
+        groupId: "daily-routes",
+        selection: {
+          optionId: "kiyomizu",
+          optionIds: ["kiyomizu"],
+          baseRevision: withOwnerStop.revision,
+          addedStops: 1,
+          canReplace: true,
+        },
+      },
+    })
+    expect(memberAdopt.journey.revision).toBe(withOwnerStop.revision + 1)
+    expect(memberAdopt.journey.events.map((e) => e.title)).toEqual([
+      "房主记录",
+      "清水寺",
+    ])
+    const hydratedMember = await getPlanningSession(member, withOwnerStop.id)
+    expect(hydratedMember.messages[0].optionSelections).toEqual({
+      "daily-routes": {
+        optionId: "kiyomizu",
+        optionIds: ["kiyomizu"],
+        baseRevision: withOwnerStop.revision,
+        appliedRevision: memberAdopt.journey.revision,
+        addedStops: 1,
+        canReplace: true,
+      },
+    })
+
+    // Failed atomic replacement rolls back both the journey and the persisted selection.
+    await expect(
+      mutateRecordingJourney(member, withOwnerStop.id, {
+        expectedRevision: memberAdopt.journey.revision,
+        idempotencyKey: randomUUID(),
+        command: {
+          name: "journey.batch",
+          revertToRevision: withOwnerStop.revision,
+          operations: [
+            {
+              name: "event.add",
+              afterEventId: "missing-anchor",
+              content: { date: "2026-12-11", title: "渡月桥" },
+            },
+          ],
+        },
+        planningSelection: {
+          messageId: memberMessageId,
+          groupId: "daily-routes",
+          selection: {
+            optionId: "togetsukyo",
+            optionIds: ["togetsukyo"],
+            baseRevision: withOwnerStop.revision,
+            addedStops: 1,
+            canReplace: true,
+          },
+        },
+      })
+    ).rejects.toThrow()
+    expect(
+      (await getRecordingJourney(member, withOwnerStop.id)).events.map(
+        (e) => e.title
+      )
+    ).toEqual(["房主记录", "清水寺"])
+    expect(
+      (await getPlanningSession(member, withOwnerStop.id)).messages[0]
+        .optionSelections?.["daily-routes"]?.optionId
+    ).toBe("kiyomizu")
+
+    // Member switches from Kiyomizu-dera to Togetsukyo in one atomic revision (no 403).
+    const memberSwitch = await mutateRecordingJourney(member, withOwnerStop.id, {
+      expectedRevision: memberAdopt.journey.revision,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        revertToRevision: withOwnerStop.revision,
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: withOwnerStop.events[0].id,
+            content: { date: "2026-12-11", title: "渡月桥" },
+          },
+        ],
+      },
+      planningSelection: {
+        messageId: memberMessageId,
+        groupId: "daily-routes",
+        selection: {
+          optionId: "togetsukyo",
+          optionIds: ["togetsukyo"],
+          baseRevision: withOwnerStop.revision,
+          addedStops: 1,
+          canReplace: true,
+        },
+      },
+    })
+    expect(memberSwitch.journey.revision).toBe(memberAdopt.journey.revision + 1)
+    expect(memberSwitch.journey.events.map((e) => e.title)).toEqual([
+      "房主记录",
+      "渡月桥",
+    ])
+    expect(
+      (await getPlanningSession(member, withOwnerStop.id)).messages[0]
+        .optionSelections?.["daily-routes"]
+    ).toMatchObject({
+      optionId: "togetsukyo",
+      baseRevision: withOwnerStop.revision,
+      appliedRevision: memberSwitch.journey.revision,
+    })
+
+    // Member STILL cannot revert past the owner's stop (rev 1) via batch revertToRevision.
+    await expect(
+      mutateRecordingJourney(member, withOwnerStop.id, {
+        expectedRevision: memberSwitch.journey.revision,
+        idempotencyKey: randomUUID(),
+        command: {
+          name: "journey.batch",
+          revertToRevision: initial.revision,
+          operations: [],
+        },
+      })
+    ).rejects.toBeInstanceOf(PermissionDeniedError)
+
+    // Member can undo their own adopted stop back to withOwnerStop.revision.
+    const memberUndo = await mutateRecordingJourney(member, withOwnerStop.id, {
+      expectedRevision: memberSwitch.journey.revision,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        revertToRevision: withOwnerStop.revision,
+        operations: [],
+      },
+      planningSelection: {
+        messageId: memberMessageId,
+        groupId: "daily-routes",
+        selection: null,
+      },
+    })
+    expect(memberUndo.journey.events.map((e) => e.title)).toEqual(["房主记录"])
+    expect(
+      (await getPlanningSession(member, withOwnerStop.id)).messages[0]
+        .optionSelections
+    ).toEqual({})
+
+    // Owner can adopt, atomically switch, and persist via savePlanningOptionSelection too.
+    const ownerAdopt = await mutateRecordingJourney(owner, withOwnerStop.id, {
+      expectedRevision: memberUndo.journey.revision,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: withOwnerStop.events[0].id,
+            content: { date: "2026-12-11", title: "清水寺" },
+          },
+        ],
+      },
+      planningSelection: {
+        messageId: ownerMessageId,
+        groupId: "daily-routes",
+        selection: {
+          optionId: "kiyomizu",
+          optionIds: ["kiyomizu"],
+          baseRevision: memberUndo.journey.revision,
+          addedStops: 1,
+          canReplace: true,
+        },
+      },
+    })
+    const ownerSwitch = await mutateRecordingJourney(owner, withOwnerStop.id, {
+      expectedRevision: ownerAdopt.journey.revision,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        revertToRevision: memberUndo.journey.revision,
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: withOwnerStop.events[0].id,
+            content: { date: "2026-12-11", title: "渡月桥" },
+          },
+        ],
+      },
+      planningSelection: {
+        messageId: ownerMessageId,
+        groupId: "daily-routes",
+        selection: {
+          optionId: "togetsukyo",
+          optionIds: ["togetsukyo"],
+          baseRevision: memberUndo.journey.revision,
+          addedStops: 1,
+          canReplace: true,
+        },
+      },
+    })
+    expect(ownerSwitch.journey.events.map((e) => e.title)).toEqual([
+      "房主记录",
+      "渡月桥",
+    ])
+    await savePlanningOptionSelection(owner, withOwnerStop.id, {
+      messageId: ownerMessageId,
+      groupId: "daily-routes",
+      selection: null,
+    })
+    expect(
+      (await getPlanningSession(owner, withOwnerStop.id)).messages[0]
+        .optionSelections
+    ).toEqual({})
   })
 })

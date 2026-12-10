@@ -174,3 +174,54 @@ it("plays a single-shot pulse ring and respects prefers-reduced-motion", () => {
   expect(map.removeSource).toHaveBeenCalledWith("planning-tool-pulse")
   animated.unmount()
 })
+
+it("reframes preview points that are inside the canvas but hidden behind the mobile bottom drawer", () => {
+  const mobileInsets = { left: 24, right: 60, top: 68, bottom: 381 }
+  let projectedY = 369
+  const map = {
+    ...mapMock(),
+    getContainer: () => ({ clientWidth: 390, clientHeight: 664 }),
+    // Full canvas contains the coordinate, even though y=369 sits behind the y=299 drawer.
+    getBounds: () => ({ contains: () => true }),
+    project: vi.fn(() => ({ x: 195, y: projectedY })),
+    fitBounds: vi.fn(),
+    stop: vi.fn(),
+  }
+  const target = map as unknown as Map
+  const firstPreview = {
+    points: [{ label: "清水寺", lat: 34.9949, lng: 135.785 }],
+    tone: "route" as const,
+  }
+  const { rerender, unmount } = renderHook(
+    ({ preview }) =>
+      usePlanningPreviewLayer(target, preview, null, mobileInsets, false),
+    { initialProps: { preview: firstPreview } }
+  )
+
+  expect(map.fitBounds).toHaveBeenCalledTimes(1)
+  expect(map.fitBounds.mock.calls[0][1]).toMatchObject({
+    padding: { top: 92, bottom: 405, left: 80, right: 116 },
+    maxZoom: 13.5,
+  })
+
+  // Point now sits inside the visible strip (68..283) above the drawer -> camera stays still.
+  projectedY = 175
+  rerender({
+    preview: {
+      points: [{ label: "清水寺", lat: 34.9949, lng: 135.785 }],
+      tone: "route" as const,
+    },
+  })
+  expect(map.fitBounds).toHaveBeenCalledTimes(1)
+
+  // Panning pushes the same coordinate back behind the drawer (y=369); focusing the next card reframes it.
+  projectedY = 369
+  rerender({
+    preview: {
+      points: [{ label: "清水寺·备选", lat: 34.9949, lng: 135.785 }],
+      tone: "route" as const,
+    },
+  })
+  expect(map.fitBounds).toHaveBeenCalledTimes(2)
+  unmount()
+})

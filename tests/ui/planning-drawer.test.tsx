@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
+import {
+  optionGroupKey,
+  type PlanningOptionGroup,
+} from "@/modules/agent/planning-contracts"
 import PlanningDrawer from "@/modules/agent/ui/PlanningDrawer"
 
 it("displays first-use guidance, sends a draft, and offers stop only during a turn", () => {
@@ -57,4 +61,87 @@ it("displays first-use guidance, sends a draft, and offers stop only during a tu
   expect(textbox).not.toHaveFocus()
   fireEvent.click(screen.getByRole("button", { name: "收起规划" }))
   expect(props.onClose).toHaveBeenCalledOnce()
+})
+
+it("scopes duplicate groupIds per message and allows collaborator selection undo without whole-journey undo", () => {
+  const onAdopt = vi.fn()
+  const onUndoSelection = vi.fn().mockResolvedValue(undefined)
+  const day1: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      { id: "kiyomizu", title: "清水寺", stops: ["清水寺"], adoptPrompt: "清水寺" },
+    ],
+  }
+  const day2: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      { id: "nishiki", title: "锦市场", stops: ["锦市场"], adoptPrompt: "锦市场" },
+    ],
+  }
+  render(
+    <PlanningDrawer
+      activeSteps={[]}
+      liveOptionGroups={[]}
+      selectedOptions={{
+        [optionGroupKey("m1", "daily-routes")]: {
+          optionId: "kiyomizu",
+          optionIds: ["kiyomizu"],
+          appliedRevision: 2,
+          canReplace: true,
+        },
+      }}
+      choiceDrafts={{}}
+      adopting={false}
+      revision={2}
+      canUndo={false}
+      canUndoSelection={true}
+      onEditChoices={vi.fn()}
+      onAdopt={onAdopt}
+      onPreview={vi.fn()}
+      onUndoSelection={onUndoSelection}
+      onViewItinerary={vi.fn()}
+      messages={[
+        {
+          id: "m1",
+          role: "assistant",
+          content: "第一天",
+          appliedRevision: null,
+          optionGroups: [day1],
+        },
+        {
+          id: "m2",
+          role: "assistant",
+          content: "第二天",
+          appliedRevision: null,
+          optionGroups: [day2],
+        },
+      ]}
+      draft=""
+      onDraftChange={vi.fn()}
+      phase="ready"
+      partial=""
+      activity=""
+      error={null}
+      onUndo={vi.fn()}
+      onSend={vi.fn()}
+      onStop={vi.fn()}
+      onClear={vi.fn()}
+      onReload={vi.fn()}
+      onClose={vi.fn()}
+    />
+  )
+  expect(screen.getByRole("button", { name: /清水寺/ })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  expect(screen.getByRole("button", { name: /锦市场/ })).toHaveAttribute(
+    "aria-pressed",
+    "false"
+  )
+  fireEvent.click(screen.getByRole("button", { name: /锦市场/ }))
+  expect(onAdopt).toHaveBeenCalledWith("m2", day2, ["nishiki"], undefined)
+  fireEvent.click(screen.getByRole("button", { name: "撤销本次调整" }))
+  expect(onUndoSelection).toHaveBeenCalledWith("m1", "daily-routes")
 })

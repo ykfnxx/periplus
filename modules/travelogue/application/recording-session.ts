@@ -7,6 +7,7 @@ import type {
   JourneyMutation,
   JourneyMutationResult,
   EventWeather,
+  PlanningSelectionCommit,
 } from "@/modules/domain/contracts"
 import { isWeatherEligible, weatherInput } from "@/modules/domain/weather-input"
 import { formatShortUploadError } from "../model/upload-error"
@@ -42,7 +43,8 @@ interface RecordingState {
   load: () => Promise<void>
   mutate: (
     command: CommandInput,
-    idempotencyKey?: string
+    idempotencyKey?: string,
+    planningSelection?: PlanningSelectionCommit
   ) => Promise<JourneyMutationResult>
   addFiles: (eventId: string, files: File[]) => void
   retryUpload: (id: string) => void
@@ -86,7 +88,11 @@ export function createRecordingStore(
     pendingMutationKey: null,
     confirmPending: () =>
       unconfirmed
-        ? get().mutate(unconfirmed.command, unconfirmed.idempotencyKey)
+        ? get().mutate(
+            unconfirmed.command,
+            unconfirmed.idempotencyKey,
+            unconfirmed.planningSelection
+          )
         : Promise.resolve(null),
     loadDirectory: async () => {
       if (disposed) return
@@ -162,7 +168,7 @@ export function createRecordingStore(
         }
       }
     },
-    mutate: (input, idempotencyKey = operationId()) => {
+    mutate: (input, idempotencyKey = operationId(), planningSelection) => {
       set({ saving: get().saving + 1 })
       const operation = writes.then(async () => {
         try {
@@ -192,6 +198,7 @@ export function createRecordingStore(
             expectedRevision: journey.revision,
             idempotencyKey,
             command,
+            ...(planningSelection ? { planningSelection } : {}),
           }
           set({ pendingMutationKey: idempotencyKey })
           const result = await api.command(journeyId, unconfirmed)

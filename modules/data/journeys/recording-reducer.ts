@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto"
 import type { Prisma } from "@prisma/client"
-import { isAdmin, type AuthContext } from "@/modules/auth/server/types"
+import {
+  isAdmin,
+  PermissionDeniedError,
+  type AuthContext,
+} from "@/modules/auth/server/context"
 import {
   type JourneySnapshot,
   type JourneyCommand,
@@ -96,6 +100,106 @@ export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
   if (clockChanged && patch.startAt === undefined) delete event.startAt
   if (event.category !== "TRANSIT") delete event.transit
 }
+function nonActorAttachments(event: JourneyEvent, userId: string) {
+  return {
+    photos: event.photos.filter((photo) => photo.source.userId !== userId),
+    receipts: event.receipts.filter(
+      (receipt) => receipt.source.userId !== userId
+    ),
+  }
+}
+
+function assertMemberScopedRestore(
+  context: AuthContext,
+  before: JourneySnapshot,
+  target: JourneySnapshot
+) {
+  const deny = () => {
+    throw new PermissionDeniedError("Members may change only their own content")
+  }
+  if (
+    before.title !== target.title ||
+    before.description !== target.description ||
+    before.status !== target.status ||
+    before.visibility !== target.visibility
+  )
+    deny()
+  const nonOwnBefore = before.events.filter(
+    (event) => event.source.userId !== context.userId
+  )
+  const nonOwnTarget = target.events.filter(
+    (event) => event.source.userId !== context.userId
+  )
+  if (
+    nonOwnBefore.length !== nonOwnTarget.length ||
+    nonOwnBefore.some(
+      (event, index) =>
+        JSON.stringify(event) !== JSON.stringify(nonOwnTarget[index])
+    )
+  )
+    deny()
+  const beforeById = new Map(before.events.map((event) => [event.id, event]))
+  const targetById = new Map(target.events.map((event) => [event.id, event]))
+  for (const event of before.events) {
+    if (event.source.userId !== context.userId) continue
+    const restored = targetById.get(event.id)
+    if (!restored) {
+      const foreign = nonActorAttachments(event, context.userId)
+      if (foreign.photos.length > 0 || foreign.receipts.length > 0) deny()
+    } else if (JSON.stringify(event) !== JSON.stringify(restored)) {
+      if (
+        JSON.stringify(nonActorAttachments(event, context.userId)) !==
+        JSON.stringify(nonActorAttachments(restored, context.userId))
+      )
+        deny()
+    }
+  }
+  for (const event of target.events) {
+    if (event.source.userId !== context.userId) continue
+    if (!beforeById.has(event.id)) {
+      const foreign = nonActorAttachments(event, context.userId)
+      if (foreign.photos.length > 0 || foreign.receipts.length > 0) deny()
+    }
+  }
+}
+
+async function restoreJourneyToRevision(
+  tx: Prisma.TransactionClient,
+  context: AuthContext,
+  before: JourneySnapshot,
+  journey: JourneySnapshot,
+  targetRevision: number,
+  now: string,
+  enforceMemberScope: boolean
+) {
+  if (targetRevision >= journey.revision - 1)
+    throw new JourneyInputError(
+      "Target revision must precede the current revision"
+    )
+  const target = await tx.journeyRevision.findUnique({
+    where: {
+      journeyId_revision: {
+        journeyId: journey.id,
+        revision: targetRevision,
+      },
+    },
+  })
+  if (!target) throw new JourneyInputError("Target revision not found")
+  const restored = parseStoredJourneySnapshot(target.snapshotJson)
+  if (
+    enforceMemberScope &&
+    !isAdmin(context) &&
+    journey.ownerId !== context.userId
+  )
+    assertMemberScopedRestore(context, before, restored)
+  Object.assign(journey, restored, {
+    revision: journey.revision,
+    planBaselineRevision:
+      journey.planBaselineRevision ?? restored.planBaselineRevision,
+    updatedAt: now,
+  })
+}
+
 export async function reduceJourneyCommand(
   context: AuthContext,
   journey: JourneySnapshot,
@@ -188,6 +292,17 @@ export async function reduceJourneyCommand(
   }
   switch (command.name) {
     case "journey.batch": {
+      if (command.revertToRevision !== undefined) {
+        await restoreJourneyToRevision(
+          tx,
+          context,
+          before,
+          journey,
+          command.revertToRevision,
+          now,
+          true
+        )
+      }
       const refMap = new Map<string, string>()
       const existingIds = new Set(journey.events.map((event) => event.id))
       const recordedIds = new Set(
@@ -255,26 +370,15 @@ export async function reduceJourneyCommand(
       return { refMap: Object.fromEntries(refMap) }
     }
     case "journey.revert": {
-      if (command.targetRevision >= journey.revision - 1)
-        throw new JourneyInputError(
-          "Target revision must precede the current revision"
-        )
-      const target = await tx.journeyRevision.findUnique({
-        where: {
-          journeyId_revision: {
-            journeyId: journey.id,
-            revision: command.targetRevision,
-          },
-        },
-      })
-      if (!target) throw new JourneyInputError("Target revision not found")
-      const restored = parseStoredJourneySnapshot(target.snapshotJson)
-      Object.assign(journey, restored, {
-        revision: journey.revision,
-        planBaselineRevision:
-          journey.planBaselineRevision ?? restored.planBaselineRevision,
-        updatedAt: now,
-      })
+      await restoreJourneyToRevision(
+        tx,
+        context,
+        before,
+        journey,
+        command.targetRevision,
+        now,
+        false
+      )
       return {}
     }
     case "journey.update":
