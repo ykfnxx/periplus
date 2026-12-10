@@ -1,4 +1,5 @@
 @import "./tailwind-app.css";
+@import "./planning-workbench.css";
 
 @media (prefers-reduced-motion: reduce) {
   .journal-workbench *,

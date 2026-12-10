@@ -5,6 +5,10 @@ import dynamic from "next/dynamic"
 import { ChartNoAxesColumn, List } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import type { EventLocation, JourneySnapshot } from "@/modules/domain/contracts"
+import type {
+  PlanningMapPreview,
+  PlanningMapPulse,
+} from "@/modules/agent/planning-contracts"
 import MapControls from "../map/MapControls"
 import type {
   RecordMapInsets,
@@ -22,6 +26,10 @@ const fullMapInsets: RecordMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 export default function WorkbenchMapStage({
   journey,
   baseline,
+  planningPreview,
+  planningPulse,
+  routeAnimateKey,
+  onMapEdge,
   points,
   mapPhotos,
   hasRoutes,
@@ -39,6 +47,10 @@ export default function WorkbenchMapStage({
   onAddAtLocation,
   onRequestControl,
 }: {
+  planningPreview?: PlanningMapPreview | null
+  planningPulse?: PlanningMapPulse | null
+  routeAnimateKey?: number
+  onMapEdge?: () => void
   baseline?: JourneySnapshot
   journey: JourneySnapshot | null
   points: RecordMapPoint[]
@@ -64,12 +76,24 @@ export default function WorkbenchMapStage({
 
   return (
     <>
-      <div className="inset-0 absolute z-0">
+      <div
+        className="inset-0 absolute z-0"
+        onClickCapture={
+          onMapEdge &&
+          ((event) => {
+            event.stopPropagation()
+            onMapEdge()
+          })
+        }
+      >
         {(typeof mapPreview === "function"
           ? mapPreview(picker)
           : mapPreview) || (
           <RecordMap
             baseline={baseline?.events}
+            planningPreview={planningPreview}
+            planningPulse={planningPulse}
+            routeAnimateKey={routeAnimateKey}
             events={journey?.events}
             points={points}
             photos={mapPhotos}

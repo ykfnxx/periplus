@@ -2,7 +2,9 @@
 import { useEffect } from "react"
 import { useStore } from "zustand"
 import type { createPlanningSession } from "../application/planning-session"
+import type { PlanEdits } from "../ports"
 import PlanningDrawer from "../ui/PlanningDrawer"
+import PlanningDockBar from "../ui/PlanningDockBar"
 
 export default function PlanningController({
   session,
@@ -10,21 +12,42 @@ export default function PlanningController({
   canUndo,
   onUndo,
   onClose,
+  onOpen,
+  onViewItinerary,
+  edits,
 }: {
   session: ReturnType<typeof createPlanningSession>
   revision: number
   canUndo: boolean
+  onViewItinerary?: () => void
   onUndo: (revision: number) => Promise<unknown>
   onClose: () => void
+  onOpen?: () => void
+  edits: PlanEdits
 }) {
   const state = useStore(session.state)
   useEffect(() => {
-    const phase = session.state.getState().phase
-    if (phase !== "sending" && phase !== "clearing") void session.load()
+    void session.ensureLoaded()
   }, [session])
-  const latest = state.messages
-    .filter((m) => m.role === "assistant" && m.appliedRevision !== null)
-    .at(-1)
+  if (onOpen)
+    return (
+      <PlanningDockBar
+        draft={state.draft}
+        ready={state.phase === "ready" && !state.adopting}
+        sending={state.phase === "sending"}
+        pending={state.pendingOptionsCount}
+        onChange={session.edit}
+        onStop={session.stop}
+        onOpen={onOpen}
+        onSend={(value) => {
+          onOpen()
+          void session.send(value)
+        }}
+      />
+    )
+  const latest = state.messages.findLast(
+    (m) => m.role === "assistant" && m.appliedRevision !== null
+  )
   return (
     <PlanningDrawer
       {...state}
@@ -36,13 +59,22 @@ export default function PlanningController({
           ? latest.id
           : undefined
       }
+      canUndo={canUndo}
+      revision={revision}
       onUndo={onUndo}
+      onEditChoices={session.editChoices}
+      onAdopt={(group, ids, prompt) =>
+        void session.adopt(group, ids, revision, edits, prompt)
+      }
+      onUndoSelection={(id) => session.undoSelection(id, revision, edits)}
+      onPreview={session.preview}
       onDraftChange={session.edit}
       onSend={session.send}
       onStop={session.stop}
       onClear={session.clear}
       onReload={() => void session.load()}
       onClose={onClose}
+      onViewItinerary={onViewItinerary ?? onClose}
     />
   )
 }

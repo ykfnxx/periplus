@@ -2,6 +2,11 @@
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react"
 import dynamic from "next/dynamic"
+import { PanelLeftOpen, Waypoints } from "lucide-react"
+import type {
+  PlanningMapPreview,
+  PlanningMapPulse,
+} from "@/modules/agent/planning-contracts"
 import type { JourneySummary } from "@/modules/domain/contracts"
 import type {
   JourneyOpenRequest,
@@ -15,6 +20,7 @@ import { resolveMobileSheetSnap } from "./ResizableMapPanel"
 import TimelineWorkspace from "./TimelineWorkspace"
 import type { RecordingPanels } from "./types"
 import { useWorkbenchModel } from "./useWorkbenchModel"
+import usePlanningModes from "./usePlanningModes"
 import useRecordingViewport from "./useRecordingViewport"
 import WorkbenchHeader from "./WorkbenchHeader"
 import WorkbenchListPanel from "./WorkbenchListPanel"
@@ -33,6 +39,9 @@ export default function RecordingEditor({
   draftEntry,
   onBack,
   mapPreview,
+  planningDisplay,
+  onReadPlan,
+  onClearPreview,
   developerMode = false,
   readOnly = false,
   journeys = [],
@@ -50,6 +59,16 @@ export default function RecordingEditor({
   panels: RecordingPanels
   draftEntry: ReactNode
   onBack: () => void
+  planningDisplay?: {
+    preview: PlanningMapPreview | null
+    pulse: PlanningMapPulse | null
+    animation: number
+    added: number
+    pending: number
+    busy: boolean
+  }
+  onReadPlan?: () => void
+  onClearPreview?: () => void
   mapPreview?:
     | ReactNode
     | ((picker: ReturnType<typeof useMapPicker>) => ReactNode)
@@ -87,6 +106,25 @@ export default function RecordingEditor({
     hasPendingUploadsForEvent,
   })
 
+  const { ui } = model
+  const allowPlanning =
+    !!panels.Planning &&
+    model.canEdit &&
+    !model.hasManagementSubpage &&
+    !picking &&
+    !model.photoViewer
+  const { setMode, toggleFold } = usePlanningModes({
+    ui,
+    desktop,
+    mainRef,
+    allowPlanning,
+    showTimeline: model.showTimeline,
+    planning: model.planning,
+    hasDetails: model.hasDetails,
+    onReadPlan,
+    onClearPreview,
+  })
+
   const events = journey?.events || []
   const sheetSnap = resolveMobileSheetSnap(model.visibleSheetRatio)
   const mobileSheetCoversTop =
@@ -108,6 +146,33 @@ export default function RecordingEditor({
   )
 
   const comparison = usePlanComparison(journey, actions.readRevision)
+  const tabs = allowPlanning && !model.showTimeline && (
+    <div
+      className="planning-tabs"
+      data-planning={model.planning}
+      role="group"
+      aria-label="工作台模式"
+    >
+      <button
+        type="button"
+        aria-pressed={!model.planning}
+        onClick={() => setMode(false)}
+      >
+        行程
+        {model.planning && !!planningDisplay?.added && (
+          <small>+{planningDisplay.added}</small>
+        )}
+      </button>
+      <button
+        type="button"
+        id="open-planning"
+        aria-pressed={model.planning}
+        onClick={() => setMode(true)}
+      >
+        规划
+      </button>
+    </div>
+  )
   const header = (
     <>
       <WorkbenchHeader
@@ -125,6 +190,14 @@ export default function RecordingEditor({
         onOpenJourney={onOpenJourney}
         onBack={onBack}
         onLeave={(action) => void model.leave(action)}
+        modeTabs={tabs}
+        planning={!!tabs && model.planning}
+        onFold={toggleFold}
+        onPlan={
+          allowPlanning && model.showTimeline
+            ? () => setMode(!model.planning)
+            : undefined
+        }
         onOpenEditor={model.openEditor}
         onOpenSubpage={model.openSubpage}
       />
@@ -161,12 +234,35 @@ export default function RecordingEditor({
     </>
   )
 
+  const foldedEntry = (
+    <div className="planning-folded">
+      <button
+        type="button"
+        aria-label="展开面板"
+        onClick={() => ui.setState({ collapsed: false, sheetRatio: 0.55 })}
+      >
+        <PanelLeftOpen size={16} />
+        <span>{journey?.title}</span>
+      </button>
+      <button
+        type="button"
+        aria-label="打开路线规划"
+        data-pending={Boolean(
+          planningDisplay?.pending || planningDisplay?.busy
+        )}
+        onClick={() => setMode(true)}
+      >
+        <Waypoints size={16} />
+      </button>
+    </div>
+  )
+
   return (
     <main
       ref={mainRef}
       data-picking={!!picking}
       data-view={model.showTimeline ? "timeline" : "list"}
-      className="journal-workbench inset-0 bg-map-land text-journal-ink fixed isolate overflow-hidden"
+      className="journal-workbench inset-0 fixed isolate overflow-hidden bg-map-land text-journal-ink"
       style={
         {
           "--journal-map-bottom":
@@ -174,7 +270,7 @@ export default function RecordingEditor({
               ? `${model.sheetHeight}px`
               : "0px",
           "--journal-map-left":
-            !picking && desktop && !model.showTimeline
+            !picking && desktop && !model.showTimeline && !model.collapsed
               ? `${model.panelWidth + 36}px`
               : "4px",
         } as CSSProperties
@@ -182,6 +278,25 @@ export default function RecordingEditor({
     >
       <WorkbenchMapStage
         baseline={comparison.current?.snapshot}
+        planningPreview={
+          model.planning &&
+          !model.collapsed &&
+          (desktop || sheetSnap !== "collapsed") &&
+          !picking
+            ? planningDisplay?.preview
+            : null
+        }
+        planningPulse={planningDisplay?.pulse}
+        routeAnimateKey={planningDisplay?.animation}
+        onMapEdge={
+          !desktop &&
+          model.planningSheet &&
+          model.planning &&
+          !model.showTimeline &&
+          sheetSnap === "full"
+            ? () => ui.setState({ sheetRatio: 0.55 })
+            : undefined
+        }
         journey={journey}
         points={model.points}
         mapPhotos={model.mapPhotos}
@@ -224,6 +339,23 @@ export default function RecordingEditor({
           onChangeView={model.changeView}
         />
 
+        {model.collapsed && allowPlanning && foldedEntry}
+        {model.showTimeline &&
+          model.planning &&
+          allowPlanning &&
+          journey &&
+          panels.Planning && (
+            <aside className="planning-timeline" aria-label="时间轴规划">
+              <panels.Planning
+                journey={journey}
+                onClose={() => setMode(false)}
+                onViewItinerary={() => {
+                  model.changeView("list")
+                  setMode(false)
+                }}
+              />
+            </aside>
+          )}
         {model.showTimeline ? (
           <TimelineWorkspace
             header={header}
@@ -251,6 +383,8 @@ export default function RecordingEditor({
         ) : (
           <WorkbenchListPanel
             model={model}
+            collapsedEntry={foldedEntry}
+            onMode={setMode}
             snapshot={snapshot}
             actions={actions}
             panels={panels}

@@ -1,10 +1,29 @@
+import type { PlanEdits } from "@/modules/agent/ports"
 import type { RecordingActions } from "../contracts"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import type { RecordingStore } from "./recording-session"
 export function createRecordingActions(
   store: RecordingStore
-): RecordingActions {
+): RecordingActions & { planEdits: PlanEdits } {
   return {
+    planEdits: {
+      async apply(revision, operations, key) {
+        const result = await store.getState().mutate((journey) => {
+          if (journey.revision !== revision)
+            throw new Error("行程已有其他修改，请重新规划。")
+          return { name: "journey.batch", operations }
+        }, key)
+        return result.journey.revision
+      },
+      async revert(revision, targetRevision, key) {
+        const result = await store.getState().mutate((journey) => {
+          if (journey.revision !== revision)
+            throw new Error("行程已更新，无法撤销这次调整。")
+          return { name: "journey.revert", targetRevision }
+        }, key)
+        return result.journey.revision
+      },
+    },
     load: () => store.getState().load(),
     async removeEvent(eventId: string) {
       if (
@@ -18,13 +37,11 @@ export function createRecordingActions(
     },
     readRevision: store.getState().readRevision,
     arrive: (eventId) =>
-      store
-        .getState()
-        .mutate({
-          name: "event.update",
-          eventId,
-          patch: { stage: "RECORDED" },
-        }),
+      store.getState().mutate({
+        name: "event.update",
+        eventId,
+        patch: { stage: "RECORDED" },
+      }),
     async skip(eventId) {
       const result = await store.getState().mutate((journey) => {
         if (

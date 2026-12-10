@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, type ComponentProps } from "react"
 import dynamic from "next/dynamic"
 import { useStore } from "zustand"
 import { useShallow } from "zustand/react/shallow"
+import { createPlanningState } from "@/modules/agent/application/planning-state"
 import { createPlanningSession } from "@/modules/agent/application/planning-session"
 import { planningApi } from "@/modules/agent/adapters/planning-api"
 import type { RecordingStore } from "../application/recording-session"
@@ -35,6 +36,7 @@ const JourneyMembers = dynamic(() => import("./MembersController"), {
   ssr: false,
 })
 
+const idlePlanner = createPlanningState()
 const emptyUploads: never[] = []
 
 function StoreUploadBanner({
@@ -106,19 +108,39 @@ export default function RecordingController({
   const planner = useMemo(
     () =>
       journeyId
-        ? createPlanningSession(journeyId, planningApi, () => {
-            void store.getState().load()
-            if (store.getState().directory.loaded)
-              void store.getState().loadDirectory()
-          })
+        ? createPlanningSession(
+            journeyId,
+            planningApi,
+            async () => {
+              await store.getState().load()
+              if (store.getState().directory.loaded)
+                void store.getState().loadDirectory()
+            },
+            () =>
+              store
+                .getState()
+                .journey?.events.filter((event) => event.stage === "PLANNED")
+                .map((event) => event.id) ?? []
+          )
         : null,
     [journeyId, store]
   )
   useEffect(() => () => planner?.dispose(), [planner])
+  const planningDisplay = useStore(
+    planner?.state ?? idlePlanner,
+    useShallow((s) => ({
+      preview: s.mapPreview,
+      pulse: s.mapPulse,
+      animation: s.routeAnimateKey,
+      pending: s.pendingOptionsCount,
+      added: s.addedStopsCount,
+      busy: s.phase === "sending" || s.adopting,
+    }))
+  )
   const panels = useMemo<RecordingPanels>(() => {
     const receipts = createReceiptActions(store)
     return {
-      Planning: ({ journey, onClose }) =>
+      Planning: ({ journey, onClose, onOpen, onViewItinerary }) =>
         planner && (
           <PlanningController
             session={planner}
@@ -126,6 +148,9 @@ export default function RecordingController({
             canUndo={journey.role === "OWNER" && !store.getState().saving}
             onUndo={actions.undo}
             onClose={onClose}
+            onOpen={onOpen}
+            onViewItinerary={onViewItinerary}
+            edits={actions.planEdits}
           />
         ),
       EventEditor: (panelProps) => (
@@ -155,6 +180,9 @@ export default function RecordingController({
     <RecordingWorkbench
       {...props}
       snapshot={snapshot}
+      planningDisplay={planningDisplay}
+      onReadPlan={planner?.markSeen}
+      onClearPreview={planner?.clearPreview}
       hasActiveUploads={hasUploads}
       hasPendingUploadsForEvent={hasPendingUploadsForEvent}
       actions={actions}

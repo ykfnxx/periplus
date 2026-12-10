@@ -50,6 +50,8 @@ export function useWorkbenchModel({
     useShallow((state) => ({
       selected: state.selected,
       view: state.view,
+      planning: state.planning,
+      collapsed: state.collapsed,
       focusId: state.focusId,
       focusMode: state.focusMode,
       detailsId: state.detailsId,
@@ -83,8 +85,15 @@ export function useWorkbenchModel({
   const editorOpen = Boolean(
     uiState.subpage?.kind === "event-editor" && canEdit
   )
-  const visibleSheetRatio = editorOpen || uiState.subpage?.kind === "planning" ? 1 : uiState.sheetRatio
-  const sheetHeight = mobileSheetHeight(height, visibleSheetRatio)
+  const planningSheet = canEdit && !hasManagementSubpage && !hasDetails
+  const visibleSheetRatio = editorOpen ? 1 : uiState.sheetRatio
+  const sheetHeight = mobileSheetHeight(
+    height,
+    visibleSheetRatio,
+    planningSheet
+  )
+  const collapsed =
+    desktop && !showTimeline && uiState.collapsed && planningSheet
 
   const mapData = useWorkbenchMapData({
     journey,
@@ -94,6 +103,7 @@ export function useWorkbenchModel({
     height,
     width,
     panelWidth: uiState.panelWidth,
+    collapsed,
     sheetHeight,
     photoViewer: uiState.photoViewer,
   })
@@ -108,9 +118,10 @@ export function useWorkbenchModel({
   useEffect(() => {
     if (!journey || initialApplied.current) return
     initialApplied.current = true
-    if (initialRequest?.plan || initialRequest?.add || initialRequest?.eventId) onRequestHandled?.()
+    if (initialRequest?.plan || initialRequest?.add || initialRequest?.eventId)
+      onRequestHandled?.()
     if (initialRequest?.plan && canEdit) {
-      ui.setState({ subpage: { kind: "planning" } })
+      ui.setState({ planning: true, sheetRatio: 0.55 })
     } else if (initialRequest?.add && canEdit) {
       ui.setState({
         subpage: {
@@ -170,6 +181,8 @@ export function useWorkbenchModel({
     hasManagementSubpage,
     showTimeline,
     editorOpen,
+    collapsed,
+    planningSheet,
     visibleSheetRatio,
     sheetHeight,
     points: mapData.points,
