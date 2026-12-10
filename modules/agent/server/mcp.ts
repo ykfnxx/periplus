@@ -211,11 +211,14 @@ export function createPlanningTools(
   context: AuthContext,
   journeyId: string,
   namespace: string,
-  optionAdoption?: PlanningOptionAdoption
+  optionAdoption?: PlanningOptionAdoption & { priorAppliedRevision?: number }
 ) {
   const tools: PlanningTool[] = []
   let replacedBase = false
+  let firstWriteParentRevision: number | null = null
   let lastWrittenRevision: number | null = null
+  let contiguousWrites = true
+  let totalAddedStops = 0
   function add<I extends z.ZodObject, O extends z.ZodType>(
     name: string,
     description: string,
@@ -330,22 +333,37 @@ export function createPlanningTools(
       const key = createHash("sha256")
         .update(JSON.stringify([namespace, input.idempotencyKey]))
         .digest("hex")
-      const revertToRevision =
-        !replacedBase &&
-        optionAdoption?.revertToRevision !== undefined &&
-        input.expectedRevision === optionAdoption.replaceFromRevision
-          ? optionAdoption.revertToRevision
-          : undefined
+      const isInitialReplacement =
+        !replacedBase && optionAdoption?.revertToRevision !== undefined
+      if (
+        isInitialReplacement &&
+        input.expectedRevision !== optionAdoption.replaceFromRevision
+      ) {
+        throw new JourneyRevisionConflictError()
+      }
+      const revertToRevision = isInitialReplacement
+        ? optionAdoption.revertToRevision
+        : undefined
       const addedStops = input.operations.filter(
         (op) => op.name === "event.add" && op.content.stage !== "RECORDED"
       ).length
-      const expectedPreviousRevision =
-        lastWrittenRevision ??
-        optionAdoption?.replaceFromRevision ??
-        optionAdoption?.baseRevision
-      const canReplace =
-        expectedPreviousRevision !== undefined &&
-        input.expectedRevision === expectedPreviousRevision
+      const nextAddedStops = totalAddedStops + addedStops
+      const nextFirstParent = firstWriteParentRevision ?? input.expectedRevision
+      const nextContiguous =
+        lastWrittenRevision !== null
+          ? contiguousWrites && input.expectedRevision === lastWrittenRevision
+          : optionAdoption?.revertToRevision !== undefined
+            ? input.expectedRevision === optionAdoption.replaceFromRevision
+            : optionAdoption?.priorAppliedRevision !== undefined
+              ? input.expectedRevision === optionAdoption.priorAppliedRevision
+              : true
+      const effectiveBaseRevision =
+        optionAdoption?.revertToRevision !== undefined
+          ? optionAdoption.revertToRevision
+          : optionAdoption?.priorAppliedRevision !== undefined &&
+              nextFirstParent === optionAdoption.priorAppliedRevision
+            ? optionAdoption.baseRevision
+            : nextFirstParent
       const result = await mutateRecordingJourney(context, journeyId, {
         expectedRevision: input.expectedRevision,
         idempotencyKey: `agent-${key}`,
@@ -362,16 +380,20 @@ export function createPlanningTools(
                 selection: {
                   optionId: optionAdoption.optionId,
                   optionIds: optionAdoption.optionIds,
-                  baseRevision: optionAdoption.baseRevision,
-                  addedStops,
-                  canReplace,
+                  baseRevision: effectiveBaseRevision,
+                  addedStops: nextAddedStops,
+                  canReplace: nextContiguous,
                 },
               },
             }
           : {}),
       })
       if (revertToRevision !== undefined) replacedBase = true
+      if (firstWriteParentRevision === null)
+        firstWriteParentRevision = input.expectedRevision
       lastWrittenRevision = result.journey.revision
+      contiguousWrites = nextContiguous
+      totalAddedStops = nextAddedStops
       return {
         journeyId,
         revision: result.journey.revision,

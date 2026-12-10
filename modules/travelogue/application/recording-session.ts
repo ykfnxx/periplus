@@ -18,10 +18,7 @@ import type { UploadProgress, UploadTask } from "../contracts"
 type PendingUpload = UploadTask
 type CommandInput =
   | JourneyCommand
-  | ((
-      journey: JourneySnapshot,
-      superseded?: JourneyMutation | null
-    ) => JourneyCommand)
+  | ((journey: JourneySnapshot) => JourneyCommand)
 
 interface RecordingState {
   journey: JourneySnapshot | null
@@ -186,9 +183,10 @@ export function createRecordingStore(
             throw new Error(
               "记录已在别处更新，请先刷新最新版本。输入会保留在编辑区。"
             )
-          let superseded: JourneyMutation | null = null
+          let supersedeIdempotencyKey: string | undefined
           // Confirm uncertain prior mutations before writing a follow-up, unless
-          // an exclusive choice explicitly supersedes an abandoned attempt.
+          // an exclusive planning choice supersedes an abandoned attempt and lets
+          // the server verify ownership of head+1 by idempotency key.
           if (unconfirmed) {
             const previous = unconfirmed
             if (
@@ -196,12 +194,17 @@ export function createRecordingStore(
               previous.planningSelection &&
               previous.idempotencyKey !== idempotencyKey
             ) {
-              const latest = await api.get(journeyId)
               unconfirmed = null
               set({ pendingMutationKey: null })
-              if (disposed) throw new Error("旅程页面已关闭。")
-              acceptJourney(latest)
-              superseded = previous
+              if (
+                planningSelection &&
+                previous.planningSelection.messageId ===
+                  planningSelection.messageId &&
+                previous.planningSelection.groupId ===
+                  planningSelection.groupId
+              ) {
+                supersedeIdempotencyKey = previous.idempotencyKey
+              }
             } else {
               const result = await api.command(journeyId, previous)
               unconfirmed = null
@@ -217,13 +220,13 @@ export function createRecordingStore(
           }
           const journey = get().journey
           if (!journey) throw new Error("旅程尚未打开。")
-          const command =
-            typeof input === "function" ? input(journey, superseded) : input
+          const command = typeof input === "function" ? input(journey) : input
           unconfirmed = {
             expectedRevision: journey.revision,
             idempotencyKey,
             command,
             ...(planningSelection ? { planningSelection } : {}),
+            ...(supersedeIdempotencyKey ? { supersedeIdempotencyKey } : {}),
           }
           set({ pendingMutationKey: idempotencyKey })
           const result = await api.command(journeyId, unconfirmed)

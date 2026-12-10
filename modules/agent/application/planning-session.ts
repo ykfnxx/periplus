@@ -238,6 +238,15 @@ export function createPlanningSession(
           existing &&
           sameIds(existing.optionIds, entry.selection.optionIds) &&
           existing.appliedRevision === entry.selection.appliedRevision
+        const supersededByServer =
+          existing &&
+          existing.appliedRevision != null &&
+          entry.selection.appliedRevision != null &&
+          existing.appliedRevision >= entry.selection.appliedRevision
+        if (sameCommitted || supersededByServer) {
+          setPendingSave(journeyId, key, null)
+          continue
+        }
         try {
           await api.saveSelection(journeyId, {
             messageId: entry.messageId,
@@ -288,7 +297,11 @@ export function createPlanningSession(
     const writes: number[] = []
     let latestRefresh: Promise<void> | void = undefined
     let result:
-      | { appliedRevision: number | null; selectionCommitted: boolean }
+      | {
+          appliedRevision: number | null
+          selectionCommitted: boolean
+          committedSelection?: PlanSelection
+        }
       | undefined
     state.setState(({ messages }) => ({
       phase: "sending",
@@ -330,6 +343,7 @@ export function createPlanningSession(
             result = {
               appliedRevision: event.appliedRevision,
               selectionCommitted: Boolean(event.selectionCommitted),
+              committedSelection: event.committedSelection,
             }
           receivePlanningEvent(state, event)
         },
@@ -517,10 +531,17 @@ export function createPlanningSession(
         if (done?.appliedRevision != null) {
           let finalRevision = done.appliedRevision
           // Replacing a proposal must never revert an intervening collaborator revision.
-          const start = selection.appliedRevision ?? currentRevision
           const writes = Array.from(
             new Set([...done.writes, done.appliedRevision])
-          )
+          ).sort((a, b) => a - b)
+          const derivedBaseRevision =
+            !replacing && !operations.length
+              ? Math.max(selection.baseRevision, writes[0]! - 1)
+              : selection.baseRevision
+          const start =
+            !replacing && !operations.length
+              ? derivedBaseRevision
+              : (selection.appliedRevision ?? currentRevision)
           let canReplace = writes.every((n, i) => n === start + i + 1)
           // If a custom turn response wrote replacement stops without reverting the prior option
           // server-side, remove the superseded option's still-present stops only after the write succeeded.
@@ -568,12 +589,18 @@ export function createPlanningSession(
               plannedIds().filter((id) => !priorPlanned.has(id))
             )
           }
-          const committed: PlanSelection = {
-            ...selection,
-            appliedRevision: finalRevision,
-            canReplace,
-            addedStops: selection.addedStops + done.addedStops,
-          }
+          const committed: PlanSelection =
+            done.selectionCommitted &&
+            done.committedSelection &&
+            finalRevision === done.appliedRevision
+              ? done.committedSelection
+              : {
+                  ...selection,
+                  baseRevision: derivedBaseRevision,
+                  appliedRevision: finalRevision,
+                  canReplace,
+                  addedStops: selection.addedStops + done.addedStops,
+                }
           if (done.selectionCommitted && finalRevision === done.appliedRevision) {
             setPendingSave(journeyId, key, null)
             setUnsavedSelection(key, null)
@@ -595,12 +622,15 @@ export function createPlanningSession(
           }
         } else if (done && group.kind === "constraint_chips") {
           // Preference chips steer the next turn and do not require a journey write.
-          const committed: PlanSelection = {
-            ...selection,
-            appliedRevision: null,
-            canReplace: false,
-            addedStops: 0,
-          }
+          const committed: PlanSelection =
+            done.selectionCommitted && done.committedSelection
+              ? done.committedSelection
+              : {
+                  ...selection,
+                  appliedRevision: null,
+                  canReplace: false,
+                  addedStops: 0,
+                }
           if (done.selectionCommitted) {
             setPendingSave(journeyId, key, null)
             setUnsavedSelection(key, null)

@@ -289,6 +289,7 @@ export const planningEventSchema = z.discriminatedUnion("type", [
     toolCalls: z.array(planningToolStepSchema).optional(),
     optionGroups: z.array(planningOptionGroupSchema).optional(),
     selectionCommitted: z.boolean().optional(),
+    committedSelection: planningOptionSelectionSchema.optional(),
   }),
   z.object({ type: z.literal("error"), code: z.string(), message: z.string() }),
 ])

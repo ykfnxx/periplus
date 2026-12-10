@@ -2,10 +2,7 @@ import { z } from "zod"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/modules/data/db/prisma"
 import type { AuthContext } from "@/modules/auth/server/types"
-import {
-  parseStoredJourneySnapshot,
-  type JourneySnapshot,
-} from "@/modules/domain/contracts"
+import { getJourneyRevisionSnapshot } from "@/modules/data/journeys/journey-repository"
 import { getRecordingJourney } from "@/modules/data/journeys/recording-service"
 import {
   planningOptionGroupSchema,
@@ -13,7 +10,6 @@ import {
   planningOptionSelectionUpdateSchema,
   planningToolStepSchema,
   type PlanningOptionAdoption,
-  type PlanningOptionGroup,
   type PlanningOptionSelection,
 } from "../../planning-contracts"
 import { PlanningError, type PlanningEvent } from "./contracts"
@@ -112,167 +108,23 @@ async function upsertMessageSelectionInTx(
   return true
 }
 
-function optionTitleSet(
-  group: Exclude<PlanningOptionGroup, { kind: "constraint_chips" }>,
-  option: Exclude<
-    PlanningOptionGroup,
-    { kind: "constraint_chips" }
-  >["options"][number]
-) {
-  if ("stops" in option) return option.stops.map((stop) => stop.trim())
-  if ("line" in option) return [option.line.trim()]
-  return [option.title.trim()]
+function parseOptionGroups(raw: string | null) {
+  return raw ? planningOptionGroupSchema.array().parse(JSON.parse(raw)) : []
 }
 
-async function recoverUnpersistedSelections(
-  journey: JourneySnapshot,
-  messages: Array<{
-    id: string
-    role: string
-    content: string
-    optionGroups: PlanningOptionGroup[]
-    optionSelections: Record<string, PlanningOptionSelection>
-    appliedRevision: number | null
-  }>
-) {
-  const claimedRevisions = new Set<number>()
-  for (const message of messages) {
-    for (const selection of Object.values(message.optionSelections)) {
-      if (selection.appliedRevision != null)
-        claimedRevisions.add(selection.appliedRevision)
-    }
-  }
-  const candidateRevisions = new Set<number>()
-  for (const message of messages) {
-    if (
-      message.role === "assistant" &&
-      message.appliedRevision != null &&
-      message.appliedRevision > 1 &&
-      !claimedRevisions.has(message.appliedRevision)
-    ) {
-      candidateRevisions.add(message.appliedRevision)
-      candidateRevisions.add(message.appliedRevision - 1)
-    }
-  }
-  if (!candidateRevisions.size) return
-
-  const revisionRows = await prisma.journeyRevision.findMany({
-    where: {
-      journeyId: journey.id,
-      revision: { in: [...candidateRevisions] },
-    },
-    select: { revision: true, snapshotJson: true },
-  })
-  const snapshots = new Map(
-    revisionRows.map((row) => [
-      row.revision,
-      parseStoredJourneySnapshot(row.snapshotJson),
-    ])
-  )
-  const currentEventIds = new Set(journey.events.map((event) => event.id))
-
-  for (let i = 0; i < messages.length; i++) {
-    const proposalMessage = messages[i]!
-    if (
-      proposalMessage.role !== "assistant" ||
-      !proposalMessage.optionGroups.length
-    )
-      continue
-    for (const group of proposalMessage.optionGroups) {
-      if (
-        group.kind === "constraint_chips" ||
-        proposalMessage.optionSelections[group.groupId]
-      )
-        continue
-      for (let j = i + 1; j < messages.length; j++) {
-        const reply = messages[j]!
-        if (
-          reply.role !== "assistant" ||
-          reply.appliedRevision == null ||
-          reply.appliedRevision <= 1 ||
-          claimedRevisions.has(reply.appliedRevision)
-        )
-          continue
-        const after = snapshots.get(reply.appliedRevision)
-        const before = snapshots.get(reply.appliedRevision - 1)
-        if (!after || !before) continue
-        const beforeIds = new Set(before.events.map((event) => event.id))
-        const added = after.events.filter((event) => !beforeIds.has(event.id))
-        // Do not resurrect selections whose written events were later undone or removed.
-        if (
-          !added.length ||
-          !added.every((event) => currentEventIds.has(event.id))
-        )
-          continue
-
-        const promptText =
-          messages[j - 1]?.role === "user"
-            ? messages[j - 1]!.content.trim()
-            : ""
-        let matchedIds: string[] = []
-        if (promptText) {
-          const promptMatches = group.options.filter(
-            (option) => option.adoptPrompt.trim() === promptText
-          )
-          if (promptMatches.length === 1) matchedIds = [promptMatches[0]!.id]
-          else if (group.kind === "place_choice" && group.multiSelect) {
-            const lines = promptText
-              .split("\n")
-              .map((line) => line.trim())
-              .filter(Boolean)
-            const multi = lines
-              .map((line) =>
-                group.options.find(
-                  (option) => option.adoptPrompt.trim() === line
-                )
-              )
-              .filter((item): item is NonNullable<typeof item> => Boolean(item))
-            if (multi.length === lines.length && multi.length > 0)
-              matchedIds = multi.map((item) => item.id)
-          }
-        }
-        if (!matchedIds.length) {
-          const addedTitles = added
-            .map(
-              (event) =>
-                event.title.trim() ||
-                event.transit?.line?.trim() ||
-                event.location?.name?.trim() ||
-                ""
-            )
-            .filter(Boolean)
-          const titleMatches = group.options.filter((option) => {
-            const expected = optionTitleSet(group, option)
-            return (
-              expected.length > 0 &&
-              expected.length === addedTitles.length &&
-              expected.every((label) => addedTitles.includes(label))
-            )
-          })
-          if (titleMatches.length === 1) matchedIds = [titleMatches[0]!.id]
-        }
-        if (!matchedIds.length) continue
-
-        claimedRevisions.add(reply.appliedRevision)
-        proposalMessage.optionSelections[group.groupId] = {
-          optionId: matchedIds[0]!,
-          optionIds: matchedIds,
-          baseRevision: reply.appliedRevision - 1,
-          appliedRevision: reply.appliedRevision,
-          addedStops: added.filter((event) => event.stage === "PLANNED").length,
-          canReplace: reply.appliedRevision === journey.revision,
-        }
-        break
-      }
-    }
-  }
+function parseOptionSelections(raw: string | null) {
+  return raw
+    ? z
+        .record(z.string(), planningOptionSelectionSchema)
+        .parse(JSON.parse(raw))
+    : {}
 }
 
 export async function getPlanningSession(
   context: AuthContext,
   journeyId: string
 ) {
-  const journey = await getRecordingJourney(context, journeyId)
+  await getRecordingJourney(context, journeyId)
   const session = await prisma.planningSession.findFirst({
     where: sessionWhere(context, journeyId),
     include: { messages: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
@@ -284,20 +136,11 @@ export async function getPlanningSession(
     toolCalls: message.toolCallsJson
       ? planningToolStepSchema.array().parse(JSON.parse(message.toolCallsJson))
       : [],
-    optionGroups: message.uiOptionsJson
-      ? planningOptionGroupSchema
-          .array()
-          .parse(JSON.parse(message.uiOptionsJson))
-      : [],
-    optionSelections: message.uiSelectionsJson
-      ? z
-          .record(z.string(), planningOptionSelectionSchema)
-          .parse(JSON.parse(message.uiSelectionsJson))
-      : {},
+    optionGroups: parseOptionGroups(message.uiOptionsJson),
+    optionSelections: parseOptionSelections(message.uiSelectionsJson),
     appliedRevision: message.appliedRevision,
     createdAt: message.createdAt.toISOString(),
   }))
-  await recoverUnpersistedSelections(journey, messages)
   return {
     sessionId: session?.id ?? null,
     journeyId,
@@ -363,6 +206,81 @@ export async function runPlanningSession(
       where: { sessionId: session.id },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
+    const journey = await getRecordingJourney(context, journeyId)
+    let effectiveOptionAdoption:
+      | (PlanningOptionAdoption & { priorAppliedRevision?: number })
+      | undefined
+    if (optionAdoption) {
+      const proposal = previous.find(
+        (item) =>
+          item.id === optionAdoption.messageId && item.role === "assistant"
+      )
+      const groups = proposal ? parseOptionGroups(proposal.uiOptionsJson) : []
+      if (
+        proposal &&
+        groups.some((group) => group.groupId === optionAdoption.groupId)
+      ) {
+        const persisted = parseOptionSelections(proposal.uiSelectionsJson)[
+          optionAdoption.groupId
+        ]
+        if (
+          optionAdoption.replaceFromRevision !== undefined ||
+          optionAdoption.revertToRevision !== undefined
+        ) {
+          if (
+            !persisted ||
+            !persisted.canReplace ||
+            persisted.appliedRevision !== optionAdoption.replaceFromRevision ||
+            persisted.baseRevision !== optionAdoption.revertToRevision ||
+            journey.revision !== persisted.appliedRevision
+          ) {
+            throw new PlanningError(
+              "REVISION_CONFLICT",
+              "行程已有其他修改，请重新规划。",
+              409
+            )
+          }
+          effectiveOptionAdoption = {
+            ...optionAdoption,
+            baseRevision: persisted.baseRevision,
+            replaceFromRevision: persisted.appliedRevision,
+            revertToRevision: persisted.baseRevision,
+          }
+        } else if (
+          persisted &&
+          persisted.canReplace &&
+          persisted.appliedRevision === journey.revision &&
+          persisted.optionIds.every((id) =>
+            optionAdoption.optionIds.includes(id)
+          )
+        ) {
+          effectiveOptionAdoption = {
+            ...optionAdoption,
+            baseRevision: persisted.baseRevision,
+            priorAppliedRevision: persisted.appliedRevision,
+          }
+        } else {
+          // Derive undo baseline from live server revision rather than a stale client view.
+          effectiveOptionAdoption = {
+            messageId: optionAdoption.messageId,
+            groupId: optionAdoption.groupId,
+            optionId: optionAdoption.optionId,
+            optionIds: optionAdoption.optionIds,
+            baseRevision: journey.revision,
+            requiresWrite: optionAdoption.requiresWrite,
+          }
+        }
+      } else if (
+        optionAdoption.replaceFromRevision !== undefined ||
+        optionAdoption.revertToRevision !== undefined
+      ) {
+        throw new PlanningError(
+          "REVISION_CONFLICT",
+          "行程已有其他修改，请重新规划。",
+          409
+        )
+      }
+    }
     const createdAt = new Date()
     await prisma.planningMessage.create({
       data: {
@@ -372,12 +290,6 @@ export async function runPlanningSession(
         createdAt,
       },
     })
-    const journey = await getRecordingJourney(context, journeyId)
-    const priorPlannedIds = new Set(
-      journey.events
-        .filter((event) => event.stage === "PLANNED")
-        .map((event) => event.id)
-    )
     const writes: number[] = []
     const result = await runPlanningTurn(
       {
@@ -389,7 +301,7 @@ export async function runPlanningSession(
         revision: journey.revision,
         history: previous as PlanningHistoryMessage[],
         turnIndex: previous.filter((item) => item.role === "user").length + 1,
-        optionAdoption,
+        optionAdoption: effectiveOptionAdoption,
         onEvent: async (event) => {
           if (event.type === "journey_updated")
             writes.push(event.appliedRevision)
@@ -399,19 +311,79 @@ export async function runPlanningSession(
       dependencies
     )
     const shouldCommitSelection = Boolean(
-      optionAdoption &&
+      effectiveOptionAdoption &&
         !result.error &&
-        (result.appliedRevision !== null || !optionAdoption.requiresWrite)
+        (result.appliedRevision !== null ||
+          !effectiveOptionAdoption.requiresWrite)
     )
-    const latestJourney =
-      shouldCommitSelection && result.appliedRevision !== null
-        ? await getRecordingJourney(context, journeyId)
-        : null
-    const addedStops = latestJourney
-      ? latestJourney.events.filter(
-          (event) => event.stage === "PLANNED" && !priorPlannedIds.has(event.id)
-        ).length
-      : 0
+    let committedSelection: PlanningOptionSelection | undefined
+    if (shouldCommitSelection && effectiveOptionAdoption) {
+      const appliedRevision = result.appliedRevision
+      const uniqueWrites =
+        appliedRevision !== null
+          ? Array.from(new Set([...writes, appliedRevision])).sort(
+              (a, b) => a - b
+            )
+          : []
+      let actualBaseRevision = journey.revision
+      let canReplace = false
+      if (appliedRevision !== null && uniqueWrites.length) {
+        if (effectiveOptionAdoption.revertToRevision !== undefined) {
+          actualBaseRevision = effectiveOptionAdoption.revertToRevision
+          canReplace =
+            uniqueWrites[0] ===
+              effectiveOptionAdoption.replaceFromRevision! + 1 &&
+            uniqueWrites.every((n, idx) => n === uniqueWrites[0]! + idx)
+        } else if (effectiveOptionAdoption.priorAppliedRevision !== undefined) {
+          const contiguousFromDirect =
+            uniqueWrites[0] ===
+              effectiveOptionAdoption.priorAppliedRevision + 1 &&
+            uniqueWrites.every((n, idx) => n === uniqueWrites[0]! + idx)
+          actualBaseRevision = contiguousFromDirect
+            ? effectiveOptionAdoption.baseRevision
+            : uniqueWrites[0]! - 1
+          canReplace = contiguousFromDirect
+        } else {
+          actualBaseRevision = uniqueWrites[0]! - 1
+          canReplace = uniqueWrites.every(
+            (n, idx) => n === actualBaseRevision + idx + 1
+          )
+        }
+      }
+      const latestJourney =
+        appliedRevision !== null
+          ? await getRecordingJourney(context, journeyId)
+          : null
+      const baseSnapshot =
+        appliedRevision !== null
+          ? actualBaseRevision === journey.revision
+            ? journey
+            : await getJourneyRevisionSnapshot(
+                context,
+                journeyId,
+                actualBaseRevision
+              )
+          : null
+      const basePlannedIds = new Set(
+        (baseSnapshot?.events ?? [])
+          .filter((event) => event.stage === "PLANNED")
+          .map((event) => event.id)
+      )
+      const addedStops = latestJourney
+        ? latestJourney.events.filter(
+            (event) =>
+              event.stage === "PLANNED" && !basePlannedIds.has(event.id)
+          ).length
+        : 0
+      committedSelection = {
+        optionId: effectiveOptionAdoption.optionId,
+        optionIds: effectiveOptionAdoption.optionIds,
+        baseRevision: actualBaseRevision,
+        appliedRevision,
+        addedStops,
+        canReplace,
+      }
+    }
     let selectionCommitted = false
     const saved = await prisma.$transaction(async (tx) => {
       const assistantMessage = await tx.planningMessage.create({
@@ -425,30 +397,15 @@ export async function runPlanningSession(
           createdAt: new Date(Math.max(Date.now(), createdAt.getTime() + 1)),
         },
       })
-      if (shouldCommitSelection && optionAdoption) {
-        const appliedRevision = result.appliedRevision
-        const uniqueWrites =
-          appliedRevision !== null
-            ? Array.from(new Set([...writes, appliedRevision]))
-            : []
-        const canReplace =
-          appliedRevision !== null &&
-          uniqueWrites.every((n, idx) => n === journey.revision + idx + 1)
+      if (committedSelection && effectiveOptionAdoption) {
         selectionCommitted = await upsertMessageSelectionInTx(
           tx,
           context,
           journeyId,
           {
-            messageId: optionAdoption.messageId,
-            groupId: optionAdoption.groupId,
-            selection: {
-              optionId: optionAdoption.optionId,
-              optionIds: optionAdoption.optionIds,
-              baseRevision: optionAdoption.baseRevision,
-              appliedRevision,
-              addedStops,
-              canReplace,
-            },
+            messageId: effectiveOptionAdoption.messageId,
+            groupId: effectiveOptionAdoption.groupId,
+            selection: committedSelection,
           },
           false
         )
@@ -459,7 +416,12 @@ export async function runPlanningSession(
       })
       return assistantMessage
     })
-    return { ...result, messageId: saved.id, selectionCommitted }
+    return {
+      ...result,
+      messageId: saved.id,
+      selectionCommitted,
+      ...(selectionCommitted && committedSelection ? { committedSelection } : {}),
+    }
   } finally {
     sessionLocks.delete(key)
   }

@@ -841,7 +841,7 @@ describe("planning domain", () => {
     ).toEqual({})
   })
 
-  it("replaces prior options atomically inside Agent tool writes and recovers unpersisted selections from committed revisions without resurrecting undone stops", async () => {
+  it("replaces prior options atomically inside Agent tool writes and never guesses card selection from free-form writes", async () => {
     const initial = await create()
     const optionGroup = {
       kind: "route_bundle" as const,
@@ -922,9 +922,9 @@ describe("planning domain", () => {
     const batchTool = tools.find((t) => t.name === "periplus_batch_events")!
     const seenByAgent = await getJourneyTool.execute({ journeyId: initial.id })
     expect(seenByAgent.eventIndex).toEqual([])
-    expect((await getRecordingJourney(owner, initial.id)).events.map((e) => e.title)).toEqual([
-      "清水寺",
-    ])
+    expect(
+      (await getRecordingJourney(owner, initial.id)).events.map((e) => e.title)
+    ).toEqual(["清水寺"])
 
     // When the Agent writes bamboo, DB atomically replaces Kiyomizu-dera -> bamboo in rev 3 and updates selection.
     const written = await batchTool.execute({
@@ -940,9 +940,9 @@ describe("planning domain", () => {
       ],
     })
     expect(written.revision).toBe(3)
-    expect((await getRecordingJourney(owner, initial.id)).events.map((e) => e.title)).toEqual([
-      "岚山竹林",
-    ])
+    expect(
+      (await getRecordingJourney(owner, initial.id)).events.map((e) => e.title)
+    ).toEqual(["岚山竹林"])
     expect(
       (await getPlanningSession(owner, initial.id)).messages[0]
         .optionSelections?.["daily-routes"]
@@ -952,7 +952,7 @@ describe("planning domain", () => {
       appliedRevision: 3,
     })
 
-    // Simulate PATCH 503 on a fresh session: reply commits rev 4 ("岚山竹林") with uiSelectionsJson still null.
+    // A free-form write that happens to share a card's stop title must NEVER mark an unclicked card selected.
     const secondJourney = await create()
     const secondSession = await prisma.planningSession.create({
       data: {
@@ -970,7 +970,7 @@ describe("planning domain", () => {
       },
       include: { messages: true },
     })
-    const writeRev2 = await mutateRecordingJourney(owner, secondJourney.id, {
+    const freeFormWrite = await mutateRecordingJourney(owner, secondJourney.id, {
       expectedRevision: 1,
       idempotencyKey: randomUUID(),
       command: {
@@ -979,7 +979,11 @@ describe("planning domain", () => {
           {
             name: "event.add",
             afterEventId: null,
-            content: { date: "2026-12-10", title: "岚山竹林" },
+            content: { date: "2026-12-12", title: "清水寺" },
+          },
+          {
+            name: "journey.update",
+            patch: { description: "集合时间改到上午十点" },
           },
         ],
       },
@@ -988,31 +992,158 @@ describe("planning domain", () => {
       data: {
         sessionId: secondSession.id,
         role: "assistant",
-        content: "已加入岚山竹林。",
+        content: "已安排第二天清水寺并更新说明。",
         toolCallsJson: "[]",
-        appliedRevision: writeRev2.journey.revision,
+        appliedRevision: freeFormWrite.journey.revision,
         createdAt: new Date(Date.now() - 1000),
       },
     })
-    const recovered = await getPlanningSession(owner, secondJourney.id)
-    expect(recovered.messages[0].optionSelections["daily-routes"]).toMatchObject({
-      optionId: "bamboo",
-      baseRevision: 1,
-      appliedRevision: 2,
-      canReplace: true,
-    })
+    const reloaded = await getPlanningSession(owner, secondJourney.id)
+    expect(reloaded.messages[0].optionSelections).toEqual({})
+  })
 
-    // Once undone (rev 3, empty), server recovery must NOT resurrect the undone selection.
-    await mutateRecordingJourney(owner, secondJourney.id, {
-      expectedRevision: 2,
-      idempotencyKey: randomUUID(),
-      command: {
-        name: "journey.batch",
-        revertToRevision: 1,
-        operations: [],
+  it("verifies supersedeIdempotencyKey ownership in PostgreSQL to distinguish true 503, lost-response 503, and collaborator preemption", async () => {
+    const initial = await create()
+    await prisma.journeyMember.create({
+      data: { journeyId: initial.id, userId: member.userId },
+    })
+    const session = await prisma.planningSession.create({
+      data: {
+        journeyId: initial.id,
+        userId: owner.userId,
+        messages: {
+          create: {
+            role: "assistant",
+            content: "京都路线",
+            toolCallsJson: "[]",
+            uiOptionsJson: JSON.stringify([
+              {
+                kind: "route_bundle",
+                groupId: "day1",
+                options: [
+                  { id: "kiyomizu", title: "清水寺", stops: ["清水寺"], adoptPrompt: "清水寺" },
+                  { id: "togetsukyo", title: "渡月桥", stops: ["渡月桥"], adoptPrompt: "渡月桥" },
+                  { id: "nishiki", title: "锦市场", stops: ["锦市场"], adoptPrompt: "锦市场" },
+                ],
+              },
+            ]),
+          },
+        },
+      },
+      include: { messages: true },
+    })
+    const proposalId = session.messages[0].id
+    const sel = (optionId: string, baseRevision = 1) => ({
+      messageId: proposalId,
+      groupId: "day1",
+      selection: {
+        optionId,
+        optionIds: [optionId],
+        baseRevision,
+        addedStops: 1,
+        canReplace: true,
       },
     })
-    const afterUndo = await getPlanningSession(owner, secondJourney.id)
-    expect(afterUndo.messages[0].optionSelections).toEqual({})
+
+    // Owner selects Kiyomizu-dera (rev 2).
+    const rev2 = await mutateRecordingJourney(owner, initial.id, {
+      expectedRevision: 1,
+      idempotencyKey: `kiyomizu-${randomUUID()}`,
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "清水寺" },
+          },
+        ],
+      },
+      planningSelection: sel("kiyomizu"),
+    })
+    expect(rev2.journey.revision).toBe(2)
+
+    // 1. Collaborator adds lunch at rev 3 after owner's Togetsukyo switch got a 503.
+    const abandonedTogetsuKey = `togetsukyo-${randomUUID()}`
+    const memberLunch = await mutateRecordingJourney(member, initial.id, {
+      expectedRevision: 2,
+      idempotencyKey: `lunch-${randomUUID()}`,
+      command: {
+        name: "event.add",
+        afterEventId: null,
+        content: { date: "2026-12-11", title: "共写者的午餐" },
+      },
+    })
+    expect(memberLunch.journey.revision).toBe(3)
+
+    // Owner clicks 3rd card Nishiki Market referencing abandonedTogetsuKey -> MUST reject with 409 and preserve Lunch.
+    await expect(
+      mutateRecordingJourney(owner, initial.id, {
+        expectedRevision: 2,
+        idempotencyKey: `nishiki-${randomUUID()}`,
+        supersedeIdempotencyKey: abandonedTogetsuKey,
+        command: {
+          name: "journey.batch",
+          revertToRevision: 1,
+          operations: [
+            {
+              name: "event.add",
+              afterEventId: null,
+              content: { date: "2026-12-11", title: "锦市场" },
+            },
+          ],
+        },
+        planningSelection: sel("nishiki"),
+      })
+    ).rejects.toBeInstanceOf(JourneyRevisionConflictError)
+    const afterConflict = await getRecordingJourney(owner, initial.id)
+    expect(afterConflict.revision).toBe(3)
+    expect(afterConflict.events.map((e) => e.title)).toEqual([
+      "共写者的午餐",
+      "清水寺",
+    ])
+
+    // 2. Lost-response 503: owner's switch to Togetsukyo actually commits rev 4, then owner switches to 3rd card Nishiki Market.
+    const committedTogetsuKey = `togetsukyo-lost-${randomUUID()}`
+    const lostCommit = await mutateRecordingJourney(owner, initial.id, {
+      expectedRevision: 3,
+      idempotencyKey: committedTogetsuKey,
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "渡月桥" },
+          },
+        ],
+      },
+      planningSelection: sel("togetsukyo", 3),
+    })
+    expect(lostCommit.journey.revision).toBe(4)
+
+    // Superseding committedTogetsuKey atomically replaces Togetsukyo with Nishiki Market while keeping rev 3's Lunch and Kiyomizu-dera.
+    const superseded = await mutateRecordingJourney(owner, initial.id, {
+      expectedRevision: 3,
+      idempotencyKey: `nishiki-after-lost-${randomUUID()}`,
+      supersedeIdempotencyKey: committedTogetsuKey,
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "锦市场" },
+          },
+        ],
+      },
+      planningSelection: sel("nishiki", 3),
+    })
+    expect(superseded.journey.revision).toBe(5)
+    expect(superseded.journey.events.map((e) => e.title)).toEqual([
+      "锦市场",
+      "共写者的午餐",
+      "清水寺",
+    ])
   })
 })

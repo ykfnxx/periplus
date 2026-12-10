@@ -130,11 +130,11 @@ export async function mutateRecordingJourney(
     context,
     id,
     request,
-    (tx, next, now) =>
+    (tx, next, now, command) =>
       reduceJourneyCommand(
         context,
         next,
-        request.command,
+        command,
         request.idempotencyKey,
         now,
         tx

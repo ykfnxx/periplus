@@ -707,11 +707,13 @@ export async function mutateJourneyTransaction(
     idempotencyKey: string
     command: JourneyCommand
     planningSelection?: PlanningSelectionCommit
+    supersedeIdempotencyKey?: string
   },
   reduce: (
     tx: Tx,
     next: JourneySnapshot,
-    now: string
+    now: string,
+    command: JourneyCommand
   ) => Promise<{ eventId?: string; refMap?: Record<string, string> }>
 ): Promise<{
   journey: JourneySnapshot
@@ -760,16 +762,38 @@ export async function mutateJourneyTransaction(
         replayed: true,
       }
     }
-    if (row.revision !== request.expectedRevision)
+    const headRevision = revisions.find(
+      (item) => item.revision === row.revision
+    )
+    // Only allow superseding head+1 when the committed head revision belongs to
+    // the exact abandoned idempotency key from the same actor.
+    const supersedingCommittedHead = Boolean(
+      request.supersedeIdempotencyKey &&
+        request.command.name === "journey.batch" &&
+        row.revision === request.expectedRevision + 1 &&
+        headRevision &&
+        headRevision.idempotencyKey === request.supersedeIdempotencyKey &&
+        headRevision.actorUserId === context.userId
+    )
+    if (row.revision !== request.expectedRevision && !supersedingCommittedHead)
       throw new JourneyRevisionConflictError()
+    const effectiveCommand: JourneyCommand =
+      supersedingCommittedHead &&
+      request.command.name === "journey.batch" &&
+      request.command.revertToRevision === undefined
+        ? {
+            ...request.command,
+            revertToRevision: request.expectedRevision,
+          }
+        : request.command
     const before = parseStoredJourneySnapshot(row.snapshotJson)
-    await assertJourneyCommandAccess(tx, context, before, request.command)
+    await assertJourneyCommandAccess(tx, context, before, effectiveCommand)
     const next = structuredClone(before)
     next.revision++
     const now = new Date(
       Math.max(Date.now(), Date.parse(before.updatedAt) + 1)
     ).toISOString()
-    const details = await reduce(tx, next, now)
+    const details = await reduce(tx, next, now, effectiveCommand)
     const hadPlan = before.events.some((event) => event.stage === "PLANNED")
     const hasPlan = next.events.some((event) => event.stage === "PLANNED")
     const priorStages = new Map(
@@ -786,24 +810,22 @@ export async function mutateJourneyTransaction(
         ))
     )
       next.planBaselineRevision = hadPlan ? before.revision : next.revision
-    const parentId = revisions.find(
-      (item) => item.revision === row.revision
-    )?.id
+    const parentId = headRevision?.id
     const saved = await writeRevision(
       tx,
       context,
       {
         journey: next,
-        operation: request.command.name,
+        operation: effectiveCommand.name,
         idempotencyKey: request.idempotencyKey,
         patch: [{ request, ...details }],
         inversePatch: [],
       },
       before,
       parentId,
-      request.command.name === "journey.revert" ||
-        (request.command.name === "journey.batch" &&
-          request.command.revertToRevision !== undefined)
+      effectiveCommand.name === "journey.revert" ||
+        (effectiveCommand.name === "journey.batch" &&
+          effectiveCommand.revertToRevision !== undefined)
     )
     if (request.planningSelection) {
       await commitPlanningSelectionInTx(
