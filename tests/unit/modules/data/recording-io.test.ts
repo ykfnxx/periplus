@@ -26,38 +26,62 @@ it("keeps process liveness independent of PostgreSQL", async () => {
   expect(queries).toHaveLength(0)
 })
 
-it("adds twenty planned stops with one revision and at most ten data statements", async () => {
-  const owner = { userId: randomUUID(), role: "user" as const }
-  await prisma.user.create({
-    data: {
-      id: owner.userId,
-      name: "Owner",
-      email: owner.userId + "@example.test",
-    },
-  })
-  const { journey } = await createRecordingJourney(owner, {
-    idempotencyKey: randomUUID(),
-  })
-  const operations = Array.from({ length: 20 }, (_, i) => ({
-    name: "event.add",
-    afterEventId: null,
-    content: { date: "2026-12-10", title: "Stop " + i },
-  }))
+it.each([
+  { role: "owner", readBudget: 5 },
+  { role: "member", readBudget: 6 },
+])(
+  "adds twenty stops as $role in one revision with at most $readBudget reads",
+  async ({ role, readBudget }) => {
+    const owner = { userId: randomUUID(), role: "user" as const }
+    await prisma.user.create({
+      data: {
+        id: owner.userId,
+        name: "Owner",
+        email: owner.userId + "@example.test",
+      },
+    })
+    const { journey } = await createRecordingJourney(owner, {
+      idempotencyKey: randomUUID(),
+    })
+    const actor = role === "member" ? { ...owner, userId: randomUUID() } : owner
+    if (role === "member") {
+      await prisma.journeyMember.create({
+        data: {
+          journey: { connect: { id: journey.id } },
+          user: {
+            create: {
+              id: actor.userId,
+              name: "Member",
+              email: actor.userId + "@example.test",
+            },
+          },
+        },
+      })
+    }
+    const operations = Array.from({ length: 20 }, (_, i) => ({
+      name: "event.add",
+      afterEventId: null,
+      content: { date: "2026-12-10", title: "Stop " + i },
+    }))
 
-  queries.length = 0
-  const saved = await mutateRecordingJourney(owner, journey.id, {
-    idempotencyKey: randomUUID(),
-    expectedRevision: 1,
-    command: { name: "journey.batch", operations },
-  })
+    queries.length = 0
+    const saved = await mutateRecordingJourney(actor, journey.id, {
+      idempotencyKey: randomUUID(),
+      expectedRevision: 1,
+      command: { name: "journey.batch", operations },
+    })
 
-  expect(saved.journey.events).toHaveLength(20)
-  expect(saved.journey.revision).toBe(2)
-  const dataStatements = queries.filter((sql) =>
-    /^\s*(SELECT|INSERT|DELETE|UPDATE)\b/i.test(sql)
-  )
-  expect(dataStatements.some((sql) => sql.includes('"JourneyRevision"'))).toBe(
-    true
-  )
-  expect(dataStatements.length).toBeLessThanOrEqual(10)
-})
+    expect(saved.journey.events).toHaveLength(20)
+    expect(saved.journey.revision).toBe(2)
+    const dataStatements = queries.filter((sql) =>
+      /^\s*(SELECT|INSERT|DELETE|UPDATE)\b/i.test(sql)
+    )
+    expect(
+      dataStatements.some((sql) => sql.includes('"JourneyRevision"'))
+    ).toBe(true)
+    expect(
+      dataStatements.filter((sql) => /^\s*SELECT\b/i.test(sql)).length
+    ).toBeLessThanOrEqual(readBudget)
+    expect(dataStatements.length).toBeLessThanOrEqual(10)
+  }
+)

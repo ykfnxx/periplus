@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth"
+import { nextCookies } from "better-auth/next-js"
 import {
   invitationDatabase,
   authorizeRegistration,
@@ -54,5 +55,6 @@ export const auth = betterAuth({
       adminRoles: ["admin"],
       bannedUserMessage: "账号已停用，请联系管理员。",
     }),
+    nextCookies(),
   ],
 })
