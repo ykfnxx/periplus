@@ -132,6 +132,7 @@ export function usePlanningPreviewLayer(
       },
     })
 
+    let movedCamera = false
     if (
       typeof map.getBounds === "function" &&
       typeof map.getContainer === "function" &&
@@ -142,6 +143,7 @@ export function usePlanningPreviewLayer(
         ([lng, lat]) => !bounds.contains([lng, lat])
       )
       if (offscreen) {
+        movedCamera = true
         const el = map.getContainer()
         const padding = buildCameraPadding(
           insetsRef.current,
@@ -159,6 +161,7 @@ export function usePlanningPreviewLayer(
     }
 
     return () => {
+      if (movedCamera && typeof map.stop === "function") map.stop()
       removePreview(map)
     }
   }, [map, preview, reducedMotion])

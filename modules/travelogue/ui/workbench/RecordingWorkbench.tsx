@@ -383,6 +383,7 @@ export default function RecordingEditor({
         ) : (
           <WorkbenchListPanel
             model={model}
+            desktop={desktop}
             collapsedEntry={foldedEntry}
             onMode={setMode}
             snapshot={snapshot}
