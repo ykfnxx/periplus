@@ -1,13 +1,14 @@
 import { z } from "zod"
-import { recordingResponse } from "@/modules/server/http"
+import { assertCacheAccount, resourceResponse } from "@/modules/server/http"
 import { getJourneyRevisionSnapshot } from "@/modules/data/journeys/journey-repository"
 import { RecordingNotFoundError } from "@/modules/data/journeys/recording-service"
 
 export function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string; revision: string }> }
 ) {
-  return recordingResponse(async (context) => {
+  return resourceResponse(async (context) => {
+    assertCacheAccount(request, context)
     const { id, revision } = await params
     const snapshot = await getJourneyRevisionSnapshot(
       context,
@@ -15,6 +16,11 @@ export function GET(
       z.coerce.number().int().positive().parse(revision)
     )
     if (!snapshot) throw new RecordingNotFoundError()
-    return snapshot
+    return Response.json(snapshot, {
+      headers: {
+        "Cache-Control": "private, max-age=86400, immutable",
+        Vary: "Cookie",
+      },
+    })
   })
 }

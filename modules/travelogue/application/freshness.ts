@@ -1,3 +1,4 @@
+import { patchJourneyAtlas } from "@/modules/domain/journey-atlas"
 import type {
   JourneyAtlas,
   JourneySnapshot,
@@ -116,14 +117,7 @@ export function createFreshnessCache(): FreshnessCache {
 
   const cache: FreshnessCache = {
     rememberMutatedJourney(userId, journey) {
-      const state = userState(userId)
-      state.removedIds.delete(journey.id)
-      const existing = state.journeys.get(journey.id)
-      if (!existing || journey.revision >= existing.revision) {
-        state.journeys.set(journey.id, journey)
-      }
-      recordMinRevision(state.minRevisions, journey.id, journey.revision)
-      state.atlas = null
+      cache.rememberFreshJourney(userId, journey)
     },
 
     rememberFreshJourney(userId, journey) {
@@ -134,14 +128,7 @@ export function createFreshnessCache(): FreshnessCache {
         state.journeys.set(journey.id, journey)
       }
       recordMinRevision(state.minRevisions, journey.id, journey.revision)
-      if (state.atlas) {
-        const inAtlas = state.atlas.journeys.find(
-          (item) => item.id === journey.id
-        )
-        if (!inAtlas || inAtlas.revision < journey.revision) {
-          state.atlas = null
-        }
-      }
+      if (state.atlas) state.atlas = patchJourneyAtlas(state.atlas, journey)
     },
 
     rememberMissingJourney(userId, journeyId) {
@@ -150,7 +137,12 @@ export function createFreshnessCache(): FreshnessCache {
       state.journeys.delete(journeyId)
       state.removedIds.add(journeyId)
       if (state.atlas?.journeys.some((item) => item.id === journeyId)) {
-        state.atlas = null
+        state.atlas = {
+          journeys: state.atlas.journeys.filter((row) => row.id !== journeyId),
+          photos: state.atlas.photos.filter(
+            (row) => row.journeyId !== journeyId
+          ),
+        }
       }
     },
 
@@ -204,8 +196,8 @@ export function createFreshnessCache(): FreshnessCache {
     },
 
     resolveFreshAtlas(userId, initialAtlas) {
-      if (!initialAtlas) return undefined
       const state = userState(userId)
+      if (!initialAtlas) return state.atlas ?? undefined
       const status = classifyAtlas(initialAtlas, state)
       if (status === "fresh") {
         cache.rememberFreshAtlas(userId, initialAtlas)

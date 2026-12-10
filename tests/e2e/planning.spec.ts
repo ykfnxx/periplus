@@ -256,6 +256,21 @@ test("plans in the workbench, undoes one adjustment and compares the original ro
     "aria-pressed",
     "true"
   )
+  const revisionRequests: string[] = []
+  page.on("request", (req) => {
+    if (req.url().endsWith("/revisions/" + appliedRevision))
+      revisionRequests.push(req.url())
+  })
+  await page.reload()
+  await page.getByRole("button", { name: "规划对照" }).click()
+  await expect(page.getByRole("button", { name: "规划对照" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  const layers = page.getByRole("group", { name: "规划图层" })
+  await expect(layers.getByRole("status")).toHaveCount(0)
+  await expect(layers.getByRole("alert")).toHaveCount(0)
+  expect(revisionRequests).toHaveLength(0)
   await page.getByRole("button", { name: "实际行程" }).click()
   await transit.getByRole("button", { name: "跳过" }).click()
   await expect(transit).toHaveCount(0)

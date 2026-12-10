@@ -9,6 +9,7 @@ import {
   RecordingApiError,
   type RecordingApi,
   type DraftStorage,
+  type JourneyReadCache,
 } from "@/modules/travelogue/ports"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
 import { createDraftSession } from "@/modules/travelogue/application/draft-session"
@@ -70,6 +71,37 @@ describe("business workflows without React or DOM", () => {
     await pending
     expect(store.getState().journey?.revision).toBe(2)
   })
+  it.each([403, 404])(
+    "shows a cached snapshot while validating and evicts it on HTTP %s",
+    async (status) => {
+      const gate = deferred<void>()
+      const get = vi.fn(async () => {
+        await gate.promise
+        throw new RecordingApiError("Access lost", status)
+      })
+      const cache = {
+        userId: "owner",
+        active: () => true,
+        journey: async () => journey,
+        removeJourney: vi.fn(),
+      } as unknown as JourneyReadCache
+      const store = createRecordingStore(
+        journey.id,
+        apiWith({ get }),
+        undefined,
+        { cache }
+      )
+      const pending = store.getState().load()
+      await vi.waitFor(() => expect(store.getState().journey).toEqual(journey))
+      expect(store.getState().loading).toBe(false)
+      expect(get).toHaveBeenCalledWith(journey.id, journey, "owner")
+      gate.resolve()
+      await pending
+      expect(cache.removeJourney).toHaveBeenCalledWith(journey.id)
+      expect(store.getState().journey).toBeNull()
+      expect(store.getState().error).toBe("Access lost")
+    }
+  )
   it("keeps the published draft when an older save response arrives later", async () => {
     const earlier = deferred<{ journey: JourneySnapshot; replayed: boolean }>()
     const command = vi.fn().mockReturnValueOnce(earlier.promise)

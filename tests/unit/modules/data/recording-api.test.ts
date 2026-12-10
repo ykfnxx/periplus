@@ -151,6 +151,42 @@ afterAll(async () => {
 })
 
 describe.sequential("manual recording API and durable event identity", () => {
+  it("validates the current viewer and role before returning a private 304", async () => {
+    const journey = await newJourney()
+    await prisma.journeyMember.create({
+      data: { journeyId: journey.id, userId: otherId },
+    })
+    const read = (tag?: string, userId = otherId) =>
+      readJourney(
+        new Request("http://localhost/journey", {
+          headers: {
+            "X-Periplus-User": userId,
+            ...(tag && { "If-None-Match": tag }),
+          },
+        }),
+        params(journey.id)
+      )
+    setTestAuthContext({ ...other, role: "admin" })
+    const admin = await read()
+    expect((await admin.json()).role).toBe("OWNER")
+    const adminTag = admin.headers.get("etag")!
+    setTestAuthContext(other)
+    const changed = await read(adminTag)
+    expect(changed.status).toBe(200)
+    expect((await changed.json()).role).toBe("MEMBER")
+    const tag = changed.headers.get("etag")!
+    expect(tag).not.toBe(adminTag)
+    const validated = await read(tag)
+    expect(validated.status).toBe(304)
+    expect(validated.headers.get("cache-control")).toBe("private, no-cache")
+    expect(await validated.text()).toBe("")
+    expect((await read(tag, ownerId)).status).toBe(403)
+    await prisma.journeyMember.deleteMany({
+      where: { journeyId: journey.id, userId: otherId },
+    })
+    expect((await read(tag)).status).toBe(404)
+  })
+
   it("keeps an open draft with its author when the signed-in account changes", async () => {
     const journey = await newJourney()
     const create = json({

@@ -1,4 +1,5 @@
 import type {
+  EventWeather,
   JourneyAtlas,
   JourneySnapshot,
   JourneySummary,
@@ -33,14 +34,44 @@ export class RecordingApiError extends Error {
   }
 }
 
+export interface JourneyReadCache {
+  userId: string
+  active(): boolean
+  journey(id: string): Promise<JourneySnapshot | undefined>
+  saveJourney(snapshot: JourneySnapshot): Promise<void>
+  removeJourney(id: string): Promise<void>
+  atlas(): Promise<JourneyAtlas | undefined>
+  saveAtlas(atlas: JourneyAtlas): Promise<void>
+  weather(keys: string[]): Promise<Map<string, EventWeather>>
+  saveWeather(entries: Array<[string, EventWeather]>): Promise<void>
+  revision(
+    id: string,
+    revision: number,
+    role: JourneySnapshot["role"]
+  ): Promise<JourneySnapshot | undefined>
+  saveRevision(snapshot: JourneySnapshot): Promise<void>
+}
+
 export interface RecordingApi {
   account(): Promise<{ userId: string }>
-  atlas(): Promise<JourneyAtlas>
-  list(): Promise<JourneySummary[]>
-  get(id: string): Promise<JourneySnapshot>
-  revision(id: string, revision: number): Promise<JourneySnapshot>
-  weather(id: string): Promise<JourneyWeatherResult>
-  create(input: JourneyCreate): Promise<JourneyMutationResult>
+  atlas(userId?: string): Promise<JourneyAtlas>
+  list(userId?: string): Promise<JourneySummary[]>
+  get(
+    id: string,
+    cached?: JourneySnapshot,
+    userId?: string
+  ): Promise<JourneySnapshot>
+  revision(
+    id: string,
+    revision: number,
+    userId?: string
+  ): Promise<JourneySnapshot>
+  weather(
+    id: string,
+    eventIds?: string[],
+    userId?: string
+  ): Promise<JourneyWeatherResult>
+  create(input: JourneyCreate, userId?: string): Promise<JourneyMutationResult>
   command(
     id: string,
     mutation: JourneyMutation,

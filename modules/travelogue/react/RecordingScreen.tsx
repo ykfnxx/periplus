@@ -12,6 +12,10 @@ import {
 } from "./client-freshness"
 import { createRecordingStore } from "../application/recording-session"
 import RecordingEditor from "./RecordingController"
+import {
+  createJourneyReadCache,
+  onOtherTabSignOut,
+} from "../adapters/cache-indexeddb"
 import { recordingApi } from "../adapters/recording-api-client"
 import { useStore } from "zustand"
 import { journeyHref, type JourneyOpenRequest } from "./navigation"
@@ -28,6 +32,7 @@ export default function RecordingPage({
   initialJourney?: JourneySnapshot
 }) {
   const router = useRouter()
+  useEffect(() => onOtherTabSignOut(() => window.location.reload()), [])
   const query = useSearchParams()
   const [initialRequest] = useState<JourneyOpenRequest>(() => {
     const lat = Number(query.get("lat")),
@@ -59,6 +64,7 @@ export default function RecordingPage({
   )
   const [store] = useState(() =>
     createRecordingStore(journeyId, recordingApi, resolvedInitialJourney, {
+      cache: createJourneyReadCache(userId),
       onJourneySaved: (journey) =>
         rememberClientMutatedJourney(userId, journey),
       onJourneyLoaded: (journey) => rememberClientFreshJourney(userId, journey),

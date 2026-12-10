@@ -33,6 +33,7 @@ export async function streamAssetFile(
   request: Request,
   asset: StreamableAsset,
   options: {
+    cacheControl?: string
     extraHeaders?: Record<string, string>
     notFoundResponse?: () => Response
   } = {}
@@ -73,7 +74,7 @@ export async function streamAssetFile(
       headers: {
         ...extraHeaders,
         ETag: etag,
-        "Cache-Control": "private, no-cache",
+        "Cache-Control": options.cacheControl ?? "private, no-cache",
         "X-Content-Type-Options": "nosniff",
       },
     })
@@ -115,7 +116,7 @@ export async function streamAssetFile(
         "Accept-Ranges": "bytes",
         "Content-Type": asset.mimeType,
         "Content-Length": String(end - start + 1),
-        "Cache-Control": "private, no-cache",
+        "Cache-Control": options.cacheControl ?? "private, no-cache",
         ETag: etag,
         "X-Content-Type-Options": "nosniff",
         ...(range
@@ -144,6 +145,15 @@ export async function resourceFile(
         { error: "Resource not found" },
         { status: 404, headers: { "Cache-Control": "private, no-store" } }
       )
-    return streamAssetFile(request, asset)
+    return streamAssetFile(
+      request,
+      asset,
+      asset.kind === "IMAGE"
+        ? {
+            cacheControl: "private, max-age=300",
+            extraHeaders: { Vary: "Cookie" },
+          }
+        : {}
+    )
   })
 }
