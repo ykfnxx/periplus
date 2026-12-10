@@ -1006,6 +1006,35 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
       appliedRevision = ((await write.json()) as { journey: JourneySnapshot })
         .journey.revision
       replyText = "已加入祇园夜游。"
+    } else if (body.message.includes("集合时间改到上午十点")) {
+      const write = await page.request.post(`${base}/commands`, {
+        data: {
+          expectedRevision: current.revision,
+          idempotencyKey: randomUUID(),
+          command: {
+            name: "journey.batch",
+            operations: [
+              {
+                name: "event.add",
+                afterEventId: null,
+                content: {
+                  category: "VISIT",
+                  title: "清水寺",
+                  date: "2026-12-12",
+                },
+              },
+              {
+                name: "journey.update",
+                patch: { description: "集合时间改到上午十点" },
+              },
+            ],
+          },
+        },
+      })
+      expect(write.ok()).toBe(true)
+      appliedRevision = ((await write.json()) as { journey: JourneySnapshot })
+        .journey.revision
+      replyText = "已安排第二天清水寺并更新集合说明。"
     }
     const reply = await prisma.planningMessage.create({
       data: {
@@ -1358,6 +1387,124 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
     await expect
       .poll(async () => (await read()).events.map((e) => e.title))
       .toEqual(ownerTitles)
+
+    // 5B. Collaborator preempts after 503: owner's 3rd card click MUST reject with conflict and preserve collaborator's lunch.
+    const collabGroup: PlanningOptionGroup = {
+      kind: "route_bundle",
+      groupId: "collab-503",
+      options: [
+        stopOption("c-east", "平安神宫", "2026-12-14", 35.016, 135.7824),
+        stopOption("c-west", "哲学南口", "2026-12-14", 35.019, 135.795),
+        stopOption("c-market", "先斗町", "2026-12-14", 35.006, 135.771),
+      ],
+    }
+    const day1FreeTextGroup: PlanningOptionGroup = {
+      kind: "route_bundle",
+      groupId: "day1-unclicked",
+      options: [
+        stopOption("d1-east", "清水寺", "2026-12-11", 34.9949, 135.785),
+        stopOption("d1-west", "渡月桥", "2026-12-11", 35.0129, 135.6777),
+      ],
+    }
+    await prisma.planningMessage.create({
+      data: {
+        sessionId: session.id,
+        role: "assistant",
+        content: "共写冲突测试备选",
+        toolCallsJson: "[]",
+        uiOptionsJson: JSON.stringify([collabGroup, day1FreeTextGroup]),
+        createdAt: new Date(),
+      },
+    })
+    await page.reload()
+    await page.getByRole("button", { name: "规划", exact: true }).click()
+
+    await drawer.locator('[data-option="c-east"]').click()
+    await expect
+      .poll(async () => (await read()).events.map((e) => e.title))
+      .toContain("平安神宫")
+    const revBefore503 = (await read()).revision
+
+    let failCollabSwitch = 1
+    const collab503Route = async (
+      route: Parameters<Parameters<typeof page.route>[1]>[0]
+    ) => {
+      if (failCollabSwitch > 0 && route.request().method() === "POST") {
+        failCollabSwitch--
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "服务暂时不可用" }),
+        })
+        return
+      }
+      await route.continue()
+    }
+    await page.route(`**${base}/commands`, collab503Route)
+    await drawer.locator('[data-option="c-west"]').click()
+    await expect(drawer.getByRole("alert")).toContainText("服务暂时不可用")
+    await page.unroute(`**${base}/commands`, collab503Route)
+
+    // Collaborator adds lunch at revBefore503 + 1 while owner's tab is still on revBefore503.
+    const lunchWrite = await memberPage.request.post(`${base}/commands`, {
+      data: {
+        expectedRevision: revBefore503,
+        idempotencyKey: randomUUID(),
+        command: {
+          name: "event.add",
+          afterEventId: null,
+          content: {
+            category: "MEAL",
+            title: "共写者的午餐",
+            date: "2026-12-14",
+          },
+        },
+      },
+    })
+    expect(lunchWrite.ok()).toBe(true)
+    const revAfterLunch = revBefore503 + 1
+
+    // Owner clicks 3rd card c-market -> MUST NOT revert collaborator's lunch.
+    await drawer.locator('[data-option="c-market"]').click()
+    await expect(drawer.getByRole("alert")).toContainText("行程已有其他修改")
+    await expect(drawer.locator('[data-option="c-market"]')).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    )
+    const afterCollabConflict = await read()
+    expect(afterCollabConflict.revision).toBe(revAfterLunch)
+    expect(afterCollabConflict.events.map((e) => e.title)).toContain("共写者的午餐")
+    expect(afterCollabConflict.events.map((e) => e.title)).toContain("平安神宫")
+    expect(afterCollabConflict.events.map((e) => e.title)).not.toContain("先斗町")
+
+    // 5C. Free-form chat writing Day 2 Kiyomizu-dera + meeting note must keep unclicked Day 1 card unselected.
+    await drawer
+      .getByRole("textbox", { name: "规划要求" })
+      .fill("第二天也安排清水寺，并在旅程说明记下集合时间改到上午十点")
+    await drawer.getByRole("button", { name: "发送规划要求" }).click()
+    await expect
+      .poll(async () => (await read()).description)
+      .toBe("集合时间改到上午十点")
+
+    await page.reload()
+    await page.getByRole("button", { name: "规划", exact: true }).click()
+    await expect(drawer.locator('[data-option="d1-east"]')).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    )
+    // Clicking Day 1 west now appends on top of revAfterLunch + 1 and preserves Day 2 Kiyomizu-dera, description, and collaborator lunch.
+    await drawer.locator('[data-option="d1-west"]').click()
+    await expect
+      .poll(async () => (await read()).events.map((e) => e.title))
+      .toContain("渡月桥")
+    const afterDay1Switch = await read()
+    expect(afterDay1Switch.description).toBe("集合时间改到上午十点")
+    expect(afterDay1Switch.events.map((e) => e.title)).toContain("共写者的午餐")
+    expect(
+      afterDay1Switch.events.some(
+        (e) => e.title === "清水寺" && e.date === "2026-12-12"
+      )
+    ).toBe(true)
   } finally {
     await memberContext.close()
   }

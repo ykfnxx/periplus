@@ -219,6 +219,7 @@ export const journeyMutationSchema = z
     idempotencyKey: id,
     command: journeyCommandSchema,
     planningSelection: planningSelectionCommitSchema.optional(),
+    supersedeIdempotencyKey: id.optional(),
   })
   .strict()
 

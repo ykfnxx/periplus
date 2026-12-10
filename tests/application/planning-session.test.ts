@@ -884,3 +884,72 @@ it("keeps an unsaved selection retryable without re-running the Agent when PATCH
     appliedRevision: 2,
   })
 })
+
+it("uses the server-committed baseRevision for immediate Undo when adopting from a stale client revision", async () => {
+  const group: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "ask",
+    options: [
+      { id: "bamboo", title: "岚山竹林", stops: ["岚山竹林"], adoptPrompt: "加入岚山竹林" },
+    ],
+  }
+  const key = optionGroupKey("m1", "ask")
+  const send = vi.fn(async (_id, _message, _signal, emit) => {
+    emit({ type: "journey_updated", revision: 3, appliedRevision: 3 })
+    emit({
+      type: "done",
+      messageId: "m2",
+      content: "已加入岚山竹林",
+      appliedRevision: 3,
+      revision: 3,
+      selectionCommitted: true,
+      committedSelection: {
+        optionId: "bamboo",
+        optionIds: ["bamboo"],
+        baseRevision: 2,
+        appliedRevision: 3,
+        addedStops: 1,
+        canReplace: true,
+      },
+    })
+  })
+  const session = createPlanningSession(
+    "j-stale",
+    {
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m1",
+            role: "assistant",
+            content: "建议",
+            appliedRevision: null,
+            optionGroups: [group],
+          },
+        ],
+      }),
+      send,
+      clear: vi.fn(),
+      saveSelection: vi.fn(),
+    },
+    vi.fn()
+  )
+  await session.load()
+  const apply = vi.fn().mockResolvedValue(4)
+  // Client believes journey is at rev 1, while collaborator already committed rev 2 on the server.
+  await session.adopt("m1", group, ["bamboo"], 1, { apply })
+  expect(session.state.getState().selectedOptions[key]).toMatchObject({
+    optionId: "bamboo",
+    baseRevision: 2,
+    appliedRevision: 3,
+    canReplace: true,
+  })
+
+  await session.undoSelection("m1", "ask", 3, { apply })
+  expect(apply).toHaveBeenCalledWith(
+    3,
+    [],
+    expect.any(String),
+    expect.objectContaining({ revertToRevision: 2 })
+  )
+})

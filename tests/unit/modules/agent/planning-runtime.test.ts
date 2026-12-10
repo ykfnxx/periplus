@@ -943,4 +943,320 @@ describe("built-in planning", () => {
     )
     expect(result.error).toBeNull()
   })
+
+  it("derives the server-authoritative undo baseline when a stale page adopts a prompt-only option after a collaborator commit", async () => {
+    const journey = await create()
+    await prisma.journeyMember.create({
+      data: { journeyId: journey.id, userId: other.userId },
+    })
+    const askGroup = {
+      kind: "route_bundle" as const,
+      groupId: "ask",
+      options: [
+        {
+          id: "bamboo",
+          title: "岚山竹林",
+          stops: ["岚山竹林"],
+          adoptPrompt: "把岚山竹林加入行程",
+        },
+        {
+          id: "kinkakuji",
+          title: "金阁寺",
+          stops: ["金阁寺"],
+          adoptPrompt: "改为金阁寺",
+        },
+      ],
+    }
+    // Turn 1 presents the option group at rev 1.
+    const presentRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ message: "推荐景点" }),
+      }),
+      scripted(
+        () => call("periplus_present_options", { journeyId: journey.id, group: askGroup }),
+        () => say("请选择一个景点。")
+      )
+    )
+    const presentEvents = (await presentRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    const proposalDone = presentEvents.at(-1)
+    expect(proposalDone?.type).toBe("done")
+    const proposalId = proposalDone?.type === "done" ? proposalDone.messageId : ""
+
+    // Collaborator adds lunch -> rev 2 while owner's tab is still on stale rev 1.
+    const afterCollaborator = await mutateRecordingJourney(other, journey.id, {
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "event.add",
+        afterEventId: null,
+        content: { date: "2026-12-11", title: "共写者的午餐" },
+      },
+    })
+    expect(afterCollaborator.journey.revision).toBe(2)
+
+    // Owner adopts Bamboo from stale rev 1 (client passes baseRevision: 1).
+    const adoptRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "把岚山竹林加入行程",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "ask",
+            optionId: "bamboo",
+            optionIds: ["bamboo"],
+            baseRevision: 1,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        (context) => {
+          const seen = lastTool(context) as { journey: { revision: number } }
+          return batch(journey.id, seen.journey.revision, [
+            {
+              name: "event.add",
+              afterEventId: null,
+              content: { title: "岚山竹林", date: "2026-12-11" },
+            },
+          ])
+        },
+        () => say("已加入岚山竹林。")
+      )
+    )
+    const adoptEvents = (await adoptRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    const adoptDone = adoptEvents.at(-1)
+    expect(adoptDone).toMatchObject({
+      type: "done",
+      appliedRevision: 3,
+      selectionCommitted: true,
+      committedSelection: {
+        optionId: "bamboo",
+        baseRevision: 2,
+        appliedRevision: 3,
+        addedStops: 1,
+        canReplace: true,
+      },
+    })
+
+    // Persisted session must record baseRevision=2 (preserving collaborator's lunch), never stale 1.
+    const reopened = await getPlanningSession(owner, journey.id)
+    const savedSelection = reopened.messages.find((m) => m.id === proposalId)
+      ?.optionSelections.ask
+    expect(savedSelection).toMatchObject({
+      optionId: "bamboo",
+      baseRevision: 2,
+      appliedRevision: 3,
+      canReplace: true,
+    })
+
+    // Undoing Bamboo reverts rev 3 -> rev 2 and preserves collaborator's lunch.
+    const undone = await mutateRecordingJourney(owner, journey.id, {
+      expectedRevision: 3,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        revertToRevision: savedSelection!.baseRevision,
+        operations: [],
+      },
+      planningSelection: {
+        messageId: proposalId,
+        groupId: "ask",
+        selection: null,
+      },
+    })
+    expect(undone.journey.revision).toBe(4)
+    expect(undone.journey.events.map((e) => e.title)).toEqual(["共写者的午餐"])
+
+    // A stale prompt-only replacement whose replaceFromRevision is behind live head must fail with REVISION_CONFLICT.
+    const staleReplaceRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "改为金阁寺",
+          optionAdoption: {
+            messageId: proposalId,
+            groupId: "ask",
+            optionId: "kinkakuji",
+            optionIds: ["kinkakuji"],
+            baseRevision: 2,
+            replaceFromRevision: 3,
+            revertToRevision: 2,
+            requiresWrite: true,
+          },
+        }),
+      }),
+      scripted(() => say("不应执行"))
+    )
+    const staleReplaceEvents = (await staleReplaceRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(staleReplaceEvents.at(-1)).toMatchObject({
+      type: "error",
+      code: "REVISION_CONFLICT",
+    })
+    expect((await getRecordingJourney(owner, journey.id)).revision).toBe(4)
+  })
+
+  it("keeps unclicked Day 1 cards unselected after free-form chat writes a same-titled Day 2 stop and journey description", async () => {
+    const journey = await create()
+    const day1Group = {
+      kind: "route_bundle" as const,
+      groupId: "day1",
+      options: [
+        {
+          id: "east",
+          title: "清水寺",
+          stops: ["清水寺"],
+          adoptPrompt: "第一天去清水寺",
+        },
+        {
+          id: "west",
+          title: "渡月桥",
+          stops: ["渡月桥"],
+          adoptPrompt: "第一天去渡月桥",
+        },
+      ],
+    }
+    const presentRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ message: "推荐第一天路线" }),
+      }),
+      scripted(
+        () => call("periplus_present_options", { journeyId: journey.id, group: day1Group }),
+        () => say("请选择第一天景点。")
+      )
+    )
+    const presentEvents = (await presentRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    const proposalDone = presentEvents.at(-1)
+    const proposalId = proposalDone?.type === "done" ? proposalDone.messageId : ""
+
+    // User never clicks Day 1 card; instead sends free-form chat (no optionAdoption).
+    const freeFormRes = await planningMessageResponse(
+      owner,
+      journey.id,
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({
+          message: "第二天也安排清水寺，并在旅程说明记下集合时间改到上午十点",
+        }),
+      }),
+      scripted(
+        () => call("periplus_get_journey", { journeyId: journey.id }),
+        () =>
+          batch(journey.id, 1, [
+            {
+              name: "event.add",
+              afterEventId: null,
+              content: { title: "清水寺", date: "2026-12-12" },
+            },
+            {
+              name: "journey.update",
+              patch: { description: "集合时间改到上午十点" },
+            },
+          ]),
+        () => say("已为第二天安排清水寺并更新集合说明。")
+      )
+    )
+    const freeFormEvents = (await freeFormRes.text())
+      .trim()
+      .split("\n\n")
+      .map((frame) => {
+        const [event, data] = frame.split("\n")
+        return planningEventSchema.parse({
+          type: event.slice(7),
+          ...JSON.parse(data.slice(6)),
+        })
+      })
+    expect(freeFormEvents.at(-1)).toMatchObject({
+      type: "done",
+      appliedRevision: 2,
+    })
+
+    // Reloading session must keep Day 1's unclicked card unselected.
+    const reloaded = await getPlanningSession(owner, journey.id)
+    expect(
+      reloaded.messages.find((m) => m.id === proposalId)?.optionSelections
+    ).toEqual({})
+
+    // Clicking Day 1 Togetsukyo now writes on top of rev 2 and preserves Day 2 Kiyomizu-dera and meeting description.
+    const afterDay1West = await mutateRecordingJourney(owner, journey.id, {
+      expectedRevision: 2,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { title: "渡月桥", date: "2026-12-11" },
+          },
+        ],
+      },
+      planningSelection: {
+        messageId: proposalId,
+        groupId: "day1",
+        selection: {
+          optionId: "west",
+          optionIds: ["west"],
+          baseRevision: 2,
+          addedStops: 1,
+          canReplace: true,
+        },
+      },
+    })
+    expect(afterDay1West.journey.revision).toBe(3)
+    expect(afterDay1West.journey.description).toBe("集合时间改到上午十点")
+    expect(
+      afterDay1West.journey.events.map((e) => ({ title: e.title, date: e.date }))
+    ).toEqual([
+      { title: "渡月桥", date: "2026-12-11" },
+      { title: "清水寺", date: "2026-12-12" },
+    ])
+  })
 })
