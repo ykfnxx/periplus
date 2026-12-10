@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test"
 import { prisma } from "@/modules/data/db/prisma"
 import { signUpUser } from "@/tests/fixtures/browser-account"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
+import { preferenceSelection } from "@/modules/domain/planning-selection"
 import type {
   PlanningEvent,
   PlanningMessage,
@@ -325,7 +326,12 @@ test("supports GenUI swipeable option cards, head promotion, switching, Codex tr
   const pageErrors: string[] = []
   page.on("pageerror", (error) => pageErrors.push(error.message))
 
-  await signUpUser(page.request, baseURL!, "工作台作者", "workbench")
+  const author = await signUpUser(
+    page.request,
+    baseURL!,
+    "工作台作者",
+    "workbench"
+  )
 
   await page.route("https://tiles.openfreemap.org/styles/positron", (route) =>
     route.fulfill({
@@ -555,6 +561,19 @@ test("supports GenUI swipeable option cards, head promotion, switching, Codex tr
       toolCalls,
       optionGroups: [routeOptionsGroup],
     }
+    const journeyId = base.split("/").at(-1)!
+    const persisted = await prisma.planningSession.create({
+      data: { journeyId, userId: author.userId },
+    })
+    await prisma.planningMessage.create({
+      data: {
+        id: assistant.id,
+        sessionId: persisted.id,
+        role: "assistant",
+        content: assistant.content,
+        uiOptionsJson: JSON.stringify(assistant.optionGroups),
+      },
+    })
     history.push(
       {
         id: randomUUID(),
@@ -932,12 +951,27 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
     holdAgentReplacement = resolve
   })
   await page.route(`**${base}/plan/messages`, async (route) => {
-    const body = route.request().postDataJSON() as { message: string }
+    const body = route.request().postDataJSON() as {
+      message: string
+      optionAdoption?: {
+        messageId: string
+        groupId: string
+        optionId: string
+        optionIds: string[]
+        revertToRevision?: number
+      }
+    }
     if (body.message === "改去金阁寺") {
       holdAgentReplacement()
       await new Promise(() => {})
     }
     const current = await read()
+    const choice = body.optionAdoption
+    const selection = choice && {
+      messageId: choice.messageId,
+      groupId: choice.groupId,
+      selection: { optionId: choice.optionId, optionIds: choice.optionIds },
+    }
     let appliedRevision: number | null = null
     let replyText = "请先确认后再写入。"
     if (body.message === "加入岚山竹林") {
@@ -947,8 +981,10 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
           data: {
             expectedRevision: current.revision,
             idempotencyKey: randomUUID(),
+            planningSelection: selection,
             command: {
               name: "journey.batch",
+              revertToRevision: choice?.revertToRevision,
               operations: [
                 {
                   name: "event.add",
@@ -974,8 +1010,10 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
         data: {
           expectedRevision: current.revision,
           idempotencyKey: randomUUID(),
+          planningSelection: selection,
           command: {
             name: "journey.batch",
+            revertToRevision: choice?.revertToRevision,
             operations: [
               {
                 name: "event.add",
@@ -999,8 +1037,10 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
         data: {
           expectedRevision: current.revision,
           idempotencyKey: randomUUID(),
+          planningSelection: selection,
           command: {
             name: "journey.batch",
+            revertToRevision: choice?.revertToRevision,
             operations: [
               {
                 name: "event.add",
@@ -1023,6 +1063,27 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
       appliedRevision = ((await write.json()) as { journey: JourneySnapshot })
         .journey.revision
       replyText = "已安排第二天清水寺并更新集合说明。"
+    }
+    const preference =
+      choice?.groupId === prefsGroup.groupId
+        ? preferenceSelection(choice, current.revision)
+        : undefined
+    if (preference && choice) {
+      // Model the receipt returned by a turn that saved a preference without a journey write.
+      const proposal = await prisma.planningMessage.findUniqueOrThrow({
+        where: { id: choice.messageId },
+        select: { uiSelectionsJson: true },
+      })
+      await prisma.planningMessage.update({
+        where: { id: choice.messageId },
+        data: {
+          uiSelectionsJson: JSON.stringify({
+            ...JSON.parse(proposal.uiSelectionsJson ?? "{}"),
+            [choice.groupId]: { version: 1, selection: preference },
+          }),
+        },
+      })
+      replyText = "已记下慢游偏好。"
     }
     const reply = await prisma.planningMessage.create({
       data: {
@@ -1050,6 +1111,7 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
         content: reply.content,
         appliedRevision,
         revision: appliedRevision ?? current.revision,
+        ...(preference && { committedSelection: preference, selectionCommitted: true }),
       },
     ]
     await route.fulfill({
@@ -1307,14 +1369,8 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
   ).toHaveLength(1)
 
   await drawer.getByRole("button", { name: "慢游", exact: true }).click()
-  const chipSave = page.waitForResponse(
-    (res) =>
-      res.url().endsWith(`${base}/plan/session`) &&
-      res.request().method() === "PATCH" &&
-      res.ok()
-  )
   await drawer.getByRole("button", { name: "开始规划", exact: true }).click()
-  await chipSave
+  await expect(drawer.getByText("已记下慢游偏好。").first()).toBeVisible()
   await expect(
     drawer.getByRole("button", { name: "开始规划", exact: true })
   ).toBeEnabled()
@@ -1515,4 +1571,65 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
   }
 
   expect(pageErrors).toEqual([])
+})
+
+test("finishes a journey with 102 planned stops from its settings in one revision", async ({
+  page,
+  baseURL,
+}) => {
+  await signUpUser(page.request, baseURL!, "长途作者", "long-plan")
+  const created = await page.request.post("/api/journeys", {
+    data: { title: "长途记录", idempotencyKey: randomUUID() },
+  })
+  expect(created.ok()).toBe(true)
+  let journey: JourneySnapshot = (await created.json()).journey
+  const base = `/api/journeys/${journey.id}`
+  const recorded = {
+    name: "event.add",
+    afterEventId: null,
+    content: { title: "已到访", date: "2026-12-10" },
+  }
+  const planned = Array.from({ length: 102 }, (_, i) => ({
+    ...recorded,
+    content: { title: `计划 ${i + 1}`, date: "2026-12-10" },
+  }))
+  for (const command of [
+    recorded,
+    { name: "journey.batch", operations: planned.slice(0, 100) },
+    { name: "journey.batch", operations: planned.slice(100) },
+  ]) {
+    const saved = await page.request.post(base + "/commands", {
+      data: {
+        command,
+        expectedRevision: journey.revision,
+        idempotencyKey: randomUUID(),
+      },
+    })
+    expect(saved.ok()).toBe(true)
+    journey = (await saved.json()).journey
+  }
+  const writes: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === base + "/commands")
+      writes.push(request.postDataJSON().command.name)
+  })
+  await page.goto(`/journeys/${journey.id}`)
+  await page.getByRole("button", { name: "旅程操作" }).click()
+  await page.getByRole("button", { name: "旅程信息" }).click()
+  await page.getByRole("combobox").click()
+  await page.getByRole("option", { name: "旅行已结束" }).click()
+  await page.getByRole("button", { name: "保存信息" }).click()
+  const confirmation = page.getByRole("dialog", { name: "结束这段行程？" })
+  await expect(confirmation).toContainText("102 段计划")
+  const cleanUp = confirmation.getByRole("button", { name: "清理计划并结束" })
+  await expect(cleanUp).toBeEnabled()
+  await cleanUp.click()
+  await expect(
+    page.getByRole("status").filter({ hasText: "已保存" })
+  ).toBeVisible()
+  const result: JourneySnapshot = await (await page.request.get(base)).json()
+  expect(writes).toEqual(["journey.finish"])
+  expect(result.status).toBe("COMPLETED")
+  expect(result.revision).toBe(journey.revision + 1)
+  expect(result.events.map((event) => event.title)).toEqual(["已到访"])
 })

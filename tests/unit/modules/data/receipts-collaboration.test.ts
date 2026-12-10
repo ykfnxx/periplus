@@ -18,6 +18,7 @@ import { getAssetRecord } from "@/modules/data/assets/asset-repository"
 import {
   createRecordingJourney,
   getRecordingJourney,
+  getRecordingAtlas,
   listRecordingJourneys,
   mutateRecordingJourney,
 } from "@/modules/data/journeys/recording-service"
@@ -291,6 +292,78 @@ describe.sequential("confirmed receipts and journey collaboration", () => {
     await expect(getRecordingJourney(stranger, current.id)).rejects.toThrow(
       "Journey not found"
     )
+  })
+  it("agrees on editing and scoped undo when a member's event includes the owner's photo and bill", async () => {
+    const current = await journey()
+    await joined(current)
+    const added = await write(friend, current, {
+      name: "event.add",
+      afterEventId: null,
+      content: { date: "2026-10-28", title: "Member event" },
+    })
+    const eventId = added.eventId!
+    const shot = await upload(owner),
+      bill = await upload(owner)
+    const withPhoto = await write(owner, added.journey, {
+      name: "photos.set",
+      eventId,
+      coverAssetId: null,
+      photos: [{ assetId: shot.id, caption: "Owner" }],
+    })
+    const mixed = (
+      await write(owner, withPhoto.journey, {
+        name: "receipt.add",
+        eventId,
+        receipt: { assetId: bill.id, ...fields },
+      })
+    ).journey
+    for (const [actor, manager] of [
+      [owner, true],
+      [friend, false],
+      [{ ...stranger, role: "admin" }, true],
+    ] as const) {
+      const view = (await getRecordingJourney(actor, mixed.id)).events[0]
+      expect(view).toMatchObject({
+        canEdit: true,
+        canRemove: manager,
+        photos: [{ canEdit: manager }],
+        receipts: [{ canEdit: manager }],
+      })
+      expect(
+        (await getRecordingAtlas(actor)).photos.find(
+          (photo) => photo.assetId === shot.id
+        )?.canEdit
+      ).toBe(manager)
+    }
+    await expect(
+      write(friend, mixed, { name: "event.remove", eventId })
+    ).rejects.toThrow("own content")
+    await expect(
+      write(friend, mixed, {
+        name: "journey.batch",
+        revertToRevision: added.journey.revision,
+        operations: [],
+      })
+    ).rejects.toThrow("own content")
+    const edit = await write(friend, mixed, {
+      name: "event.update",
+      eventId,
+      patch: { title: "Member edit" },
+    })
+    const restored = await write(friend, edit.journey, {
+      name: "journey.batch",
+      revertToRevision: mixed.revision,
+      operations: [],
+    })
+    expect(restored.journey.events[0]).toMatchObject({
+      title: "Member event",
+      photos: [{ assetId: shot.id }],
+      receipts: [{ assetId: bill.id }],
+    })
+    expect(
+      (await write(owner, restored.journey, { name: "event.remove", eventId }))
+        .journey.events
+    ).toEqual([])
   })
   it("rejects member edits to other content and whole-document replacement, preserving revision and original inputs", async () => {
     let current = await journey()

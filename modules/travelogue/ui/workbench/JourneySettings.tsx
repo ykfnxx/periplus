@@ -171,7 +171,6 @@ export default function JourneySettings({
             <>
               <p className="mb-4 text-sm text-journal-muted">
                 还有 {finishing.count} 段计划尚未成行。
-                {finishing.count > 99 && "请先分批跳过，或保留这些计划。"}
               </p>
               <div className="gap-2 flex justify-end">
                 <Button variant="secondary" onClick={() => void save()}>
@@ -179,7 +178,6 @@ export default function JourneySettings({
                 </Button>
                 <Button
                   variant="primary"
-                  disabled={finishing.count > 99}
                   onClick={() => void save(finishing.revision)}
                 >
                   清理计划并结束

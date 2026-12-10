@@ -1,3 +1,10 @@
+import {
+  canReplaceSelection,
+  committedPlanningSelection,
+  plannedEventIds,
+} from "@/modules/domain/planning-selection"
+import { planBaselineRevision } from "@/modules/domain/plan-baseline"
+import { isJourneyManager, journeyPermissions } from "./journey-permissions"
 import { persistIndex } from "./journey-index"
 import { z } from "zod"
 import { checkAgentWrite } from "@/modules/agent/server/grants"
@@ -170,13 +177,16 @@ async function presentJourneys(
   const byUser = new Map(users.map((user) => [user.id, user]))
   return inputs.map((input) => {
     const journey = structuredClone(input)
-    const manager = isAdmin(context) || journey.ownerId === context.userId
+    const { manager, canEdit, canRemoveEvent } = journeyPermissions(
+      context,
+      journey.ownerId
+    )
     journey.role = manager ? "OWNER" : "MEMBER"
     for (const event of journey.events) {
       const user = byUser.get(event.source.userId)
       if (user)
         event.source = { userId: user.id, name: user.name, image: user.image }
-      event.canEdit = manager || event.source.userId === context.userId
+      event.canEdit = canEdit(event)
       for (const item of [...event.photos, ...event.receipts]) {
         const uploader = byUser.get(item.source.userId)
         if (uploader)
@@ -185,15 +195,10 @@ async function presentJourneys(
             name: uploader.name,
             image: uploader.image,
           }
-        item.canEdit = manager || item.source.userId === context.userId
+        item.canEdit = canEdit(item)
         item.url = `/api/assets/${encodeURIComponent(item.assetId)}/file`
       }
-      event.canRemove =
-        event.canEdit &&
-        (manager ||
-          [...event.photos, ...event.receipts].every(
-            (item) => item.source.userId === context.userId
-          ))
+      event.canRemove = canRemoveEvent(event)
     }
     return journey
   })
@@ -480,7 +485,7 @@ export async function createJourney(
   context: AuthContext,
   write: JourneyRevisionWrite
 ) {
-  if (!isAdmin(context) && write.journey.ownerId !== context.userId)
+  if (!isJourneyManager(context, write.journey.ownerId))
     throw new PermissionDeniedError("Journey must belong to its writer")
   const run = async (transaction: Tx) => {
     await checkAgentWrite(transaction, context, undefined, "journey:create")
@@ -616,7 +621,7 @@ interface LockedPlanningMessage {
   uiSelectionsJson: string | null
 }
 
-async function lockPlanningMessage(
+export async function lockPlanningMessage(
   tx: Tx,
   context: AuthContext,
   journeyId: string,
@@ -639,40 +644,87 @@ async function commitPlanningSelectionInTx(
   tx: Tx,
   row: LockedPlanningMessage | undefined,
   commit: PlanningSelectionCommit,
-  appliedRevision: number
+  before: JourneySnapshot,
+  saved: JourneySnapshot,
+  revertTo: number | undefined,
+  isContinuation: boolean,
+  restoredPlan?: { revision: number; plannedIds: string[] }
 ) {
-  if (!row) return
-  const rawGroups = row.uiOptionsJson ? JSON.parse(row.uiOptionsJson) : []
+  if (!row) throw new JourneyRevisionConflictError()
+  const groups = JSON.parse(row.uiOptionsJson ?? "[]") as { groupId: string }[]
+  if (!groups.some((group) => group.groupId === commit.groupId))
+    throw new JourneyRevisionConflictError()
+  const states = parseStoredOptionSelectionStates(row.uiSelectionsJson)
+  const previous = states[commit.groupId]
   if (
-    !Array.isArray(rawGroups) ||
-    !rawGroups.some(
-      (group) =>
-        group &&
-        typeof group === "object" &&
-        "groupId" in group &&
-        group.groupId === commit.groupId
-    )
+    revertTo !== undefined &&
+    (!canReplaceSelection(previous?.selection, before.revision) ||
+      previous.selection.baseRevision !== revertTo)
   )
-    return
-  const current = parseStoredOptionSelectionStates(row.uiSelectionsJson)
-  const prevVersion = current[commit.groupId]?.version ?? 0
-  // Keep a monotonic per-group version tombstone on undo so superseded turns cannot re-enter an empty state.
-  current[commit.groupId] = {
-    version: prevVersion + 1,
-    selection: commit.selection
-      ? {
-          ...commit.selection,
-          appliedRevision,
-        }
-      : null,
+    throw new JourneyRevisionConflictError()
+  let receipt: {
+    selection: PlanningOptionSelection | null
+    addedIds: string[]
+  } = { selection: null, addedIds: [] }
+  if (commit.selection) {
+    let continuing:
+      | { selection: PlanningOptionSelection; addedIds: string[] }
+      | undefined
+    if (isContinuation && previous?.selection?.appliedRevision != null) {
+      const prior = previous.selection
+      const row = await tx.journeyRevision.findUniqueOrThrow({
+        where: {
+          journeyId_revision: {
+            journeyId: before.id,
+            revision: prior.appliedRevision!,
+          },
+        },
+        select: { patchJson: true },
+      })
+      let addedIds: string[] | undefined = JSON.parse(row.patchJson)[0]
+        ?.planningAddedIds
+      if (!addedIds) {
+        // Rehydrate credits for a mixed card started before revisions stored the added IDs.
+        const revisions = await tx.journeyRevision.findMany({
+          where: {
+            journeyId: before.id,
+            revision: { in: [prior.baseRevision, prior.appliedRevision!] },
+          },
+          select: { revision: true, snapshotJson: true },
+          orderBy: { revision: "asc" },
+        })
+        const baseIds = new Set(
+          plannedEventIds(
+            parseStoredJourneySnapshot(revisions[0]!.snapshotJson)
+          )
+        )
+        addedIds = plannedEventIds(
+          parseStoredJourneySnapshot(revisions.at(-1)!.snapshotJson)
+        ).filter((id) => !baseIds.has(id))
+      }
+      continuing = { selection: prior, addedIds }
+    }
+    receipt = committedPlanningSelection(
+      commit.selection,
+      before,
+      saved,
+      restoredPlan,
+      continuing
+    )
+  }
+  // Undo retains a versioned tombstone so a delayed Agent turn cannot re-enter the group.
+  states[commit.groupId] = {
+    version: (previous?.version ?? 0) + 1,
+    selection: receipt.selection,
   }
   await tx.planningMessage.update({
     where: { id: row.id },
     data: {
-      uiSelectionsJson: JSON.stringify(current),
+      uiSelectionsJson: JSON.stringify(states),
     },
     select: { id: true },
   })
+  return receipt
 }
 
 export interface PlanningSelectionGuard {
@@ -729,13 +781,18 @@ export async function mutateJourneyTransaction(
     now: string,
     command: JourneyCommand,
     lockedImages?: Map<string, JourneyImage>
-  ) => Promise<{ eventId?: string; refMap?: Record<string, string> }>,
+  ) => Promise<{
+    eventId?: string
+    refMap?: Record<string, string>
+    restoredPlan?: { revision: number; plannedIds: string[] }
+  }>,
   selectionGuard?: PlanningSelectionGuard
 ): Promise<{
   journey: JourneySnapshot
   eventId?: string
   refMap?: Record<string, string>
   replayed: boolean
+  committedSelection?: PlanningOptionSelection | null
 } | null> {
   const run = async (tx: Tx) => {
     const row = await lockReadableJourney(tx, context, id)
@@ -771,10 +828,20 @@ export async function mutateJourneyTransaction(
         JSON.stringify(patch[0]?.request) !== JSON.stringify(request)
       )
         throw new JourneyIdempotencyConflictError()
+      const choice = request.planningSelection
+      const message =
+        choice && (await lockPlanningMessage(tx, context, id, choice.messageId))
+      const actual =
+        choice &&
+        (parseStoredOptionSelectionStates(message?.uiSelectionsJson ?? null)[
+          choice.groupId
+        ]?.selection ??
+          null)
       return {
         journey: await presentJourney(context, revision.snapshot, tx),
         ...(patch[0]?.eventId ? { eventId: patch[0].eventId } : {}),
         ...(patch[0]?.refMap ? { refMap: patch[0].refMap } : {}),
+        ...(choice ? { committedSelection: actual } : {}),
         replayed: true,
       }
     }
@@ -827,43 +894,19 @@ export async function mutateJourneyTransaction(
         lockedImages = new Map(rows.map((row) => [row.id, row]))
       }
     }
-    const details = await reduce(tx, next, now, effectiveCommand, lockedImages)
-    const hadPlan = before.events.some((event) => event.stage === "PLANNED")
-    const hasPlan = next.events.some((event) => event.stage === "PLANNED")
-    const priorStages = new Map(
-      before.events.map((event) => [event.id, event.stage])
-    )
-    if (
-      next.planBaselineRevision === null &&
-      (hadPlan || hasPlan) &&
-      ((before.status !== "ACTIVE" && next.status === "ACTIVE") ||
-        next.events.some(
-          (event) =>
-            event.stage === "RECORDED" &&
-            priorStages.get(event.id) !== "RECORDED"
-        ))
-    )
-      next.planBaselineRevision = hadPlan ? before.revision : next.revision
-    const parentId = headRevision?.id
-    const saved = await writeRevision(
+    const { restoredPlan, ...details } = await reduce(
       tx,
-      context,
-      {
-        journey: next,
-        operation: effectiveCommand.name,
-        idempotencyKey: request.idempotencyKey,
-        patch: [{ request, ...details }],
-        inversePatch: [],
-      },
-      before,
-      parentId,
-      effectiveCommand.name === "journey.revert" ||
-        (effectiveCommand.name === "journey.batch" &&
-          effectiveCommand.revertToRevision !== undefined),
+      next,
+      now,
+      effectiveCommand,
       lockedImages
     )
+    next.planBaselineRevision = planBaselineRevision(before, next)
+    let receipt:
+      | Awaited<ReturnType<typeof commitPlanningSelectionInTx>>
+      | undefined
     if (request.planningSelection) {
-      await commitPlanningSelectionInTx(
+      receipt = await commitPlanningSelectionInTx(
         tx,
         guardedMessage?.id === request.planningSelection.messageId
           ? guardedMessage
@@ -874,12 +917,47 @@ export async function mutateJourneyTransaction(
               request.planningSelection.messageId
             ),
         request.planningSelection,
-        saved.revision
+        before,
+        next,
+        effectiveCommand.name === "journey.batch"
+          ? effectiveCommand.revertToRevision
+          : undefined,
+        selectionGuard?.expectedAppliedRevision != null &&
+          effectiveCommand.name === "journey.batch" &&
+          effectiveCommand.revertToRevision === undefined,
+        restoredPlan
       )
     }
+    const parentId = headRevision?.id
+    const saved = await writeRevision(
+      tx,
+      context,
+      {
+        journey: next,
+        operation: effectiveCommand.name,
+        idempotencyKey: request.idempotencyKey,
+        patch: [
+          {
+            request,
+            ...details,
+            ...(receipt?.selection
+              ? { planningAddedIds: receipt.addedIds }
+              : {}),
+          },
+        ],
+        inversePatch: [],
+      },
+      before,
+      parentId,
+      effectiveCommand.name === "journey.revert" ||
+        (effectiveCommand.name === "journey.batch" &&
+          effectiveCommand.revertToRevision !== undefined),
+      lockedImages
+    )
     return {
       journey: await presentJourney(context, saved, tx),
       ...details,
+      ...(receipt ? { committedSelection: receipt.selection } : {}),
       replayed: false,
     }
   }

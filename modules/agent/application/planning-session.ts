@@ -1,4 +1,8 @@
 import {
+  canReplaceSelection,
+  preferenceSelection,
+} from "@/modules/domain/planning-selection"
+import {
   optionGroupKey,
   planningOptionSelectionSchema,
   type PlanningMapPreview,
@@ -101,7 +105,7 @@ function clearAllPendingSaves(journeyId: string) {
 }
 
 function adoptKey(
-  action: "adopt" | "undo" | "cleanup",
+  action: "adopt" | "undo",
   messageId: string,
   groupId: string,
   ids: string[],
@@ -132,7 +136,6 @@ export function createPlanningSession(
   let sequence = 0
   let initialLoad: Promise<void> | undefined
   let generation = 0
-  const addedEventIdsByKey = new Map<string, string[]>()
   const initial = state.getInitialState()
   const begin = () => {
     active?.abort()
@@ -184,11 +187,15 @@ export function createPlanningSession(
     const key = optionGroupKey(messageId, groupId)
     setPendingSave(journeyId, key, { messageId, groupId, selection })
     try {
-      await api.saveSelection(journeyId, { messageId, groupId, selection })
+      const committed = await api.saveSelection(journeyId, {
+        messageId,
+        groupId,
+        selection,
+      })
       if (lifetime !== generation) return false
       setPendingSave(journeyId, key, null)
       setUnsavedSelection(key, null)
-      select(key, selection)
+      select(key, committed)
       return true
     } catch (cause) {
       if (lifetime !== generation) return false
@@ -249,14 +256,15 @@ export function createPlanningSession(
           continue
         }
         try {
-          await api.saveSelection(journeyId, {
+          const committed = await api.saveSelection(journeyId, {
             messageId: entry.messageId,
             groupId: entry.groupId,
             selection: entry.selection,
           })
           if (active !== request || lifetime !== generation) return
           setPendingSave(journeyId, key, null)
-          selectedOptions[key] = entry.selection
+          if (committed) selectedOptions[key] = committed
+          else delete selectedOptions[key]
         } catch (cause) {
           if (active !== request || lifetime !== generation) return
           if (!sameCommitted) {
@@ -295,13 +303,11 @@ export function createPlanningSession(
     if (!message || state.getState().phase !== "ready") return
     const request = begin()
     const priorStops = new Set(plannedIds?.())
-    const writes: number[] = []
     let latestRefresh: Promise<void> | void = undefined
     let result:
       | {
           appliedRevision: number | null
           revision: number
-          selectionCommitted: boolean
           committedSelection?: PlanSelection | null
         }
       | undefined
@@ -334,7 +340,6 @@ export function createPlanningSession(
           if (active !== request) return
           if (event.type === "error") throw new Error(event.message)
           if (event.type === "journey_updated") {
-            writes.push(event.appliedRevision)
             latestRefresh = refreshJourney()
             state.setState(({ routeAnimateKey }) => ({
               routeAnimateKey: routeAnimateKey + 1,
@@ -345,7 +350,6 @@ export function createPlanningSession(
             result = {
               appliedRevision: event.appliedRevision,
               revision: event.revision,
-              selectionCommitted: Boolean(event.selectionCommitted),
               committedSelection: event.committedSelection,
             }
           receivePlanningEvent(state, event)
@@ -357,14 +361,14 @@ export function createPlanningSession(
       if (!result) return
       state.setState({ phase: "ready" })
       const addedStops =
-        result.appliedRevision != null && plannedIds
+        !optionAdoption && result.appliedRevision != null && plannedIds
           ? plannedIds().filter((id) => !priorStops.has(id)).length
           : 0
       if (addedStops)
         state.setState(({ addedStopsCount }) => ({
           addedStopsCount: addedStopsCount + addedStops,
         }))
-      return { ...result, writes, addedStops, reloaded: false as const }
+      return { ...result, reloaded: false as const }
     } catch (cause) {
       if (active !== request) return
       void refreshJourney()
@@ -374,9 +378,6 @@ export function createPlanningSession(
       return {
         appliedRevision: null,
         revision: 0,
-        selectionCommitted: false,
-        writes,
-        addedStops: 0,
         reloaded: true as const,
       }
     }
@@ -391,7 +392,13 @@ export function createPlanningSession(
     const prev = current.selectedOptions[key] ?? null
     state.setState({ adopting: true, error: null })
     try {
-      await saveSelectionOrQueue(messageId, groupId, pendingSave, prev, lifetime)
+      await saveSelectionOrQueue(
+        messageId,
+        groupId,
+        pendingSave,
+        prev,
+        lifetime
+      )
     } finally {
       if (lifetime === generation) state.setState({ adopting: false })
     }
@@ -409,13 +416,18 @@ export function createPlanningSession(
     if (!ids.length || current.adopting || current.phase !== "ready") return
     const key = optionGroupKey(messageId, group.groupId)
     const pendingSave = current.unsavedSelections[key]
-    if (pendingSave && sameIds(ids, pendingSave.optionIds)) {
+    if (pendingSave) {
+      const lifetime = generation
       await retrySaveSelection(messageId, group.groupId)
-      return
+      if (
+        generation !== lifetime ||
+        state.getState().unsavedSelections[key] ||
+        sameIds(ids, pendingSave.optionIds)
+      )
+        return
     }
-    const prev = current.selectedOptions[key]
-    if (!pendingSave && prev && sameIds(ids, prev.optionIds)) return
-    const effectivePrev = pendingSave ?? prev
+    const prev = state.getState().selectedOptions[key]
+    if (prev && sameIds(ids, prev.optionIds)) return
     const { operations, directIds, prompt } = adoptionInput(
       group,
       ids,
@@ -426,39 +438,33 @@ export function createPlanningSession(
       return
     }
     const lifetime = generation
-    const replacing = effectivePrev?.appliedRevision != null
-    if (
-      replacing &&
-      (!effectivePrev.canReplace || effectivePrev.appliedRevision !== revision)
-    ) {
+    const replacing = prev?.appliedRevision != null
+    if (replacing && !canReplaceSelection(prev, revision)) {
       state.setState({ error: "行程已有其他修改，请重新规划。" })
       return
     }
-    const baseRevision = replacing ? effectivePrev.baseRevision : revision
-    const addedDirectStops = operations.filter(
-      (op) => op.name === "event.add" && op.content.stage !== "RECORDED"
-    ).length
-    const selection: PlanSelection = {
-      optionId: ids[0],
-      optionIds: ids,
-      baseRevision,
-      appliedRevision: null,
-      addedStops: addedDirectStops,
-      canReplace: true,
-    }
+    const baseRevision = replacing ? prev.baseRevision : revision
+    const choice = { optionId: ids[0], optionIds: ids }
+    const pending = preferenceSelection(choice, baseRevision)
     state.setState({ adopting: true, error: null })
     try {
-      let currentRevision = revision
-      const priorPlanned = plannedIds ? new Set(plannedIds()) : null
+      let confirmed: PlanSelection | null = prev ?? null
+      const updateSelection = (next: PlanSelection | null) => {
+        const previousCount = confirmed?.addedStops ?? 0
+        select(key, next)
+        state.setState(({ addedStopsCount }) => ({
+          addedStopsCount:
+            Math.max(0, addedStopsCount - previousCount) +
+            (next?.addedStops ?? 0),
+        }))
+        confirmed = next
+      }
       if (operations.length) {
         const directSelection = {
           optionId: directIds[0] ?? ids[0],
           optionIds: directIds.length ? directIds : ids,
-          baseRevision,
-          addedStops: addedDirectStops,
-          canReplace: true,
         }
-        currentRevision = await edits.apply(
+        const result = await edits.apply(
           revision,
           operations,
           adoptKey(
@@ -467,12 +473,10 @@ export function createPlanningSession(
             group.groupId,
             directSelection.optionIds,
             revision,
-            replacing ? effectivePrev.baseRevision : undefined
+            replacing ? prev.baseRevision : undefined
           ),
           {
-            revertToRevision: replacing
-              ? effectivePrev.baseRevision
-              : undefined,
+            revertToRevision: replacing ? prev.baseRevision : undefined,
             planningSelection: {
               messageId,
               groupId: group.groupId,
@@ -481,50 +485,33 @@ export function createPlanningSession(
           }
         )
         if (lifetime !== generation) return
-        if (priorPlanned && plannedIds) {
-          addedEventIdsByKey.set(
-            key,
-            plannedIds().filter((id) => !priorPlanned.has(id))
-          )
-        }
-        selection.appliedRevision = currentRevision
         setPendingSave(journeyId, key, null)
         setUnsavedSelection(key, null)
-        state.setState(({ addedStopsCount, routeAnimateKey }) => ({
-          addedStopsCount:
-            Math.max(
-              0,
-              addedStopsCount - (replacing ? effectivePrev.addedStops : 0)
-            ) + addedDirectStops,
+        updateSelection(result.committedSelection)
+        state.setState(({ routeAnimateKey }) => ({
           routeAnimateKey: routeAnimateKey + 1,
+          mapPreview: null,
         }))
-        select(
-          key,
-          prompt
-            ? { ...selection }
-            : {
-                ...selection,
-                optionId: directSelection.optionId,
-                optionIds: directSelection.optionIds,
-              }
+        // A replay may return a newer choice or its undo tombstone.
+        if (
+          !confirmed ||
+          !sameIds(confirmed.optionIds, directSelection.optionIds)
         )
-        state.setState({ mapPreview: null })
+          return
       } else {
-        // Keep the previous itinerary intact in PostgreSQL until the replacement turn writes.
-        if (group.kind !== "constraint_chips") select(key, { ...selection })
+        if (group.kind !== "constraint_chips") select(key, pending)
         state.setState({ mapPreview: null })
       }
       if (prompt) {
         const optionAdoption: PlanningOptionAdoption = {
           messageId,
           groupId: group.groupId,
-          optionId: selection.optionId,
-          optionIds: selection.optionIds,
+          ...choice,
           baseRevision,
           ...(replacing && !operations.length
             ? {
-                replaceFromRevision: effectivePrev.appliedRevision!,
-                revertToRevision: effectivePrev.baseRevision,
+                replaceFromRevision: prev.appliedRevision!,
+                revertToRevision: prev.baseRevision,
               }
             : {}),
           requiresWrite: group.kind !== "constraint_chips",
@@ -532,143 +519,30 @@ export function createPlanningSession(
         const done = await sendTurn(prompt, false, optionAdoption)
         if (lifetime !== generation) return
         if (done?.reloaded) return
-        if (done?.appliedRevision != null) {
-          let finalRevision = done.appliedRevision
-          // Replacing a proposal must never revert an intervening collaborator revision.
-          const writes = Array.from(
-            new Set([...done.writes, done.appliedRevision])
-          ).sort((a, b) => a - b)
-          const derivedBaseRevision =
-            !replacing && !operations.length
-              ? Math.max(selection.baseRevision, writes[0]! - 1)
-              : selection.baseRevision
-          const start =
-            !replacing && !operations.length
-              ? derivedBaseRevision
-              : (selection.appliedRevision ?? currentRevision)
-          let canReplace = writes.every((n, i) => n === start + i + 1)
-          // If a custom turn response wrote replacement stops without reverting the prior option
-          // server-side, remove the superseded option's still-present stops only after the write succeeded.
+        if (done?.committedSelection !== undefined) {
+          setPendingSave(journeyId, key, null)
+          setUnsavedSelection(key, null)
+          updateSelection(done.committedSelection)
           if (
-            replacing &&
-            !operations.length &&
-            !done.selectionCommitted &&
-            plannedIds
-          ) {
-            const currentIds = new Set(plannedIds())
-            const staleIds = (addedEventIdsByKey.get(key) ?? []).filter((id) =>
-              currentIds.has(id)
-            )
-            if (staleIds.length) {
-              const cleaned = await edits.apply(
-                finalRevision,
-                staleIds.map((eventId) => ({
-                  name: "event.remove" as const,
-                  eventId,
-                })),
-                adoptKey(
-                  "cleanup",
-                  messageId,
-                  group.groupId,
-                  staleIds,
-                  finalRevision
-                )
-              )
-              if (lifetime !== generation) return
-              canReplace = canReplace && cleaned === finalRevision + 1
-              finalRevision = cleaned
-            }
-          }
-          if (replacing && !operations.length) {
-            state.setState(({ addedStopsCount }) => ({
-              addedStopsCount: Math.max(
-                0,
-                addedStopsCount - effectivePrev.addedStops
-              ),
-            }))
-          }
-          if (priorPlanned && plannedIds) {
-            addedEventIdsByKey.set(
-              key,
-              plannedIds().filter((id) => !priorPlanned.has(id))
-            )
-          }
-          if (done.selectionCommitted && finalRevision === done.appliedRevision) {
-            setPendingSave(journeyId, key, null)
-            setUnsavedSelection(key, null)
-            const authoritative =
-              done.committedSelection !== undefined
-                ? done.committedSelection
-                : {
-                    ...selection,
-                    baseRevision: derivedBaseRevision,
-                    appliedRevision: finalRevision,
-                    canReplace,
-                    addedStops: selection.addedStops + done.addedStops,
-                  }
-            select(key, authoritative)
-            if (done.revision !== done.appliedRevision) void refreshJourney()
-          } else {
-            const committed: PlanSelection = {
-              ...selection,
-              baseRevision: derivedBaseRevision,
-              appliedRevision: finalRevision,
-              canReplace,
-              addedStops: selection.addedStops + done.addedStops,
-            }
-            await saveSelectionOrQueue(
-              messageId,
-              group.groupId,
-              committed,
-              directIds.length
-                ? {
-                    ...selection,
-                    optionId: directIds[0],
-                    optionIds: directIds,
-                  }
-                : (prev ?? null),
-              lifetime
-            )
-          }
-        } else if (done && group.kind === "constraint_chips") {
-          // Preference chips steer the next turn and do not require a journey write.
-          if (done.selectionCommitted) {
-            setPendingSave(journeyId, key, null)
-            setUnsavedSelection(key, null)
-            select(
-              key,
-              done.committedSelection !== undefined
-                ? done.committedSelection
-                : {
-                    ...selection,
-                    appliedRevision: null,
-                    canReplace: false,
-                    addedStops: 0,
-                  }
-            )
-          } else {
-            const committed: PlanSelection = {
-              ...selection,
-              appliedRevision: null,
-              canReplace: false,
-              addedStops: 0,
-            }
-            await saveSelectionOrQueue(
-              messageId,
-              group.groupId,
-              committed,
-              prev ?? null,
-              lifetime
-            )
-          }
-        } else if (directIds.length) {
-          select(key, {
-            ...selection,
-            optionId: directIds[0],
-            optionIds: directIds,
-          })
+            done.appliedRevision !== null &&
+            done.revision !== done.appliedRevision
+          )
+            void refreshJourney()
+        } else if (
+          done &&
+          (done.appliedRevision !== null || group.kind === "constraint_chips")
+        ) {
+          // An older stream may end without a receipt. Ask the server for the
+          // persisted group; never infer an undo range from streamed revisions.
+          await saveSelectionOrQueue(
+            messageId,
+            group.groupId,
+            { ...pending, appliedRevision: done.appliedRevision },
+            confirmed,
+            lifetime
+          )
         } else {
-          select(key, prev ?? null)
+          select(key, confirmed)
         }
       }
     } catch (cause) {
@@ -714,14 +588,13 @@ export function createPlanningSession(
       if (
         adopting ||
         phase !== "ready" ||
-        !selected?.canReplace ||
-        selected.appliedRevision !== revision
+        !canReplaceSelection(selected, revision)
       )
         return
       const lifetime = generation
       state.setState({ adopting: true, error: null })
       try {
-        await edits.apply(
+        const result = await edits.apply(
           revision,
           [],
           adoptKey(
@@ -742,12 +615,13 @@ export function createPlanningSession(
           }
         )
         if (lifetime !== generation) return
-        addedEventIdsByKey.delete(key)
         setPendingSave(journeyId, key, null)
         setUnsavedSelection(key, null)
-        select(key, null)
+        select(key, result.committedSelection)
         state.setState(({ addedStopsCount }) => ({
-          addedStopsCount: Math.max(0, addedStopsCount - selected.addedStops),
+          addedStopsCount:
+            Math.max(0, addedStopsCount - selected.addedStops) +
+            (result.committedSelection?.addedStops ?? 0),
           mapPreview: null,
         }))
       } catch (cause) {
@@ -772,7 +646,6 @@ export function createPlanningSession(
       try {
         await api.clear(journeyId, request.signal)
         if (active === request) {
-          addedEventIdsByKey.clear()
           clearAllPendingSaves(journeyId)
           state.setState({
             ...initial,

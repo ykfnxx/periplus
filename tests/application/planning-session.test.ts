@@ -169,6 +169,27 @@ it("retains streamed options and completed steps without reloading on mode switc
   })
 })
 
+function receipt(
+  revision: number,
+  baseRevision: number,
+  optionIds: string[],
+  addedStops = optionIds.length
+) {
+  return {
+    revision,
+    committedSelection: optionIds.length
+      ? {
+          optionId: optionIds[0],
+          optionIds,
+          baseRevision,
+          appliedRevision: revision,
+          addedStops,
+          canReplace: true,
+        }
+      : null,
+  }
+}
+
 it("applies multiple places once, atomically switches via their original base and protects subsequent edits", async () => {
   const session = createPlanningSession(
     "j",
@@ -194,9 +215,9 @@ it("applies multiple places once, atomically switches via their original base an
   const key = optionGroupKey("m", "route")
   const apply = vi
     .fn()
-    .mockResolvedValueOnce(5)
-    .mockResolvedValueOnce(6)
-    .mockResolvedValueOnce(7)
+    .mockResolvedValueOnce(receipt(5, 4, ["A", "B"]))
+    .mockResolvedValueOnce(receipt(6, 4, ["C"]))
+    .mockResolvedValueOnce(receipt(7, 4, []))
   await session.load()
   await session.adopt("m", places, ["A", "B"], 4, { apply })
   expect(apply.mock.calls[0][1]).toHaveLength(2)
@@ -218,7 +239,7 @@ it("applies multiple places once, atomically switches via their original base an
     planningSelection: {
       messageId: "m",
       groupId: "route",
-      selection: { optionId: "C", optionIds: ["C"], baseRevision: 4 },
+      selection: { optionId: "C", optionIds: ["C"] },
     },
   })
   expect(session.state.getState()).toMatchObject({
@@ -375,9 +396,9 @@ it("scopes identical groupIds independently per assistant message", async () => 
   )
   const apply = vi
     .fn()
-    .mockResolvedValueOnce(2)
-    .mockResolvedValueOnce(3)
-    .mockResolvedValueOnce(4)
+    .mockResolvedValueOnce(receipt(2, 1, ["kiyomizu"]))
+    .mockResolvedValueOnce(receipt(3, 2, ["nishiki"]))
+    .mockResolvedValueOnce(receipt(4, 2, []))
   await session.load()
   expect(session.state.getState().pendingOptionsCount).toBe(2)
   await session.adopt("m1", group1, ["kiyomizu"], 1, { apply })
@@ -468,9 +489,9 @@ it("preserves the previous selection when atomic replacement fails and retries w
   const key = optionGroupKey("m1", "daily-routes")
   const apply = vi
     .fn()
-    .mockResolvedValueOnce(2)
+    .mockResolvedValueOnce(receipt(2, 1, ["kiyomizu"]))
     .mockRejectedValueOnce(new Error("服务暂时不可用（503）"))
-    .mockResolvedValueOnce(3)
+    .mockResolvedValueOnce(receipt(3, 1, ["togetsukyo"]))
   await session.load()
   await session.adopt("m1", group, ["kiyomizu"], 1, { apply })
   await session.adopt("m1", group, ["togetsukyo"], 2, { apply })
@@ -494,7 +515,7 @@ it("preserves the previous selection when atomic replacement fails and retries w
 })
 
 it("allows retrying prompt-only route cards when done has appliedRevision=null while keeping constraint chips selected", async () => {
-  const saveSelection = vi.fn().mockResolvedValue(undefined)
+  const saveSelection = vi.fn(async (_id, input) => input.selection)
   const routeGroup: PlanningOptionGroup = {
     kind: "route_bundle",
     groupId: "route",
@@ -532,6 +553,9 @@ it("allows retrying prompt-only route cards when done has appliedRevision=null w
           content: applied ? "已写入" : "未写入",
           appliedRevision: applied,
           revision: applied ?? 1,
+          committedSelection: applied
+            ? receipt(2, 1, ["r1"]).committedSelection
+            : null,
         })
         return
       }
@@ -589,11 +613,7 @@ it("allows retrying prompt-only route cards when done has appliedRevision=null w
     optionId: "r1",
     appliedRevision: 2,
   })
-  expect(saveSelection).toHaveBeenCalledWith("j", {
-    messageId: "m-route",
-    groupId: "route",
-    selection: expect.objectContaining({ optionId: "r1", appliedRevision: 2 }),
-  })
+  expect(saveSelection).not.toHaveBeenCalled()
 
   // Constraint chips stay selected even when done.appliedRevision is null.
   await session.adopt(
@@ -626,6 +646,7 @@ it("promotes a prompt-only option immediately while its turn is still streaming"
       type: "done",
       content: "已规划",
       messageId: "m2",
+      committedSelection: receipt(3, 2, ["osaka"]).committedSelection,
       appliedRevision: 3,
       revision: 3,
     })
@@ -677,6 +698,14 @@ it("keeps an intervening revision outside the undo range of a prompt-based choic
           content: "已加入",
           revision: 5,
           appliedRevision: 5,
+          committedSelection: {
+            optionId: "a",
+            optionIds: ["a"],
+            appliedRevision: 5,
+            baseRevision: 3,
+            addedStops: 1,
+            canReplace: false,
+          },
         })
       },
     },
@@ -728,7 +757,7 @@ it("keeps local event references distinct in a combined place selection", async 
       ],
     })),
   }
-  const apply = vi.fn().mockResolvedValue(2)
+  const apply = vi.fn().mockResolvedValue(receipt(2, 1, ["a", "b"]))
   await session.adopt("m1", group, ["a", "b"], 1, { apply })
   const ops = apply.mock.calls[0][1]
   expect(ops[0].clientRef).not.toBe(ops[2].clientRef)
@@ -840,7 +869,7 @@ it("keeps an unsaved selection retryable without re-running the Agent when PATCH
   const saveSelection = vi
     .fn()
     .mockRejectedValueOnce(new Error("保存状态失败（503）"))
-    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(receipt(2, 1, ["bamboo"]).committedSelection)
   const session = createPlanningSession(
     "j",
     {
@@ -935,7 +964,7 @@ it("uses the server-committed baseRevision for immediate Undo when adopting from
     vi.fn()
   )
   await session.load()
-  const apply = vi.fn().mockResolvedValue(4)
+  const apply = vi.fn().mockResolvedValue(receipt(4, 2, []))
   // Client believes journey is at rev 1, while collaborator already committed rev 2 on the server.
   await session.adopt("m1", group, ["bamboo"], 1, { apply })
   expect(session.state.getState().selectedOptions[key]).toMatchObject({

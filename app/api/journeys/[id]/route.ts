@@ -1,5 +1,5 @@
 import { assertCacheAccount, resourceResponse } from "@/modules/server/http"
-import { isAdmin } from "@/modules/auth/server/context"
+import { isJourneyManager } from "@/modules/data/journeys/journey-permissions"
 import { prisma } from "@/modules/data/db/prisma"
 import { journeyReadScope } from "@/modules/data/journeys/recording-access"
 import {
@@ -23,8 +23,7 @@ export function GET(
         select: { revision: true, ownerId: true },
       })
       if (!row) throw new RecordingNotFoundError()
-      const role =
-        isAdmin(context) || row.ownerId === context.userId ? "OWNER" : "MEMBER"
+      const role = isJourneyManager(context, row.ownerId) ? "OWNER" : "MEMBER"
       const tag = journeyETag(row.revision, role, context.userId)
       if (
         validator

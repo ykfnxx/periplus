@@ -190,12 +190,20 @@ export const planningSelectionCommitSchema = z
     groupId: z.string().trim().min(1).max(80),
     selection: planningOptionSelectionSchema
       .omit({ appliedRevision: true })
+      .partial({ baseRevision: true, addedStops: true, canReplace: true })
       .nullable(),
   })
   .strict()
 
 export const journeyCommandSchema = z.discriminatedUnion("name", [
   ...singleCommandSchema.options,
+  z
+    .object({
+      name: z.literal("journey.finish"),
+      title: z.string().trim().min(1).max(200),
+      description: z.string().max(10_000),
+    })
+    .strict(),
   z
     .object({
       name: z.literal("journey.batch"),
@@ -229,6 +237,7 @@ export const journeyMutationSchema = z
 export const journeyMutationResultSchema = z
   .object({
     journey: journeySnapshotSchema,
+    committedSelection: planningOptionSelectionSchema.nullable().optional(),
     eventId: id.optional(),
     refMap: z.record(z.string(), id).optional(),
     replayed: z.boolean(),

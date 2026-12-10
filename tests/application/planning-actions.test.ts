@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { journeyFixture } from "@/tests/fixtures/journey"
+import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { RecordingApiError } from "@/modules/travelogue/ports"
 import type { RecordingApi } from "@/modules/travelogue/ports"
@@ -87,7 +87,14 @@ it("distinguishes true 503, lost-response 503, and collaborator preemption via s
     expect(mutation.expectedRevision).toBe(2)
     expect(mutation.supersedeIdempotencyKey).toBe("key-togetsukyo")
     remote1 = { ...remote1, revision: 3 }
-    return { journey: remote1, replayed: false }
+    return {
+      journey: remote1,
+      replayed: false,
+      committedSelection: {
+        ...mutation.planningSelection.selection,
+        appliedRevision: remote1.revision,
+      },
+    }
   })
   const store1 = createRecordingStore(
     base.id,
@@ -111,7 +118,7 @@ it("distinguishes true 503, lost-response 503, and collaborator preemption via s
     revertToRevision: 1,
     planningSelection: sel("nishiki"),
   })
-  expect(rev1).toBe(3)
+  expect(rev1.revision).toBe(3)
   expect(command1).toHaveBeenCalledTimes(2)
 
   // Case 2: Lost-response 503 (head rev 3 belongs to key-togetsukyo) -> server accepts supersedeIdempotencyKey and commits rev 4.
@@ -128,7 +135,14 @@ it("distinguishes true 503, lost-response 503, and collaborator preemption via s
     expect(headKey2).toBe(mutation.supersedeIdempotencyKey)
     remote2 = { ...remote2, revision: 4 }
     headKey2 = mutation.idempotencyKey
-    return { journey: remote2, replayed: false }
+    return {
+      journey: remote2,
+      replayed: false,
+      committedSelection: {
+        ...mutation.planningSelection.selection,
+        appliedRevision: remote2.revision,
+      },
+    }
   })
   const store2 = createRecordingStore(
     base.id,
@@ -152,7 +166,7 @@ it("distinguishes true 503, lost-response 503, and collaborator preemption via s
     revertToRevision: 1,
     planningSelection: sel("nishiki"),
   })
-  expect(rev2).toBe(4)
+  expect(rev2.revision).toBe(4)
 
   // Case 3: Collaborator committed rev 3 (key-lunch) after 503 -> server returns 409, client reloads rev 3 and keeps collaborator's edit.
   const remote3 = { ...structuredClone(base), revision: 3 }
@@ -189,4 +203,41 @@ it("distinguishes true 503, lost-response 503, and collaborator preemption via s
   expect(get3).toHaveBeenCalledOnce()
   expect(store3.getState().journey?.revision).toBe(3)
   expect(store3.getState().conflict).toBe(false)
+})
+
+
+it("confirms completion with one server command regardless of the number of unvisited stops", async () => {
+  const initial = {
+    ...journeyFixture(),
+    events: Array.from({ length: 101 }, (_, i) => ({
+      ...eventFixture(String(i)),
+      stage: "PLANNED" as const,
+    })),
+  }
+  const command = vi
+    .fn()
+    .mockResolvedValue({
+      journey: { ...initial, status: "COMPLETED", revision: 2, events: [] },
+      replayed: false,
+    })
+  const store = createRecordingStore(
+    initial.id,
+    { command } as unknown as RecordingApi,
+    initial
+  )
+  await createRecordingActions(store).saveJourney(
+    { ...initial, status: "COMPLETED" },
+    1
+  )
+  expect(command.mock.calls.map((call) => call[1])).toEqual([
+    {
+      idempotencyKey: expect.any(String),
+      expectedRevision: 1,
+      command: {
+        name: "journey.finish",
+        title: initial.title,
+        description: initial.description,
+      },
+    },
+  ])
 })
