@@ -699,6 +699,59 @@ async function commitPlanningSelectionInTx(
   })
 }
 
+export interface PlanningSelectionGuard {
+  messageId: string
+  groupId: string
+  expectedAppliedRevision: number | null
+  expectedOptionIds?: string[]
+}
+
+async function assertPlanningSelectionGuardInTx(
+  tx: Tx,
+  context: AuthContext,
+  journeyId: string,
+  guard: PlanningSelectionGuard
+) {
+  const rows = await tx.$queryRaw<
+    Array<{
+      id: string
+      uiSelectionsJson: string | null
+    }>
+  >`
+    SELECT m."id", m."uiSelectionsJson"
+    FROM "PlanningMessage" m
+    JOIN "PlanningSession" s ON s."id" = m."sessionId"
+    WHERE m."id" = ${guard.messageId}
+      AND m."role" = 'assistant'
+      AND s."journeyId" = ${journeyId}
+      AND s."userId" = ${context.userId}
+    FOR UPDATE OF m
+  `
+  const row = rows[0]
+  if (!row) throw new JourneyRevisionConflictError()
+  const current: Record<string, PlanningOptionSelection> = row.uiSelectionsJson
+    ? z
+        .record(z.string(), planningOptionSelectionSchema)
+        .parse(JSON.parse(row.uiSelectionsJson))
+    : {}
+  const existing = current[guard.groupId] ?? null
+  if (guard.expectedAppliedRevision === null) {
+    if (existing?.appliedRevision != null)
+      throw new JourneyRevisionConflictError()
+    return
+  }
+  if (!existing || existing.appliedRevision !== guard.expectedAppliedRevision)
+    throw new JourneyRevisionConflictError()
+  if (
+    guard.expectedOptionIds &&
+    (existing.optionIds.length !== guard.expectedOptionIds.length ||
+      !existing.optionIds.every((item) =>
+        guard.expectedOptionIds!.includes(item)
+      ))
+  )
+    throw new JourneyRevisionConflictError()
+}
+
 export async function mutateJourneyTransaction(
   context: AuthContext,
   id: string,
@@ -714,7 +767,8 @@ export async function mutateJourneyTransaction(
     next: JourneySnapshot,
     now: string,
     command: JourneyCommand
-  ) => Promise<{ eventId?: string; refMap?: Record<string, string> }>
+  ) => Promise<{ eventId?: string; refMap?: Record<string, string> }>,
+  selectionGuard?: PlanningSelectionGuard
 ): Promise<{
   journey: JourneySnapshot
   eventId?: string
@@ -777,6 +831,9 @@ export async function mutateJourneyTransaction(
     )
     if (row.revision !== request.expectedRevision && !supersedingCommittedHead)
       throw new JourneyRevisionConflictError()
+    if (selectionGuard) {
+      await assertPlanningSelectionGuardInTx(tx, context, id, selectionGuard)
+    }
     const effectiveCommand: JourneyCommand =
       supersedingCommittedHead &&
       request.command.name === "journey.batch" &&
