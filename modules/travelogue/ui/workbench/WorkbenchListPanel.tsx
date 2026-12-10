@@ -11,6 +11,7 @@ import WorkbenchSubpageRouter from "./WorkbenchSubpageRouter"
 
 export default function WorkbenchListPanel({
   model,
+  desktop,
   snapshot,
   actions,
   panels,
@@ -24,6 +25,7 @@ export default function WorkbenchListPanel({
   onObscuringTopChange,
 }: {
   model: ReturnType<typeof useWorkbenchModel>
+  desktop: boolean
   snapshot: RecordingSnapshot
   actions: RecordingActions
   panels: RecordingPanels
@@ -119,13 +121,17 @@ export default function WorkbenchListPanel({
           onInspectUploads={model.handleOpenPhotos}
         />
       )}
-      {model.planningSheet && !model.planning && panels.Planning && journey && (
-        <panels.Planning
-          journey={journey}
-          onOpen={() => onMode(true)}
-          onClose={() => onMode(false)}
-        />
-      )}
+      {desktop &&
+        model.planningSheet &&
+        !model.planning &&
+        panels.Planning &&
+        journey && (
+          <panels.Planning
+            journey={journey}
+            onOpen={() => onMode(true)}
+            onClose={() => onMode(false)}
+          />
+        )}
     </ResizableMapPanel>
   )
 }

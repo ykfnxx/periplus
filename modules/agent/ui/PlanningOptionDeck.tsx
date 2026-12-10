@@ -42,10 +42,12 @@ export default function PlanningOptionDeck({
   const reduced = usePrefersReducedMotion()
   const head = selected?.optionId
   const previousHead = useRef(head)
+  const suppressHoverUntil = useRef(0)
   useLayoutEffect(() => {
     if (head === previousHead.current) return
     previousHead.current = head
     if (head && scroller.current) {
+      suppressHoverUntil.current = performance.now() + 380
       scroller.current.scrollLeft = 0
       scroller.current
         .querySelector<HTMLElement>("[data-option]")
@@ -179,7 +181,10 @@ export default function PlanningOptionDeck({
                 aria-pressed={picked}
                 aria-disabled={disabled}
                 className={`journal-card planning-option ${group.kind === "transit_option" ? "journal-card-transit" : group.kind === "place_choice" ? "journal-card-horizontal" : ""}`}
-                onMouseEnter={() => previewCard(option)}
+                onMouseEnter={() => {
+                  if (performance.now() < suppressHoverUntil.current) return
+                  previewCard(option)
+                }}
                 onFocus={() => previewCard(option)}
                 onClick={() => {
                   if (disabled) return

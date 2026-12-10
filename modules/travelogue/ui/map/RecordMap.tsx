@@ -105,6 +105,9 @@ export default function RecordMap({
   const framed = useRef(false)
   const handledFocusId = useRef<number>(focusId)
   const handledRequest = useRef<number | null>(null)
+  const seenRouteAnimateKey = useRef<number>(routeAnimateKey)
+  const pendingPlanFit = useRef(false)
+  const lastFittedPositionKey = useRef("")
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastFocusAtRef = useRef(0)
   const viewportListener = useRef(onViewport)
@@ -485,6 +488,53 @@ export default function RecordMap({
     applyFocus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, positionKey, focusId])
+
+  useEffect(() => {
+    if (!map) return
+    const keyAdvanced = routeAnimateKey > seenRouteAnimateKey.current
+    if (keyAdvanced) {
+      seenRouteAnimateKey.current = routeAnimateKey
+      pendingPlanFit.current = true
+    }
+    if (!pendingPlanFit.current || picking) return
+
+    const all = [
+      ...latest.current.points,
+      ...latest.current.photos.map((photo) => photo.coordinate),
+      ...latest.current.events.flatMap((event) =>
+        eventRouteBounds(event).map(([lng, lat]) => ({ lng, lat }))
+      ),
+    ]
+    if (!all.length) return
+    // Wait for async journey refresh if routeAnimateKey bumped before events changed.
+    if (positionKey === lastFittedPositionKey.current) return
+
+    pendingPlanFit.current = false
+    lastFittedPositionKey.current = positionKey
+    framed.current = true
+    if (typeof map.stop === "function") map.stop()
+    const el = map.getContainer()
+    const padding = buildCameraPadding(
+      latest.current.insets,
+      el.clientWidth,
+      el.clientHeight,
+      {
+        printHeadroom:
+          latest.current.photos.length > 0 || latest.current.points.length > 0,
+      }
+    )
+    const duration = latest.current.reducedMotion ? 0 : 480
+    if (all.length === 1) {
+      map.easeTo({
+        center: [all[0].lng, all[0].lat],
+        zoom: 14.4,
+        padding,
+        duration,
+      })
+    } else {
+      fitMapPoints(map, all, padding, 14, duration)
+    }
+  }, [map, positionKey, routeAnimateKey, picking])
 
   useEffect(() => {
     if (!map || !request || handledRequest.current === request.id) return
