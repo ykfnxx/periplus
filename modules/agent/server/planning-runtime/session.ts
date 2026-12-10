@@ -1,12 +1,14 @@
-import { z } from "zod"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/modules/data/db/prisma"
 import type { AuthContext } from "@/modules/auth/server/types"
-import { getJourneyRevisionSnapshot } from "@/modules/data/journeys/journey-repository"
+import {
+  getJourneyRevisionSnapshot,
+  parseStoredOptionSelectionStates,
+  presentOptionSelections,
+} from "@/modules/data/journeys/journey-repository"
 import { getRecordingJourney } from "@/modules/data/journeys/recording-service"
 import {
   planningOptionGroupSchema,
-  planningOptionSelectionSchema,
   planningOptionSelectionUpdateSchema,
   planningToolStepSchema,
   type PlanningOptionAdoption,
@@ -56,6 +58,7 @@ async function upsertMessageSelectionInTx(
   },
   throwOnMissing: boolean,
   guard?: {
+    expectVersion?: number
     expectAppliedRevision?: number
     expectOptionIds?: string[]
     preserveNewer?: boolean
@@ -102,12 +105,18 @@ async function upsertMessageSelectionInTx(
       )
     return { committed: false, actualSelection: null }
   }
-  const current: Record<string, PlanningOptionSelection> = row.uiSelectionsJson
-    ? z
-        .record(z.string(), planningOptionSelectionSchema)
-        .parse(JSON.parse(row.uiSelectionsJson))
-    : {}
-  const existing = current[input.groupId] ?? null
+  const current = parseStoredOptionSelectionStates(row.uiSelectionsJson)
+  const existingState = current[input.groupId] ?? {
+    version: 0,
+    selection: null,
+  }
+  const existing = existingState.selection
+  if (
+    guard?.expectVersion !== undefined &&
+    existingState.version !== guard.expectVersion
+  ) {
+    return { committed: true, actualSelection: existing }
+  }
   if (guard?.expectAppliedRevision !== undefined) {
     const stillMatches = Boolean(
       existing &&
@@ -128,14 +137,14 @@ async function upsertMessageSelectionInTx(
   ) {
     return { committed: true, actualSelection: existing }
   }
-  if (input.selection) current[input.groupId] = input.selection
-  else delete current[input.groupId]
+  current[input.groupId] = {
+    version: existingState.version + 1,
+    selection: input.selection,
+  }
   await tx.planningMessage.update({
     where: { id: row.id },
     data: {
-      uiSelectionsJson: Object.keys(current).length
-        ? JSON.stringify(current)
-        : null,
+      uiSelectionsJson: JSON.stringify(current),
     },
     select: { id: true },
   })
@@ -144,14 +153,6 @@ async function upsertMessageSelectionInTx(
 
 function parseOptionGroups(raw: string | null) {
   return raw ? planningOptionGroupSchema.array().parse(JSON.parse(raw)) : []
-}
-
-function parseOptionSelections(raw: string | null) {
-  return raw
-    ? z
-        .record(z.string(), planningOptionSelectionSchema)
-        .parse(JSON.parse(raw))
-    : {}
 }
 
 export async function getPlanningSession(
@@ -171,7 +172,7 @@ export async function getPlanningSession(
       ? planningToolStepSchema.array().parse(JSON.parse(message.toolCallsJson))
       : [],
     optionGroups: parseOptionGroups(message.uiOptionsJson),
-    optionSelections: parseOptionSelections(message.uiSelectionsJson),
+    optionSelections: presentOptionSelections(message.uiSelectionsJson),
     appliedRevision: message.appliedRevision,
     createdAt: message.createdAt.toISOString(),
   }))
@@ -249,7 +250,10 @@ export async function runPlanningSession(
     })
     const journey = await getRecordingJourney(context, journeyId)
     let effectiveOptionAdoption:
-      | (PlanningOptionAdoption & { priorAppliedRevision?: number })
+      | (PlanningOptionAdoption & {
+          priorAppliedRevision?: number
+          expectedSelectionVersion?: number
+        })
       | undefined
     if (optionAdoption) {
       const proposal = previous.find(
@@ -261,9 +265,10 @@ export async function runPlanningSession(
         proposal &&
         groups.some((group) => group.groupId === optionAdoption.groupId)
       ) {
-        const persisted = parseOptionSelections(proposal.uiSelectionsJson)[
-          optionAdoption.groupId
-        ]
+        const persistedState = parseStoredOptionSelectionStates(
+          proposal.uiSelectionsJson
+        )[optionAdoption.groupId] ?? { version: 0, selection: null }
+        const persisted = persistedState.selection ?? undefined
         // Return the already-committed adoption when a stale tab clicks the exact same card again.
         if (
           persisted &&
@@ -332,6 +337,7 @@ export async function runPlanningSession(
             baseRevision: persisted.baseRevision,
             replaceFromRevision: persisted.appliedRevision,
             revertToRevision: persisted.baseRevision,
+            expectedSelectionVersion: persistedState.version,
           }
         } else if (
           persisted &&
@@ -347,6 +353,7 @@ export async function runPlanningSession(
             ...optionAdoption,
             baseRevision: persisted.baseRevision,
             priorAppliedRevision: persisted.appliedRevision,
+            expectedSelectionVersion: persistedState.version,
           }
         } else if (persisted && persisted.appliedRevision !== null) {
           throw new PlanningError(
@@ -363,6 +370,7 @@ export async function runPlanningSession(
             optionIds: optionAdoption.optionIds,
             baseRevision: journey.revision,
             requiresWrite: optionAdoption.requiresWrite,
+            expectedSelectionVersion: persistedState.version,
           }
         }
       } else if (
@@ -412,6 +420,7 @@ export async function runPlanningSession(
           !effectiveOptionAdoption.requiresWrite)
     )
     let committedSelection: PlanningOptionSelection | null | undefined
+    let expectedFinalVersion: number | undefined
     let latestJourneyRevision = result.revision
     if (shouldCommitSelection && effectiveOptionAdoption) {
       const appliedRevision = result.appliedRevision
@@ -421,6 +430,10 @@ export async function runPlanningSession(
               (a, b) => a - b
             )
           : []
+      if (effectiveOptionAdoption.expectedSelectionVersion !== undefined) {
+        expectedFinalVersion =
+          effectiveOptionAdoption.expectedSelectionVersion + uniqueWrites.length
+      }
       let actualBaseRevision = journey.revision
       let canReplace = false
       if (appliedRevision !== null && uniqueWrites.length) {
@@ -508,10 +521,18 @@ export async function runPlanningSession(
           false,
           committedSelection.appliedRevision !== null
             ? {
+                ...(expectedFinalVersion !== undefined
+                  ? { expectVersion: expectedFinalVersion }
+                  : {}),
                 expectAppliedRevision: committedSelection.appliedRevision,
                 expectOptionIds: effectiveOptionAdoption.optionIds,
               }
-            : { preserveNewer: true }
+            : {
+                ...(expectedFinalVersion !== undefined
+                  ? { expectVersion: expectedFinalVersion }
+                  : {}),
+                preserveNewer: true,
+              }
         )
         selectionCommitted = update.committed
         if (update.committed) finalSelection = update.actualSelection

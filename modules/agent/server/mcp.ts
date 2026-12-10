@@ -211,12 +211,16 @@ export function createPlanningTools(
   context: AuthContext,
   journeyId: string,
   namespace: string,
-  optionAdoption?: PlanningOptionAdoption & { priorAppliedRevision?: number }
+  optionAdoption?: PlanningOptionAdoption & {
+    priorAppliedRevision?: number
+    expectedSelectionVersion?: number
+  }
 ) {
   const tools: PlanningTool[] = []
   let replacedBase = false
   let firstWriteParentRevision: number | null = null
   let lastWrittenRevision: number | null = null
+  let currentSelectionVersion = optionAdoption?.expectedSelectionVersion
   let contiguousWrites = true
   let totalAddedStops = 0
   function add<I extends z.ZodObject, O extends z.ZodType>(
@@ -367,30 +371,30 @@ export function createPlanningTools(
       // Verify under the journey+message lock that this option group still
       // belongs to the active adoption before committing first or follow-up batches.
       const selectionGuard = optionAdoption
-        ? lastWrittenRevision !== null
-          ? {
-              messageId: optionAdoption.messageId,
-              groupId: optionAdoption.groupId,
-              expectedAppliedRevision: lastWrittenRevision,
-              expectedOptionIds: optionAdoption.optionIds,
-            }
-          : optionAdoption.replaceFromRevision !== undefined
-            ? {
-                messageId: optionAdoption.messageId,
-                groupId: optionAdoption.groupId,
-                expectedAppliedRevision: optionAdoption.replaceFromRevision,
-              }
-            : optionAdoption.priorAppliedRevision !== undefined
+        ? {
+            messageId: optionAdoption.messageId,
+            groupId: optionAdoption.groupId,
+            ...(currentSelectionVersion !== undefined
+              ? { expectedVersion: currentSelectionVersion }
+              : {}),
+            ...(lastWrittenRevision !== null
               ? {
-                  messageId: optionAdoption.messageId,
-                  groupId: optionAdoption.groupId,
-                  expectedAppliedRevision: optionAdoption.priorAppliedRevision,
+                  expectedAppliedRevision: lastWrittenRevision,
+                  expectedOptionIds: optionAdoption.optionIds,
                 }
-              : {
-                  messageId: optionAdoption.messageId,
-                  groupId: optionAdoption.groupId,
-                  expectedAppliedRevision: null,
-                }
+              : optionAdoption.replaceFromRevision !== undefined
+                ? {
+                    expectedAppliedRevision: optionAdoption.replaceFromRevision,
+                  }
+                : optionAdoption.priorAppliedRevision !== undefined
+                  ? {
+                      expectedAppliedRevision:
+                        optionAdoption.priorAppliedRevision,
+                    }
+                  : {
+                      expectedAppliedRevision: null,
+                    }),
+          }
         : undefined
       const result = await mutateRecordingJourney(
         context,
@@ -424,6 +428,8 @@ export function createPlanningTools(
       if (revertToRevision !== undefined) replacedBase = true
       if (firstWriteParentRevision === null)
         firstWriteParentRevision = input.expectedRevision
+      if (currentSelectionVersion !== undefined && !result.replayed)
+        currentSelectionVersion++
       lastWrittenRevision = result.journey.revision
       contiguousWrites = nextContiguous
       totalAddedStops = nextAddedStops

@@ -69,7 +69,10 @@ export interface PlanningTurnInput {
   toolInterceptor?: PlanningToolInterceptor
   maxSteps?: number
   timeoutMs?: number
-  optionAdoption?: PlanningOptionAdoption & { priorAppliedRevision?: number }
+  optionAdoption?: PlanningOptionAdoption & {
+    priorAppliedRevision?: number
+    expectedSelectionVersion?: number
+  }
   onEvent?: (event: PlanningEvent) => void | Promise<void>
 }
 const emptyUsage = {
