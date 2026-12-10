@@ -170,14 +170,41 @@ export const journeyBatchOperationSchema = z.discriminatedUnion("name", [
   }),
 ])
 
+export const planningOptionSelectionSchema = z
+  .object({
+    optionId: z.string().trim().min(1).max(200),
+    optionIds: z.array(z.string().trim().min(1).max(200)).min(1).max(32),
+    baseRevision: z.number().int().positive(),
+    appliedRevision: z.number().int().positive().nullable(),
+    addedStops: z.number().int().nonnegative(),
+    canReplace: z.boolean(),
+  })
+  .strict()
+
+export const planningSelectionCommitSchema = z
+  .object({
+    messageId: z.string().trim().min(1).max(200),
+    groupId: z.string().trim().min(1).max(80),
+    selection: planningOptionSelectionSchema
+      .omit({ appliedRevision: true })
+      .nullable(),
+  })
+  .strict()
+
 export const journeyCommandSchema = z.discriminatedUnion("name", [
   ...singleCommandSchema.options,
   z
     .object({
       name: z.literal("journey.batch"),
-      operations: z.array(journeyBatchOperationSchema).min(1).max(100),
+      operations: z.array(journeyBatchOperationSchema).max(100),
+      revertToRevision: z.number().int().positive().optional(),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (value) =>
+        value.operations.length > 0 || value.revertToRevision !== undefined,
+      "At least one operation or revertToRevision is required"
+    ),
   z
     .object({
       name: z.literal("journey.revert"),
@@ -191,6 +218,7 @@ export const journeyMutationSchema = z
     expectedRevision: z.number().int().nonnegative(),
     idempotencyKey: id,
     command: journeyCommandSchema,
+    planningSelection: planningSelectionCommitSchema.optional(),
   })
   .strict()
 
@@ -203,6 +231,12 @@ export const journeyMutationResultSchema = z
   })
   .strict()
 
+export type PlanningOptionSelection = z.infer<
+  typeof planningOptionSelectionSchema
+>
+export type PlanningSelectionCommit = z.infer<
+  typeof planningSelectionCommitSchema
+>
 export type JourneyCommand = z.infer<typeof journeyCommandSchema>
 export type JourneyMutation = z.infer<typeof journeyMutationSchema>
 export type JourneyMutationResult = z.infer<typeof journeyMutationResultSchema>

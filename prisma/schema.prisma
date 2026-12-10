@@ -521,15 +521,16 @@ model PlanningSession {
 }
 
 model PlanningMessage {
-  id              String          @id @default(uuid())
-  sessionId       String
-  role            String
-  content         String
-  toolCallsJson   String?
-  uiOptionsJson   String?
-  appliedRevision Int?
-  createdAt       DateTime        @default(now())
-  session         PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id               String          @id @default(uuid())
+  sessionId        String
+  role             String
+  content          String
+  toolCallsJson    String?
+  uiOptionsJson    String?
+  uiSelectionsJson String?
+  appliedRevision  Int?
+  createdAt        DateTime        @default(now())
+  session          PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
 }

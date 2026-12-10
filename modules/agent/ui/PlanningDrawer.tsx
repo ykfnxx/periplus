@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown, Trash2, Undo2 } from "lucide-react"
 import { useConfirmation } from "@/components/ui/Modal"
-import type {
-  PlanningMapPreview,
-  PlanningMessage,
-  PlanningOptionGroup,
-  PlanningToolStep,
+import {
+  optionGroupKey,
+  type PlanningMapPreview,
+  type PlanningMessage,
+  type PlanningOptionGroup,
+  type PlanningToolStep,
 } from "../planning-contracts"
 import InkSettleText from "./InkSettleText"
 import PlanningDockBar from "./PlanningDockBar"
@@ -36,6 +37,7 @@ export default function PlanningDrawer({
   adopting,
   revision,
   canUndo,
+  canUndoSelection = canUndo,
   onEditChoices,
   onAdopt,
   onPreview,
@@ -63,11 +65,17 @@ export default function PlanningDrawer({
   adopting: boolean
   revision: number
   canUndo: boolean
+  canUndoSelection?: boolean
   onEditChoices: (key: string, ids: string[]) => void
-  onAdopt: (group: PlanningOptionGroup, ids: string[], prompt?: string) => void
+  onAdopt: (
+    messageId: string,
+    group: PlanningOptionGroup,
+    ids: string[],
+    prompt?: string
+  ) => void
   onViewItinerary: () => void
   onPreview: (preview: PlanningMapPreview | null) => void
-  onUndoSelection: (groupId: string) => Promise<unknown>
+  onUndoSelection: (messageId: string, groupId: string) => Promise<unknown>
 }) {
   const [undoError, setUndoError] = useState("")
   const scroller = useRef<HTMLDivElement>(null)
@@ -109,8 +117,8 @@ export default function PlanningDrawer({
       </div>
     )
   }
-  function deck(group: PlanningOptionGroup) {
-    const key = group.groupId
+  function deck(messageId: string | null, group: PlanningOptionGroup) {
+    const key = optionGroupKey(messageId ?? "__live__", group.groupId)
     const selected = selectedOptions[key]
     return (
       <div key={key}>
@@ -118,17 +126,20 @@ export default function PlanningDrawer({
           group={group}
           selected={selected}
           choices={choiceDrafts[key]}
-          disabled={!ready}
+          disabled={!ready || !messageId}
           onEdit={(ids) => onEditChoices(key, ids)}
-          onAdopt={(ids, prompt) => onAdopt(group, ids, prompt)}
+          onAdopt={(ids, prompt) =>
+            messageId && onAdopt(messageId, group, ids, prompt)
+          }
           onPreview={onPreview}
         />
-        {selected?.appliedRevision != null &&
+        {messageId &&
+          selected?.appliedRevision != null &&
           changeBar(
-            canUndo &&
+            canUndoSelection &&
               selected.canReplace &&
               selected.appliedRevision === revision
-              ? () => onUndoSelection(key)
+              ? () => onUndoSelection(messageId, group.groupId)
               : undefined
           )}
       </div>
@@ -193,7 +204,7 @@ export default function PlanningDrawer({
                 {message.content}
               </p>
             )}
-            {message.optionGroups?.map(deck)}
+            {message.optionGroups?.map((group) => deck(message.id, group))}
             {message.appliedRevision !== null &&
               !Object.values(selectedOptions).some(
                 (sel) => sel.appliedRevision === message.appliedRevision
@@ -215,7 +226,7 @@ export default function PlanningDrawer({
             className="break-words whitespace-pre-wrap"
           />
         )}
-        {liveOptionGroups.map(deck)}
+        {liveOptionGroups.map((group) => deck(null, group))}
         {(error || undoError) && (
           <p role="alert" className="text-walnut">
             {error || undoError}

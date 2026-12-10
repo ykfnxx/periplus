@@ -9,7 +9,7 @@ import type {
 } from "@/modules/agent/planning-contracts"
 import { fitMapPoints } from "@/lib/map"
 import { periplusColors } from "@/lib/ui/map-theme"
-import { buildCameraPadding } from "./camera"
+import { buildCameraPadding, clampPadding } from "./camera"
 import type { RecordMapInsets } from "./types"
 
 const PREVIEW_SOURCE = "planning-option-preview"
@@ -41,6 +41,36 @@ function previewColor(tone: PlanningMapPreview["tone"]) {
   return tone === "transit"
     ? periplusColors.journalTransitAccent
     : periplusColors.journalAmber
+}
+
+function isPreviewVisible(
+  map: Map,
+  coords: [number, number][],
+  insets: RecordMapInsets,
+  width: number,
+  height: number
+) {
+  if (typeof map.project === "function" && width > 0 && height > 0) {
+    const safe = clampPadding(insets, width, height)
+    const visLeft = safe.left ?? 0
+    const visRight = width - (safe.right ?? 0)
+    const visTop = safe.top ?? 0
+    const visBottom = height - (safe.bottom ?? 0)
+    return coords.every(([lng, lat]) => {
+      const point = map.project([lng, lat])
+      return (
+        point.x >= visLeft &&
+        point.x <= visRight &&
+        point.y >= visTop &&
+        point.y <= visBottom
+      )
+    })
+  }
+  if (typeof map.getBounds === "function") {
+    const bounds = map.getBounds()
+    return coords.every(([lng, lat]) => bounds.contains([lng, lat]))
+  }
+  return true
 }
 
 /**
@@ -133,23 +163,20 @@ export function usePlanningPreviewLayer(
     })
 
     let movedCamera = false
-    if (
-      typeof map.getBounds === "function" &&
-      typeof map.getContainer === "function" &&
-      insetsRef.current
-    ) {
-      const bounds = map.getBounds()
-      const offscreen = pointCoords.some(
-        ([lng, lat]) => !bounds.contains([lng, lat])
+    if (typeof map.getContainer === "function" && insetsRef.current) {
+      const el = map.getContainer()
+      const width = el.clientWidth
+      const height = el.clientHeight
+      const visible = isPreviewVisible(
+        map,
+        pointCoords,
+        insetsRef.current,
+        width,
+        height
       )
-      if (offscreen) {
+      if (!visible) {
         movedCamera = true
-        const el = map.getContainer()
-        const padding = buildCameraPadding(
-          insetsRef.current,
-          el.clientWidth,
-          el.clientHeight
-        )
+        const padding = buildCameraPadding(insetsRef.current, width, height)
         fitMapPoints(
           map,
           pointCoords.map(([lng, lat]) => ({ lng, lat })),

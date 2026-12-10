@@ -1,26 +1,31 @@
-import type {
-  PlanningOptionGroup,
-  PlanningOptionOperations,
+import {
+  optionGroupKey,
+  type PlanningMessage,
+  type PlanningOptionGroup,
+  type PlanningOptionOperations,
+  type PlanningOptionSelection,
 } from "../planning-contracts"
 
-export interface PlanSelection {
-  optionId: string
-  optionIds: string[]
-  baseRevision: number
-  appliedRevision: number | null
-  addedStops: number
-  canReplace: boolean
+export type PlanSelection = PlanningOptionSelection
+
+export function selectionsFromMessages(messages: PlanningMessage[]) {
+  const selected: Record<string, PlanSelection> = Object.create(null)
+  for (const message of messages) {
+    if (!message.optionSelections) continue
+    for (const [groupId, selection] of Object.entries(
+      message.optionSelections
+    )) {
+      selected[optionGroupKey(message.id, groupId)] = selection
+    }
+  }
+  return selected
 }
 
 export function countPending(
-  groups: PlanningOptionGroup[],
+  keys: string[],
   selected: Record<string, PlanSelection>
 ) {
-  return new Set(
-    groups
-      .filter((group) => !selected[group.groupId])
-      .map((group) => group.groupId)
-  ).size
+  return new Set(keys.filter((key) => !selected[key])).size
 }
 
 export function adoptionInput(

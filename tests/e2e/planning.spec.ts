@@ -1,27 +1,47 @@
 import { randomUUID } from "node:crypto"
-import { test, expect } from "@playwright/test"
+import { test, expect, type APIRequestContext } from "@playwright/test"
+import { prisma } from "@/modules/data/db/prisma"
 import { registrationCode } from "@/tests/fixtures/registration"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import type {
   PlanningEvent,
   PlanningMessage,
+  PlanningOptionGroup,
 } from "@/modules/agent/planning-contracts"
+
+async function signUpUser(
+  request: APIRequestContext,
+  baseURL: string,
+  name: string,
+  prefix: string
+) {
+  const email = `${prefix}-${randomUUID()}@example.test`
+  const password = randomUUID()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await request.post("/api/auth/sign-up/email", {
+      headers: { "x-invite-code": await registrationCode(), Origin: baseURL },
+      data: { name, email, password },
+    })
+    if (response.status() === 429 && attempt === 0) {
+      const retryAfter = Number(response.headers()["retry-after"] ?? 11)
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(12_000, (retryAfter + 1) * 1000))
+      )
+      continue
+    }
+    expect(response.ok()).toBe(true)
+    const payload = (await response.json()) as { user: { id: string } }
+    return { userId: payload.user.id, email }
+  }
+  throw new Error("Sign-up did not succeed after rate-limit retry")
+}
 
 test("plans in the workbench, undoes one adjustment and compares the original route after arrival", async ({
   page,
   baseURL,
   isMobile,
 }) => {
-  await page.waitForTimeout(11_000)
-  const signup = await page.request.post("/api/auth/sign-up/email", {
-    headers: { "x-invite-code": await registrationCode(), Origin: baseURL! },
-    data: {
-      name: "规划作者",
-      email: `plan-${randomUUID()}@example.test`,
-      password: randomUUID(),
-    },
-  })
-  expect(signup.ok()).toBe(true)
+  await signUpUser(page.request, baseURL!, "规划作者", "plan")
   await page.route("https://tiles.openfreemap.org/styles/positron", (route) =>
     route.fulfill({
       json: {
@@ -58,7 +78,24 @@ test("plans in the workbench, undoes one adjustment and compares the original ro
       /\/plan\/session$/,
       ""
     )
-    if (route.request().method() === "DELETE") history = []
+    const method = route.request().method()
+    if (method === "DELETE") history = []
+    if (method === "PATCH") {
+      const payload = route.request().postDataJSON() as {
+        messageId: string
+        groupId: string
+        selection: NonNullable<PlanningMessage["optionSelections"]>[string] | null
+      }
+      const target = history.find((item) => item.id === payload.messageId)
+      if (target) {
+        const next = { ...(target.optionSelections ?? {}) }
+        if (payload.selection) next[payload.groupId] = payload.selection
+        else delete next[payload.groupId]
+        target.optionSelections = next
+      }
+      await route.fulfill({ json: payload })
+      return
+    }
     await route.fulfill({
       json: {
         journeyId: base.split("/").at(-1),
@@ -300,15 +337,7 @@ test("supports GenUI swipeable option cards, head promotion, switching, Codex tr
   const pageErrors: string[] = []
   page.on("pageerror", (error) => pageErrors.push(error.message))
 
-  const signup = await page.request.post("/api/auth/sign-up/email", {
-    headers: { "x-invite-code": await registrationCode(), Origin: baseURL! },
-    data: {
-      name: "工作台作者",
-      email: `workbench-${randomUUID()}@example.test`,
-      password: randomUUID(),
-    },
-  })
-  expect(signup.ok()).toBe(true)
+  await signUpUser(page.request, baseURL!, "工作台作者", "workbench")
 
   await page.route("https://tiles.openfreemap.org/styles/positron", (route) =>
     route.fulfill({
@@ -484,7 +513,24 @@ test("supports GenUI swipeable option cards, head promotion, switching, Codex tr
       /\/plan\/session$/,
       ""
     )
-    if (route.request().method() === "DELETE") history = []
+    const method = route.request().method()
+    if (method === "DELETE") history = []
+    if (method === "PATCH") {
+      const payload = route.request().postDataJSON() as {
+        messageId: string
+        groupId: string
+        selection: NonNullable<PlanningMessage["optionSelections"]>[string] | null
+      }
+      const target = history.find((item) => item.id === payload.messageId)
+      if (target) {
+        const next = { ...(target.optionSelections ?? {}) }
+        if (payload.selection) next[payload.groupId] = payload.selection
+        else delete next[payload.groupId]
+        target.optionSelections = next
+      }
+      await route.fulfill({ json: payload })
+      return
+    }
     await route.fulfill({
       json: {
         journeyId: base.split("/").at(-1),
@@ -704,5 +750,459 @@ test("supports GenUI swipeable option cards, head promotion, switching, Codex tr
   // Undo restores the empty journey.
   await drawer.getByRole("button", { name: "撤销本次调整" }).click()
   await expect.poll(async () => (await read()).events.length).toBe(0)
+  expect(pageErrors).toEqual([])
+})
+
+test("persists option selections across reload, isolates duplicate groupIds, keeps old plan on 503, retries unwritten cards, supports collaborators, and reframes hidden mobile previews", async ({
+  page,
+  browser,
+  baseURL,
+  isMobile,
+}) => {
+  const pageErrors: string[] = []
+  page.on("pageerror", (error) => pageErrors.push(error.message))
+
+  const mockMapTiles = async (target: typeof page) => {
+    await target.route(
+      "https://tiles.openfreemap.org/styles/positron",
+      (route) =>
+        route.fulfill({
+          json: {
+            version: 8,
+            sources: {
+              openmaptiles: {
+                type: "vector",
+                tiles: [
+                  "https://tiles.openfreemap.org/test-tiles/{z}/{x}/{y}.pbf",
+                ],
+              },
+            },
+            layers: [{ id: "background", type: "background" }],
+          },
+        })
+    )
+    await target.route("https://tiles.openfreemap.org/test-tiles/**", (route) =>
+      route.fulfill({
+        contentType: "application/x-protobuf",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: Buffer.alloc(0),
+      })
+    )
+  }
+
+  await mockMapTiles(page)
+  const owner = await signUpUser(page.request, baseURL!, "复核作者", "review")
+  const created = await page.request.post("/api/journeys", {
+    data: { title: "京都实页复核", idempotencyKey: randomUUID() },
+  })
+  expect(created.ok()).toBe(true)
+  const journey = ((await created.json()) as { journey: JourneySnapshot })
+    .journey
+  const base = `/api/journeys/${journey.id}`
+  const read = async (): Promise<JourneySnapshot> =>
+    (await page.request.get(base)).json()
+
+  const stopOption = (
+    id: string,
+    title: string,
+    date: string,
+    lat: number,
+    lng: number
+  ) => ({
+    id,
+    title,
+    stops: [title],
+    adoptPrompt: `采用${title}`,
+    preview: {
+      tone: "route" as const,
+      points: [{ label: title, lat, lng }],
+    },
+    operations: [
+      {
+        name: "event.add" as const,
+        afterEventId: null,
+        content: {
+          category: "VISIT" as const,
+          title,
+          date,
+          location: {
+            name: title,
+            address: null,
+            coordinates: { lat, lng, coordinateSystem: "WGS84" as const },
+          },
+        },
+      },
+    ],
+  })
+
+  const day1Group: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      stopOption("kiyomizu", "清水寺", "2026-12-10", 34.9949, 135.785),
+      stopOption("togetsukyo", "渡月桥", "2026-12-10", 35.0128, 135.6777),
+    ],
+  }
+  const day2Group: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      stopOption("nishiki", "锦市场", "2026-12-11", 35.005, 135.7649),
+      // Same coordinate as Kiyomizu-dera to exercise reframing when that point is pushed behind the mobile sheet.
+      stopOption("fushimi", "伏见稻荷", "2026-12-11", 34.9949, 135.785),
+    ],
+  }
+  const promptRouteGroup: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "agent-route",
+    options: [
+      {
+        id: "bamboo",
+        title: "岚山竹林",
+        stops: ["岚山竹林"],
+        adoptPrompt: "加入岚山竹林",
+      },
+    ],
+  }
+  const prefsGroup: PlanningOptionGroup = {
+    kind: "constraint_chips",
+    groupId: "prefs",
+    groups: [
+      { id: "pace", label: "节奏", chips: [{ id: "slow", label: "慢游" }] },
+    ],
+  }
+
+  const now = Date.now()
+  const session = await prisma.planningSession.create({
+    data: {
+      journeyId: journey.id,
+      userId: owner.userId,
+    },
+  })
+  const [m1, m2, m3] = await Promise.all([
+    prisma.planningMessage.create({
+      data: {
+        sessionId: session.id,
+        role: "assistant",
+        content: "第一天备选",
+        toolCallsJson: "[]",
+        uiOptionsJson: JSON.stringify([day1Group]),
+        createdAt: new Date(now + 1),
+      },
+    }),
+    prisma.planningMessage.create({
+      data: {
+        sessionId: session.id,
+        role: "assistant",
+        content: "第二天备选",
+        toolCallsJson: "[]",
+        uiOptionsJson: JSON.stringify([day2Group]),
+        createdAt: new Date(now + 2),
+      },
+    }),
+    prisma.planningMessage.create({
+      data: {
+        sessionId: session.id,
+        role: "assistant",
+        content: "补充安排",
+        toolCallsJson: "[]",
+        uiOptionsJson: JSON.stringify([promptRouteGroup, prefsGroup]),
+        createdAt: new Date(now + 3),
+      },
+    }),
+  ])
+  expect(m1.id && m2.id && m3.id).toBeTruthy()
+
+  // Intercept only POST /plan/messages for the unwritten-card retry and preference chip assertions.
+  let promptRouteAttempts = 0
+  await page.route(`**${base}/plan/messages`, async (route) => {
+    const body = route.request().postDataJSON() as { message: string }
+    const current = await read()
+    let appliedRevision: number | null = null
+    if (body.message === "加入岚山竹林") {
+      promptRouteAttempts++
+      if (promptRouteAttempts === 2) {
+        const write = await page.request.post(`${base}/commands`, {
+          data: {
+            expectedRevision: current.revision,
+            idempotencyKey: randomUUID(),
+            command: {
+              name: "journey.batch",
+              operations: [
+                {
+                  name: "event.add",
+                  afterEventId: null,
+                  content: {
+                    category: "VISIT",
+                    title: "岚山竹林",
+                    date: "2026-12-12",
+                  },
+                },
+              ],
+            },
+          },
+        })
+        expect(write.ok()).toBe(true)
+        appliedRevision = ((await write.json()) as { journey: JourneySnapshot })
+          .journey.revision
+      }
+    }
+    const reply = await prisma.planningMessage.create({
+      data: {
+        sessionId: session.id,
+        role: "assistant",
+        content: appliedRevision ? "已加入岚山竹林。" : "请先确认后再写入。",
+        toolCallsJson: "[]",
+        appliedRevision,
+        createdAt: new Date(Date.now() + 100),
+      },
+    })
+    const events: PlanningEvent[] = [
+      ...(appliedRevision
+        ? [
+            {
+              type: "journey_updated" as const,
+              revision: appliedRevision,
+              appliedRevision,
+            },
+          ]
+        : []),
+      {
+        type: "done",
+        messageId: reply.id,
+        content: reply.content,
+        appliedRevision,
+        revision: appliedRevision ?? current.revision,
+      },
+    ]
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: events
+        .map(
+          ({ type, ...data }) =>
+            `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`
+        )
+        .join(""),
+    })
+  })
+
+  await page.goto(`/journeys/${journey.id}`)
+  await page.getByRole("button", { name: "规划", exact: true }).click()
+  const drawer = page.getByRole("region", { name: "路线规划" })
+
+  // 1. Adopt Kiyomizu-dera, reload page, verify persisted selection + Undo and idempotent re-click.
+  await drawer.locator('[data-option="kiyomizu"]').click()
+  await expect.poll(async () => (await read()).revision).toBe(2)
+  await expect(
+    drawer.getByRole("button", { name: "撤销本次调整" })
+  ).toBeVisible()
+
+  await page.reload()
+  await page.getByRole("button", { name: "规划", exact: true }).click()
+  await expect(drawer.locator('[data-option="kiyomizu"]')).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await expect(
+    drawer.getByRole("button", { name: "撤销本次调整" })
+  ).toBeVisible()
+  await drawer.locator('[data-option="kiyomizu"]').click()
+  const afterReclick = await read()
+  expect(afterReclick.revision).toBe(2)
+  expect(afterReclick.events.map((e) => e.title)).toEqual(["清水寺"])
+
+  // 6. On mobile 390x664, pan Kiyomizu-dera behind the half-screen drawer, then focus a card at the same coordinate.
+  if (isMobile) {
+    const marker = page.getByRole("button", { name: "地图地点：清水寺" })
+    await expect(marker).toBeVisible()
+    const sheet = page.getByRole("region", { name: "旅程面板" })
+    const sheetBox = (await sheet.boundingBox())!
+    const viewport = page.viewportSize()!
+    await expect
+      .poll(async () => {
+        const box = await marker.boundingBox()
+        return Boolean(box && box.y + box.height < sheetBox.y)
+      })
+      .toBe(true)
+    const startBox = (await marker.boundingBox())!
+    // Drag the map canvas downward so the coordinate (anchor=bottom, box.y + box.height) moves inside the canvas (< viewport.height) but completely behind the drawer (>= sheetBox.y).
+    await page.mouse.move(viewport.width / 2, 60)
+    await page.mouse.down()
+    await page.mouse.move(viewport.width / 2, 285, { steps: 12 })
+    await page.mouse.up()
+    await expect
+      .poll(async () => {
+        const box = await marker.boundingBox()
+        const anchorY = box ? box.y + box.height : 0
+        return Boolean(
+          box &&
+            anchorY > startBox.y + startBox.height + 100 &&
+            box.y >= sheetBox.y - 2 &&
+            anchorY < viewport.height
+        )
+      })
+      .toBe(true)
+    await drawer.locator('[data-option="fushimi"]').focus()
+    await expect
+      .poll(async () => {
+        const box = await marker.boundingBox()
+        const anchorY = box ? box.y + box.height : 0
+        return Boolean(box && anchorY >= 68 && anchorY < sheetBox.y)
+      })
+      .toBe(true)
+  }
+
+  // 2. Adopt Nishiki Market in message 2 (same groupId "daily-routes") -> Kiyomizu-dera stays intact.
+  await drawer.locator('[data-option="nishiki"]').click()
+  await expect
+    .poll(async () => (await read()).events.map((e) => e.title))
+    .toEqual(["锦市场", "清水寺"])
+  expect((await read()).revision).toBe(3)
+
+  // 3. Inject 503 once when replacing Nishiki Market with Fushimi Inari -> old selection and itinerary stay intact; retry succeeds.
+  let failOnce = true
+  const commandInterceptor = async (
+    route: Parameters<Parameters<typeof page.route>[1]>[0]
+  ) => {
+    if (failOnce && route.request().method() === "POST") {
+      failOnce = false
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "服务暂时不可用" }),
+      })
+      return
+    }
+    await route.continue()
+  }
+  await page.route(`**${base}/commands`, commandInterceptor)
+  await drawer.locator('[data-option="fushimi"]').click()
+  await expect(drawer.getByRole("alert")).toContainText("服务暂时不可用")
+  const after503 = await read()
+  expect(after503.revision).toBe(3)
+  expect(after503.events.map((e) => e.title)).toEqual(["锦市场", "清水寺"])
+  await expect(drawer.locator('[data-option="nishiki"]')).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await expect(
+    drawer.getByRole("button", { name: "撤销本次调整" })
+  ).toBeVisible()
+
+  await drawer.locator('[data-option="fushimi"]').click()
+  await expect
+    .poll(async () => (await read()).events.map((e) => e.title))
+    .toEqual(["伏见稻荷", "清水寺"])
+  expect((await read()).revision).toBe(4)
+  await page.unroute(`**${base}/commands`, commandInterceptor)
+
+  // 4. Prompt-only route card that finishes with appliedRevision=null stays unselected and retries cleanly; constraint chips stay selected.
+  const bambooCard = drawer.locator('[data-option="bamboo"]')
+  await bambooCard.click()
+  await expect
+    .poll(() => promptRouteAttempts)
+    .toBe(1)
+  await expect(bambooCard).toHaveAttribute("aria-pressed", "false")
+  expect((await read()).revision).toBe(4)
+
+  await bambooCard.click()
+  await expect
+    .poll(() => promptRouteAttempts)
+    .toBe(2)
+  await expect
+    .poll(async () => (await read()).events.map((e) => e.title))
+    .toContain("岚山竹林")
+  await expect(bambooCard).toHaveAttribute("aria-pressed", "true")
+
+  await drawer.getByRole("button", { name: "慢游", exact: true }).click()
+  const chipSave = page.waitForResponse(
+    (res) =>
+      res.url().endsWith(`${base}/plan/session`) &&
+      res.request().method() === "PATCH" &&
+      res.ok()
+  )
+  await drawer.getByRole("button", { name: "开始规划", exact: true }).click()
+  await chipSave
+  await expect(
+    drawer.getByRole("button", { name: "开始规划", exact: true })
+  ).toBeEnabled()
+  await expect(
+    drawer.getByRole("button", { name: "慢游", exact: true })
+  ).toHaveAttribute("aria-pressed", "true")
+  await page.reload()
+  await page.getByRole("button", { name: "规划", exact: true }).click()
+  await expect(
+    drawer.getByRole("button", { name: "慢游", exact: true })
+  ).toHaveAttribute("aria-pressed", "true")
+
+  // 5. Collaborator (MEMBER) adopts, atomically switches without 403, and undoes while keeping owner events intact.
+  const memberContext = await browser.newContext({
+    baseURL,
+    viewport: page.viewportSize() ?? undefined,
+    isMobile,
+    locale: "zh-CN",
+  })
+  try {
+    const memberPage = await memberContext.newPage()
+    memberPage.on("pageerror", (error) => pageErrors.push(error.message))
+    await mockMapTiles(memberPage)
+    const member = await signUpUser(
+      memberPage.request,
+      baseURL!,
+      "共写成员",
+      "member"
+    )
+    await prisma.journeyMember.create({
+      data: { journeyId: journey.id, userId: member.userId },
+    })
+    const memberGroup: PlanningOptionGroup = {
+      kind: "route_bundle",
+      groupId: "member-routes",
+      options: [
+        stopOption("ginkakuji", "银阁寺", "2026-12-13", 35.027, 135.7982),
+        stopOption("philosopher", "哲学之道", "2026-12-13", 35.0215, 135.7955),
+      ],
+    }
+    const memberSession = await prisma.planningSession.create({
+      data: { journeyId: journey.id, userId: member.userId },
+    })
+    await prisma.planningMessage.create({
+      data: {
+        sessionId: memberSession.id,
+        role: "assistant",
+        content: "成员备选",
+        toolCallsJson: "[]",
+        uiOptionsJson: JSON.stringify([memberGroup]),
+      },
+    })
+    const ownerTitles = (await read()).events.map((e) => e.title)
+    await memberPage.goto(`/journeys/${journey.id}`)
+    await memberPage.getByRole("button", { name: "规划", exact: true }).click()
+    const memberDrawer = memberPage.getByRole("region", { name: "路线规划" })
+
+    await memberDrawer.locator('[data-option="ginkakuji"]').click()
+    await expect
+      .poll(async () => (await read()).events.map((e) => e.title))
+      .toEqual(["银阁寺", ...ownerTitles])
+    await expect(
+      memberDrawer.getByRole("button", { name: "撤销本次调整" })
+    ).toBeVisible()
+
+    // Switch option as MEMBER -> must succeed with no 403 and keep all owner stops intact.
+    await memberDrawer.locator('[data-option="philosopher"]').click()
+    await expect
+      .poll(async () => (await read()).events.map((e) => e.title))
+      .toEqual(["哲学之道", ...ownerTitles])
+    await expect(memberDrawer.getByRole("alert")).toHaveCount(0)
+
+    // Undo as MEMBER -> removes member's stop and preserves owner's stops.
+    await memberDrawer.getByRole("button", { name: "撤销本次调整" }).click()
+    await expect
+      .poll(async () => (await read()).events.map((e) => e.title))
+      .toEqual(ownerTitles)
+  } finally {
+    await memberContext.close()
+  }
+
   expect(pageErrors).toEqual([])
 })

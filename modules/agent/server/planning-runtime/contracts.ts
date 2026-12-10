@@ -1,9 +1,12 @@
 import { z } from "zod"
-export type {
-  PlanningEvent,
-  PlanningMapCoordinate,
-  PlanningOptionGroup,
-  PlanningToolStep,
+export {
+  planningOptionSelectionUpdateSchema,
+  type PlanningEvent,
+  type PlanningMapCoordinate,
+  type PlanningOptionGroup,
+  type PlanningOptionSelection,
+  type PlanningOptionSelectionUpdate,
+  type PlanningToolStep,
 } from "../../planning-contracts"
 
 export const planningMessageInput = z

@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { checkAgentWrite } from "@/modules/agent/server/grants"
 import { createHash, randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
@@ -10,11 +11,14 @@ import {
   journeySnapshotSchema,
   journeyRevisionSchema,
   parseStoredJourneySnapshot,
+  planningOptionSelectionSchema,
   serializeStoredJourneySnapshot,
   stripLegacyPlanningFields,
   type JourneySnapshot,
   type JourneyRevision,
   type JourneyCommand,
+  type PlanningOptionSelection,
+  type PlanningSelectionCommit,
 } from "@/modules/domain/contracts"
 import { weatherInput } from "@/modules/domain/weather-input"
 import { prisma } from "@/modules/data/db/prisma"
@@ -634,6 +638,67 @@ export async function commitJourney(
   }
   return prisma.$transaction(run)
 }
+async function commitPlanningSelectionInTx(
+  tx: Tx,
+  context: AuthContext,
+  journeyId: string,
+  commit: PlanningSelectionCommit,
+  appliedRevision: number
+) {
+  const rows = await tx.$queryRaw<
+    Array<{
+      id: string
+      uiOptionsJson: string | null
+      uiSelectionsJson: string | null
+    }>
+  >`
+    SELECT m."id", m."uiOptionsJson", m."uiSelectionsJson"
+    FROM "PlanningMessage" m
+    JOIN "PlanningSession" s ON s."id" = m."sessionId"
+    WHERE m."id" = ${commit.messageId}
+      AND m."role" = 'assistant'
+      AND s."journeyId" = ${journeyId}
+      AND s."userId" = ${context.userId}
+    FOR UPDATE OF m
+  `
+  const row = rows[0]
+  if (!row) return
+  const rawGroups = row.uiOptionsJson ? JSON.parse(row.uiOptionsJson) : []
+  if (
+    !Array.isArray(rawGroups) ||
+    !rawGroups.some(
+      (group) =>
+        group &&
+        typeof group === "object" &&
+        "groupId" in group &&
+        group.groupId === commit.groupId
+    )
+  )
+    return
+  const current: Record<string, PlanningOptionSelection> = row.uiSelectionsJson
+    ? z
+        .record(z.string(), planningOptionSelectionSchema)
+        .parse(JSON.parse(row.uiSelectionsJson))
+    : {}
+  if (commit.selection) {
+    current[commit.groupId] = {
+      ...commit.selection,
+      appliedRevision,
+    }
+  } else {
+    delete current[commit.groupId]
+  }
+  await tx.planningMessage.update({
+    where: { id: row.id },
+    data: {
+      uiSelectionsJson: Object.keys(current).length
+        ? JSON.stringify(current)
+        : null,
+    },
+    select: { id: true },
+  })
+}
+
 export async function mutateJourneyTransaction(
   context: AuthContext,
   id: string,
@@ -641,6 +706,7 @@ export async function mutateJourneyTransaction(
     expectedRevision: number
     idempotencyKey: string
     command: JourneyCommand
+    planningSelection?: PlanningSelectionCommit
   },
   reduce: (
     tx: Tx,
@@ -735,8 +801,19 @@ export async function mutateJourneyTransaction(
       },
       before,
       parentId,
-      request.command.name === "journey.revert"
+      request.command.name === "journey.revert" ||
+        (request.command.name === "journey.batch" &&
+          request.command.revertToRevision !== undefined)
     )
+    if (request.planningSelection) {
+      await commitPlanningSelectionInTx(
+        tx,
+        context,
+        id,
+        request.planningSelection,
+        saved.revision
+      )
+    }
     return {
       journey: await presentJourney(context, saved, tx),
       ...details,

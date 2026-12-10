@@ -2,18 +2,19 @@ import type {
   PlanningEvent,
   PlanningMessage,
   PlanningOptionOperations,
+  PlanningOptionSelectionUpdate,
+  PlanningSelectionCommit,
 } from "./planning-contracts"
 import type { AgentScope } from "./contracts"
 export interface PlanEdits {
   apply: (
     revision: number,
-    operations: PlanningOptionOperations,
-    key: string
-  ) => Promise<number>
-  revert: (
-    revision: number,
-    targetRevision: number,
-    key: string
+    operations: PlanningOptionOperations | [],
+    key: string,
+    options?: {
+      revertToRevision?: number
+      planningSelection?: PlanningSelectionCommit
+    }
   ) => Promise<number>
 }
 
@@ -29,6 +30,10 @@ export interface PlanningApi {
     receive: (event: PlanningEvent) => void
   ): Promise<void>
   clear(id: string, signal: AbortSignal): Promise<void>
+  saveSelection(
+    id: string,
+    input: PlanningOptionSelectionUpdate
+  ): Promise<void>
 }
 
 export interface AgentAccessApi {

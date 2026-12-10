@@ -1,7 +1,10 @@
 import { expect, it, vi } from "vitest"
 import { createPlanningSession } from "@/modules/agent/application/planning-session"
 import { readPlanningStream } from "@/modules/agent/adapters/planning-api"
-import type { PlanningOptionGroup } from "@/modules/agent/planning-contracts"
+import {
+  optionGroupKey,
+  type PlanningOptionGroup,
+} from "@/modules/agent/planning-contracts"
 import type { PlanningApi } from "@/modules/agent/ports"
 
 it("decodes UTF-8 split inside a character, CRLF frames and heartbeat comments", async () => {
@@ -61,6 +64,7 @@ it("refreshes on committed writes, cancels subsequent output and restores persis
       })
     }),
     clear: vi.fn(),
+    saveSelection: vi.fn(),
   }
   const refresh = vi.fn()
   const session = createPlanningSession("j", api, refresh)
@@ -115,6 +119,7 @@ it("retains streamed options and completed steps without reloading on mode switc
   const api: PlanningApi = {
     history,
     clear: vi.fn(),
+    saveSelection: vi.fn(),
     send: async (_id, _message, _signal, emit) => {
       emit({
         type: "tool_start",
@@ -164,56 +169,449 @@ it("retains streamed options and completed steps without reloading on mode switc
   })
 })
 
-it("applies multiple places once, switches via their original base and protects subsequent edits", async () => {
+it("applies multiple places once, atomically switches via their original base and protects subsequent edits", async () => {
   const session = createPlanningSession(
     "j",
     {
-      history: vi
-        .fn()
-        .mockResolvedValue({
-          messages: [
-            {
-              id: "m",
-              role: "assistant",
-              content: "",
-              appliedRevision: null,
-              optionGroups: [places],
-            },
-          ],
-        }),
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m",
+            role: "assistant",
+            content: "",
+            appliedRevision: null,
+            optionGroups: [places],
+          },
+        ],
+      }),
       send: vi.fn(),
       clear: vi.fn(),
+      saveSelection: vi.fn(),
     },
     vi.fn()
   )
-  const apply = vi.fn().mockResolvedValueOnce(5).mockResolvedValueOnce(7)
-  const revert = vi.fn().mockResolvedValueOnce(6).mockResolvedValueOnce(8)
+  const key = optionGroupKey("m", "route")
+  const apply = vi
+    .fn()
+    .mockResolvedValueOnce(5)
+    .mockResolvedValueOnce(6)
+    .mockResolvedValueOnce(7)
   await session.load()
-  await session.adopt(places, ["A", "B"], 4, { apply, revert })
+  await session.adopt("m", places, ["A", "B"], 4, { apply })
   expect(apply.mock.calls[0][1]).toHaveLength(2)
+  expect(apply.mock.calls[0][3]?.revertToRevision).toBeUndefined()
   expect(session.state.getState()).toMatchObject({
     addedStopsCount: 2,
     routeAnimateKey: 1,
     pendingOptionsCount: 0,
   })
-  await session.adopt(places, ["C"], 6, { apply, revert })
-  expect(revert).not.toHaveBeenCalled()
+  await session.adopt("m", places, ["C"], 6, { apply })
+  expect(apply).toHaveBeenCalledTimes(1)
   expect(session.state.getState().error).toContain("其他修改")
-  await session.adopt(places, ["C"], 5, { apply, revert })
-  expect(revert).toHaveBeenCalledWith(5, 4, expect.any(String))
-  expect(apply.mock.calls[1][0]).toBe(6)
+  await session.adopt("m", places, ["C"], 5, { apply })
+  expect(apply).toHaveBeenCalledTimes(2)
+  expect(apply.mock.calls[1][0]).toBe(5)
+  expect(apply.mock.calls[1][1]).toHaveLength(1)
+  expect(apply.mock.calls[1][3]).toMatchObject({
+    revertToRevision: 4,
+    planningSelection: {
+      messageId: "m",
+      groupId: "route",
+      selection: { optionId: "C", optionIds: ["C"], baseRevision: 4 },
+    },
+  })
   expect(session.state.getState()).toMatchObject({
     addedStopsCount: 1,
     selectedOptions: {
-      route: { optionId: "C", baseRevision: 4, appliedRevision: 7 },
+      [key]: { optionId: "C", baseRevision: 4, appliedRevision: 6 },
     },
   })
-  await session.undoSelection("route", 7, { apply, revert })
-  expect(revert).toHaveBeenLastCalledWith(7, 4, expect.any(String))
+  await session.undoSelection("m", "route", 6, { apply })
+  expect(apply).toHaveBeenCalledTimes(3)
+  expect(apply.mock.calls[2][0]).toBe(6)
+  expect(apply.mock.calls[2][1]).toEqual([])
+  expect(apply.mock.calls[2][3]).toMatchObject({
+    revertToRevision: 4,
+    planningSelection: { messageId: "m", groupId: "route", selection: null },
+  })
   expect(session.state.getState()).toMatchObject({
     pendingOptionsCount: 1,
     addedStopsCount: 0,
     selectedOptions: {},
+  })
+})
+
+it("hydrates persisted selections across reloads and keeps re-clicking the same option idempotent", async () => {
+  const key = optionGroupKey("m1", "daily-routes")
+  const group: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      {
+        id: "kiyomizu",
+        title: "清水寺",
+        stops: ["清水寺"],
+        adoptPrompt: "去清水寺",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "清水寺" },
+          },
+        ],
+      },
+    ],
+  }
+  const session = createPlanningSession(
+    "j",
+    {
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m1",
+            role: "assistant",
+            content: "建议",
+            appliedRevision: null,
+            optionGroups: [group],
+            optionSelections: {
+              "daily-routes": {
+                optionId: "kiyomizu",
+                optionIds: ["kiyomizu"],
+                baseRevision: 1,
+                appliedRevision: 2,
+                addedStops: 1,
+                canReplace: true,
+              },
+            },
+          },
+        ],
+      }),
+      send: vi.fn(),
+      clear: vi.fn(),
+      saveSelection: vi.fn(),
+    },
+    vi.fn()
+  )
+  const apply = vi.fn()
+  await session.load()
+  expect(session.state.getState()).toMatchObject({
+    pendingOptionsCount: 0,
+    selectedOptions: {
+      [key]: { optionId: "kiyomizu", baseRevision: 1, appliedRevision: 2 },
+    },
+  })
+  await session.adopt("m1", group, ["kiyomizu"], 2, { apply })
+  expect(apply).not.toHaveBeenCalled()
+})
+
+it("scopes identical groupIds independently per assistant message", async () => {
+  const group1: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      {
+        id: "kiyomizu",
+        title: "清水寺",
+        stops: ["清水寺"],
+        adoptPrompt: "去清水寺",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "清水寺" },
+          },
+        ],
+      },
+    ],
+  }
+  const group2: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      {
+        id: "nishiki",
+        title: "锦市场",
+        stops: ["锦市场"],
+        adoptPrompt: "去锦市场",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-12", title: "锦市场" },
+          },
+        ],
+      },
+    ],
+  }
+  const session = createPlanningSession(
+    "j",
+    {
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m1",
+            role: "assistant",
+            content: "第一天",
+            appliedRevision: null,
+            optionGroups: [group1],
+          },
+          {
+            id: "m2",
+            role: "assistant",
+            content: "第二天",
+            appliedRevision: null,
+            optionGroups: [group2],
+          },
+        ],
+      }),
+      send: vi.fn(),
+      clear: vi.fn(),
+      saveSelection: vi.fn(),
+    },
+    vi.fn()
+  )
+  const apply = vi
+    .fn()
+    .mockResolvedValueOnce(2)
+    .mockResolvedValueOnce(3)
+    .mockResolvedValueOnce(4)
+  await session.load()
+  expect(session.state.getState().pendingOptionsCount).toBe(2)
+  await session.adopt("m1", group1, ["kiyomizu"], 1, { apply })
+  expect(session.state.getState().pendingOptionsCount).toBe(1)
+  await session.adopt("m2", group2, ["nishiki"], 2, { apply })
+  expect(apply.mock.calls[1][3]?.revertToRevision).toBeUndefined()
+  expect(session.state.getState().pendingOptionsCount).toBe(0)
+  expect(
+    session.state.getState().selectedOptions[
+      optionGroupKey("m1", "daily-routes")
+    ]
+  ).toMatchObject({ optionId: "kiyomizu", appliedRevision: 2 })
+  expect(
+    session.state.getState().selectedOptions[
+      optionGroupKey("m2", "daily-routes")
+    ]
+  ).toMatchObject({ optionId: "nishiki", baseRevision: 2, appliedRevision: 3 })
+
+  await session.undoSelection("m2", "daily-routes", 3, { apply })
+  expect(apply.mock.calls[2][3]).toMatchObject({ revertToRevision: 2 })
+  expect(session.state.getState().pendingOptionsCount).toBe(1)
+  expect(
+    session.state.getState().selectedOptions[
+      optionGroupKey("m1", "daily-routes")
+    ]
+  ).toMatchObject({ optionId: "kiyomizu", appliedRevision: 2 })
+  expect(
+    session.state.getState().selectedOptions[
+      optionGroupKey("m2", "daily-routes")
+    ]
+  ).toBeUndefined()
+})
+
+it("preserves the previous selection when atomic replacement fails and retries with the same key", async () => {
+  const group: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "daily-routes",
+    options: [
+      {
+        id: "kiyomizu",
+        title: "清水寺",
+        stops: ["清水寺"],
+        adoptPrompt: "去清水寺",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "清水寺" },
+          },
+        ],
+      },
+      {
+        id: "togetsukyo",
+        title: "渡月桥",
+        stops: ["渡月桥"],
+        adoptPrompt: "去渡月桥",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-11", title: "渡月桥" },
+          },
+        ],
+      },
+    ],
+  }
+  const session = createPlanningSession(
+    "j",
+    {
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m1",
+            role: "assistant",
+            content: "路线",
+            appliedRevision: null,
+            optionGroups: [group],
+          },
+        ],
+      }),
+      send: vi.fn(),
+      clear: vi.fn(),
+      saveSelection: vi.fn(),
+    },
+    vi.fn()
+  )
+  const key = optionGroupKey("m1", "daily-routes")
+  const apply = vi
+    .fn()
+    .mockResolvedValueOnce(2)
+    .mockRejectedValueOnce(new Error("服务暂时不可用（503）"))
+    .mockResolvedValueOnce(3)
+  await session.load()
+  await session.adopt("m1", group, ["kiyomizu"], 1, { apply })
+  await session.adopt("m1", group, ["togetsukyo"], 2, { apply })
+  expect(session.state.getState()).toMatchObject({
+    error: "服务暂时不可用（503）",
+    addedStopsCount: 1,
+    selectedOptions: {
+      [key]: { optionId: "kiyomizu", baseRevision: 1, appliedRevision: 2 },
+    },
+  })
+  await session.adopt("m1", group, ["togetsukyo"], 2, { apply })
+  expect(apply.mock.calls[1][2]).toBe(apply.mock.calls[2][2])
+  expect(apply.mock.calls[2][3]?.revertToRevision).toBe(1)
+  expect(session.state.getState()).toMatchObject({
+    error: null,
+    addedStopsCount: 1,
+    selectedOptions: {
+      [key]: { optionId: "togetsukyo", baseRevision: 1, appliedRevision: 3 },
+    },
+  })
+})
+
+it("allows retrying prompt-only route cards when done has appliedRevision=null while keeping constraint chips selected", async () => {
+  const saveSelection = vi.fn().mockResolvedValue(undefined)
+  const routeGroup: PlanningOptionGroup = {
+    kind: "route_bundle",
+    groupId: "route",
+    options: [
+      { id: "r1", title: "东山", stops: ["清水寺"], adoptPrompt: "采纳东山" },
+    ],
+  }
+  const chipGroup: PlanningOptionGroup = {
+    kind: "constraint_chips",
+    groupId: "prefs",
+    groups: [
+      { id: "pace", label: "节奏", chips: [{ id: "slow", label: "慢游" }] },
+    ],
+  }
+  let routeCalls = 0
+  const send = vi.fn(
+    async (
+      _id: string,
+      message: string,
+      _signal: AbortSignal,
+      emit: Parameters<PlanningApi["send"]>[3]
+    ) => {
+      if (message === "采纳东山") {
+        routeCalls++
+        const applied = routeCalls === 1 ? null : 2
+        if (applied !== null)
+          emit({
+            type: "journey_updated",
+            revision: applied,
+            appliedRevision: applied,
+          })
+        emit({
+          type: "done",
+          messageId: `reply-${routeCalls}`,
+          content: applied ? "已写入" : "未写入",
+          appliedRevision: applied,
+          revision: applied ?? 1,
+        })
+        return
+      }
+      emit({
+        type: "done",
+        messageId: "reply-chips",
+        content: "已按慢游规划",
+        appliedRevision: null,
+        revision: 1,
+      })
+    }
+  )
+  const session = createPlanningSession(
+    "j",
+    {
+      history: vi.fn().mockResolvedValue({
+        sessionId: "s",
+        messages: [
+          {
+            id: "m-route",
+            role: "assistant",
+            content: "路线",
+            appliedRevision: null,
+            optionGroups: [routeGroup],
+          },
+          {
+            id: "m-chips",
+            role: "assistant",
+            content: "偏好",
+            appliedRevision: null,
+            optionGroups: [chipGroup],
+          },
+        ],
+      }),
+      send,
+      clear: vi.fn(),
+      saveSelection,
+    },
+    vi.fn()
+  )
+  await session.load()
+  const edits = { apply: vi.fn() }
+  const routeKey = optionGroupKey("m-route", "route")
+  const chipKey = optionGroupKey("m-chips", "prefs")
+
+  // First click on prompt-only route finishes with appliedRevision=null -> must stay unselected and retryable.
+  await session.adopt("m-route", routeGroup, ["r1"], 1, edits)
+  expect(session.state.getState().selectedOptions[routeKey]).toBeUndefined()
+  expect(saveSelection).not.toHaveBeenCalled()
+
+  // Second click retries and commits when appliedRevision=2.
+  await session.adopt("m-route", routeGroup, ["r1"], 1, edits)
+  expect(routeCalls).toBe(2)
+  expect(session.state.getState().selectedOptions[routeKey]).toMatchObject({
+    optionId: "r1",
+    appliedRevision: 2,
+  })
+  expect(saveSelection).toHaveBeenCalledWith("j", {
+    messageId: "m-route",
+    groupId: "route",
+    selection: expect.objectContaining({ optionId: "r1", appliedRevision: 2 }),
+  })
+
+  // Constraint chips stay selected even when done.appliedRevision is null.
+  await session.adopt(
+    "m-chips",
+    chipGroup,
+    [JSON.stringify(["pace", "slow"])],
+    2,
+    edits,
+    "慢游"
+  )
+  expect(session.state.getState().selectedOptions[chipKey]).toMatchObject({
+    optionIds: [JSON.stringify(["pace", "slow"])],
+    appliedRevision: null,
+  })
+  expect(saveSelection).toHaveBeenCalledWith("j", {
+    messageId: "m-chips",
+    groupId: "prefs",
+    selection: expect.objectContaining({ appliedRevision: null }),
   })
 })
 
@@ -227,7 +625,7 @@ it("promotes a prompt-only option immediately while its turn is still streaming"
     emit({
       type: "done",
       content: "已规划",
-      messageId: "m",
+      messageId: "m2",
       appliedRevision: 3,
       revision: 3,
     })
@@ -235,15 +633,18 @@ it("promotes a prompt-only option immediately while its turn is still streaming"
   const session = createPlanningSession(
     "j",
     {
-      history: vi.fn().mockResolvedValue({ messages: [] }),
+      history: vi.fn().mockResolvedValue({ sessionId: "s", messages: [] }),
       send,
       clear: vi.fn(),
+      saveSelection: vi.fn(),
     },
     vi.fn()
   )
   await session.load()
-  const edits = { apply: vi.fn(), revert: vi.fn() }
+  const edits = { apply: vi.fn() }
+  const key = optionGroupKey("m1", "place")
   const run = session.adopt(
+    "m1",
     {
       kind: "place_choice",
       groupId: "place",
@@ -253,11 +654,11 @@ it("promotes a prompt-only option immediately while its turn is still streaming"
     2,
     edits
   )
-  expect(session.state.getState().selectedOptions.place.optionId).toBe("osaka")
+  expect(session.state.getState().selectedOptions[key].optionId).toBe("osaka")
   expect(session.state.getState().phase).toBe("sending")
   finish()
   await run
-  expect(session.state.getState().selectedOptions.place.appliedRevision).toBe(3)
+  expect(session.state.getState().selectedOptions[key].appliedRevision).toBe(3)
   expect(edits.apply).not.toHaveBeenCalled()
 })
 
@@ -265,13 +666,14 @@ it("keeps an intervening revision outside the undo range of a prompt-based choic
   const session = createPlanningSession(
     "j",
     {
-      history: vi.fn().mockResolvedValue({ messages: [] }),
+      history: vi.fn().mockResolvedValue({ sessionId: "s", messages: [] }),
       clear: vi.fn(),
+      saveSelection: vi.fn(),
       send: async (_id, _message, _signal, emit) => {
         emit({ type: "journey_updated", revision: 5, appliedRevision: 5 })
         emit({
           type: "done",
-          messageId: "m",
+          messageId: "m2",
           content: "已加入",
           revision: 5,
           appliedRevision: 5,
@@ -281,25 +683,27 @@ it("keeps an intervening revision outside the undo range of a prompt-based choic
     vi.fn()
   )
   await session.load()
-  const edits = { apply: vi.fn(), revert: vi.fn() }
+  const edits = { apply: vi.fn() }
   const group: PlanningOptionGroup = {
     kind: "place_choice",
     groupId: "s",
     options: ["a", "b"].map((id) => ({ id, title: id, adoptPrompt: id })),
   }
-  await session.adopt(group, ["a"], 3, edits)
-  await session.adopt(group, ["b"], 5, edits)
-  await session.undoSelection("s", 5, edits)
-  expect(edits.revert).not.toHaveBeenCalled()
-  expect(session.state.getState().selectedOptions.s.canReplace).toBe(false)
+  const key = optionGroupKey("m1", "s")
+  await session.adopt("m1", group, ["a"], 3, edits)
+  await session.adopt("m1", group, ["b"], 5, edits)
+  await session.undoSelection("m1", "s", 5, edits)
+  expect(edits.apply).not.toHaveBeenCalled()
+  expect(session.state.getState().selectedOptions[key].canReplace).toBe(false)
 })
 
 it("keeps local event references distinct in a combined place selection", async () => {
   const session = createPlanningSession(
     "j",
     {
-      history: vi.fn().mockResolvedValue({ messages: [] }),
+      history: vi.fn().mockResolvedValue({ sessionId: "s", messages: [] }),
       clear: vi.fn(),
+      saveSelection: vi.fn(),
       send: vi.fn(),
     },
     vi.fn()
@@ -325,7 +729,7 @@ it("keeps local event references distinct in a combined place selection", async 
     })),
   }
   const apply = vi.fn().mockResolvedValue(2)
-  await session.adopt(group, ["a", "b"], 1, { apply, revert: vi.fn() })
+  await session.adopt("m1", group, ["a", "b"], 1, { apply })
   const ops = apply.mock.calls[0][1]
   expect(ops[0].clientRef).not.toBe(ops[2].clientRef)
   expect(ops[1].eventId).toBe(ops[0].clientRef)

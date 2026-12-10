@@ -39,19 +39,25 @@ export default function PlanningOptionDeck({
   const drag = useRef<{ x: number; scroll: number } | null>(null)
   const dragged = useRef(false)
   const [index, setIndex] = useState(0)
+  const indexRef = useRef(0)
+  const lastScrollLeft = useRef(0)
   const reduced = usePrefersReducedMotion()
   const head = selected?.optionId
   const previousHead = useRef(head)
-  const suppressHoverUntil = useRef(0)
+  const suppressHover = useRef(false)
   useLayoutEffect(() => {
     if (head === previousHead.current) return
     previousHead.current = head
     if (head && scroller.current) {
-      suppressHoverUntil.current = performance.now() + 380
+      suppressHover.current = true
+      const timer = setTimeout(() => {
+        suppressHover.current = false
+      }, 380)
       scroller.current.scrollLeft = 0
       scroller.current
         .querySelector<HTMLElement>("[data-option]")
         ?.focus({ preventScroll: true })
+      return () => clearTimeout(timer)
     }
   }, [head])
   const chosen = choices ?? selected?.optionIds ?? []
@@ -102,6 +108,8 @@ export default function PlanningOptionDeck({
         }}
         onScroll={(e) => {
           const deck = e.currentTarget
+          if (Math.abs(deck.scrollLeft - lastScrollLeft.current) < 1) return
+          lastScrollLeft.current = deck.scrollLeft
           const origin = (deck.children[0] as HTMLElement).offsetLeft
           const nearest = options.reduce(
             (best, _, i) =>
@@ -119,8 +127,10 @@ export default function PlanningOptionDeck({
                 : best,
             0
           )
+          if (nearest === indexRef.current) return
+          indexRef.current = nearest
           setIndex(nearest)
-          previewCard(options[nearest])
+          if (!suppressHover.current) previewCard(options[nearest])
         }}
         onPointerDown={(e) => {
           dragged.current = false
@@ -182,7 +192,7 @@ export default function PlanningOptionDeck({
                 aria-disabled={disabled}
                 className={`journal-card planning-option ${group.kind === "transit_option" ? "journal-card-transit" : group.kind === "place_choice" ? "journal-card-horizontal" : ""}`}
                 onMouseEnter={() => {
-                  if (performance.now() < suppressHoverUntil.current) return
+                  if (suppressHover.current) return
                   previewCard(option)
                 }}
                 onFocus={() => previewCard(option)}

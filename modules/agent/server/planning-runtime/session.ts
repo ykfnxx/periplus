@@ -1,9 +1,13 @@
+import { z } from "zod"
 import { prisma } from "@/modules/data/db/prisma"
 import type { AuthContext } from "@/modules/auth/server/types"
 import { getRecordingJourney } from "@/modules/data/journeys/recording-service"
 import {
   planningOptionGroupSchema,
+  planningOptionSelectionSchema,
+  planningOptionSelectionUpdateSchema,
   planningToolStepSchema,
+  type PlanningOptionSelection,
 } from "../../planning-contracts"
 import { PlanningError, type PlanningEvent } from "./contracts"
 import {
@@ -58,11 +62,81 @@ export async function getPlanningSession(
             .array()
             .parse(JSON.parse(message.uiOptionsJson))
         : [],
+      optionSelections: message.uiSelectionsJson
+        ? z
+            .record(z.string(), planningOptionSelectionSchema)
+            .parse(JSON.parse(message.uiSelectionsJson))
+        : {},
       appliedRevision: message.appliedRevision,
       createdAt: message.createdAt.toISOString(),
     })),
   }
 }
+export async function savePlanningOptionSelection(
+  context: AuthContext,
+  journeyId: string,
+  rawInput: unknown
+) {
+  const input = planningOptionSelectionUpdateSchema.parse(rawInput)
+  await getRecordingJourney(context, journeyId)
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string
+        uiOptionsJson: string | null
+        uiSelectionsJson: string | null
+      }>
+    >`
+      SELECT m."id", m."uiOptionsJson", m."uiSelectionsJson"
+      FROM "PlanningMessage" m
+      JOIN "PlanningSession" s ON s."id" = m."sessionId"
+      WHERE m."id" = ${input.messageId}
+        AND m."role" = 'assistant'
+        AND s."journeyId" = ${journeyId}
+        AND s."userId" = ${context.userId}
+      FOR UPDATE OF m
+    `
+    const row = rows[0]
+    if (!row)
+      throw new PlanningError(
+        "MESSAGE_NOT_FOUND",
+        "Planning message not found.",
+        404
+      )
+    const optionGroups = row.uiOptionsJson
+      ? planningOptionGroupSchema.array().parse(JSON.parse(row.uiOptionsJson))
+      : []
+    if (!optionGroups.some((group) => group.groupId === input.groupId))
+      throw new PlanningError(
+        "OPTION_GROUP_NOT_FOUND",
+        "Planning option group not found.",
+        404
+      )
+    const current: Record<string, PlanningOptionSelection> =
+      row.uiSelectionsJson
+        ? z
+            .record(z.string(), planningOptionSelectionSchema)
+            .parse(JSON.parse(row.uiSelectionsJson))
+        : {}
+    if (input.selection) current[input.groupId] = input.selection
+    else delete current[input.groupId]
+    await tx.planningMessage.update({
+      where: { id: row.id },
+      data: {
+        uiSelectionsJson: Object.keys(current).length
+          ? JSON.stringify(current)
+          : null,
+      },
+      select: { id: true },
+    })
+    return {
+      messageId: input.messageId,
+      groupId: input.groupId,
+      selection: input.selection,
+    }
+  })
+}
+
 export async function clearPlanningSession(
   context: AuthContext,
   journeyId: string

@@ -3,7 +3,34 @@ import {
   EVENT_CATEGORIES,
   TARGET_TRANSPORT_MODES,
   journeyBatchOperationSchema,
+  planningOptionSelectionSchema,
+  planningSelectionCommitSchema,
+  type PlanningOptionSelection,
+  type PlanningSelectionCommit,
 } from "@/modules/domain/contracts"
+
+export {
+  planningOptionSelectionSchema,
+  planningSelectionCommitSchema,
+  type PlanningOptionSelection,
+  type PlanningSelectionCommit,
+}
+
+export const planningOptionSelectionUpdateSchema = z
+  .object({
+    messageId: z.string().trim().min(1).max(200),
+    groupId: z.string().trim().min(1).max(80),
+    selection: planningOptionSelectionSchema.nullable(),
+  })
+  .strict()
+
+export type PlanningOptionSelectionUpdate = z.infer<
+  typeof planningOptionSelectionUpdateSchema
+>
+
+export function optionGroupKey(messageId: string, groupId: string) {
+  return JSON.stringify([messageId, groupId])
+}
 
 export const planningMapCoordinateSchema = z
   .object({
@@ -202,6 +229,7 @@ export interface PlanningMessage {
   appliedRevision: number | null
   toolCalls?: PlanningToolStep[]
   optionGroups?: PlanningOptionGroup[]
+  optionSelections?: Record<string, PlanningOptionSelection>
 }
 
 export const planningEventSchema = z.discriminatedUnion("type", [

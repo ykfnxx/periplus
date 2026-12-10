@@ -146,6 +146,7 @@ export default function RecordingController({
             session={planner}
             revision={journey.revision}
             canUndo={journey.role === "OWNER" && !store.getState().saving}
+            canUndoSelection={!store.getState().saving}
             onUndo={actions.undo}
             onClose={onClose}
             onOpen={onOpen}

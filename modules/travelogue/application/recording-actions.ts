@@ -7,20 +7,26 @@ export function createRecordingActions(
 ): RecordingActions & { planEdits: PlanEdits } {
   return {
     planEdits: {
-      async apply(revision, operations, key) {
-        const result = await store.getState().mutate((journey) => {
-          if (journey.revision !== revision)
-            throw new Error("行程已有其他修改，请重新规划。")
-          return { name: "journey.batch", operations }
-        }, key)
-        return result.journey.revision
-      },
-      async revert(revision, targetRevision, key) {
-        const result = await store.getState().mutate((journey) => {
-          if (journey.revision !== revision)
-            throw new Error("行程已更新，无法撤销这次调整。")
-          return { name: "journey.revert", targetRevision }
-        }, key)
+      async apply(revision, operations, key, options) {
+        const result = await store.getState().mutate(
+          (journey) => {
+            if (journey.revision !== revision)
+              throw new Error(
+                operations.length
+                  ? "行程已有其他修改，请重新规划。"
+                  : "行程已更新，无法撤销这次调整。"
+              )
+            return options?.revertToRevision === undefined
+              ? { name: "journey.batch", operations }
+              : {
+                  name: "journey.batch",
+                  operations,
+                  revertToRevision: options.revertToRevision,
+                }
+          },
+          key,
+          options?.planningSelection
+        )
         return result.journey.revision
       },
     },
