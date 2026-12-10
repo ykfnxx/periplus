@@ -32,6 +32,7 @@ import {
   RecordingNotFoundError,
 } from "@/modules/data/journeys/recording-service"
 import {
+  getJourneyRevisionSnapshot,
   JourneyInputError,
   RecordedEventProtectedError,
   JourneyRevisionConflictError,
@@ -55,6 +56,7 @@ import { AgentAuthorizationError } from "../contracts"
 import {
   presentOptionsInputSchema,
   presentOptionsOutputSchema,
+  type PlanningOptionAdoption,
 } from "../planning-contracts"
 import { type AgentIdentity } from "./access"
 import { agentResource } from "./oauth"
@@ -208,9 +210,12 @@ export interface PlanningTool {
 export function createPlanningTools(
   context: AuthContext,
   journeyId: string,
-  namespace: string
+  namespace: string,
+  optionAdoption?: PlanningOptionAdoption
 ) {
   const tools: PlanningTool[] = []
+  let replacedBase = false
+  let lastWrittenRevision: number | null = null
   function add<I extends z.ZodObject, O extends z.ZodType>(
     name: string,
     description: string,
@@ -236,7 +241,20 @@ export function createPlanningTools(
   }
   async function read(id: string) {
     if (id !== journeyId) throw new RecordingNotFoundError()
-    return getRecordingJourney(context, id)
+    const current = await getRecordingJourney(context, id)
+    if (
+      !replacedBase &&
+      optionAdoption?.revertToRevision !== undefined &&
+      current.revision === optionAdoption.replaceFromRevision
+    ) {
+      const base = await getJourneyRevisionSnapshot(
+        context,
+        id,
+        optionAdoption.revertToRevision
+      )
+      if (base) return { ...base, revision: current.revision }
+    }
+    return current
   }
   add(
     "periplus_get_journey",
@@ -312,11 +330,48 @@ export function createPlanningTools(
       const key = createHash("sha256")
         .update(JSON.stringify([namespace, input.idempotencyKey]))
         .digest("hex")
+      const revertToRevision =
+        !replacedBase &&
+        optionAdoption?.revertToRevision !== undefined &&
+        input.expectedRevision === optionAdoption.replaceFromRevision
+          ? optionAdoption.revertToRevision
+          : undefined
+      const addedStops = input.operations.filter(
+        (op) => op.name === "event.add" && op.content.stage !== "RECORDED"
+      ).length
+      const expectedPreviousRevision =
+        lastWrittenRevision ??
+        optionAdoption?.replaceFromRevision ??
+        optionAdoption?.baseRevision
+      const canReplace =
+        expectedPreviousRevision !== undefined &&
+        input.expectedRevision === expectedPreviousRevision
       const result = await mutateRecordingJourney(context, journeyId, {
         expectedRevision: input.expectedRevision,
         idempotencyKey: `agent-${key}`,
-        command: { name: "journey.batch", operations: input.operations },
+        command: {
+          name: "journey.batch",
+          operations: input.operations,
+          ...(revertToRevision !== undefined ? { revertToRevision } : {}),
+        },
+        ...(optionAdoption
+          ? {
+              planningSelection: {
+                messageId: optionAdoption.messageId,
+                groupId: optionAdoption.groupId,
+                selection: {
+                  optionId: optionAdoption.optionId,
+                  optionIds: optionAdoption.optionIds,
+                  baseRevision: optionAdoption.baseRevision,
+                  addedStops,
+                  canReplace,
+                },
+              },
+            }
+          : {}),
       })
+      if (revertToRevision !== undefined) replacedBase = true
+      lastWrittenRevision = result.journey.revision
       return {
         journeyId,
         revision: result.journey.revision,

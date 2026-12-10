@@ -39,7 +39,9 @@ export async function planningMessageResponse(
   request: Request,
   dependencies?: PlanningDependencies
 ) {
-  const { message } = planningMessageInput.parse(await request.json())
+  const { message, optionAdoption } = planningMessageInput.parse(
+    await request.json()
+  )
   await getRecordingJourney(context, journeyId)
   const model = dependencies ?? planningModel()
   const abort = new AbortController()
@@ -65,7 +67,8 @@ export async function planningMessageResponse(
           message,
           abort.signal,
           emit,
-          model
+          model,
+          optionAdoption
         )
         if (result.error) emit({ type: "error", ...result.error })
         else
@@ -77,6 +80,7 @@ export async function planningMessageResponse(
             revision: result.revision,
             toolCalls: result.toolCalls,
             optionGroups: result.optionGroups,
+            ...(result.selectionCommitted ? { selectionCommitted: true } : {}),
           })
       } catch (error) {
         emit({

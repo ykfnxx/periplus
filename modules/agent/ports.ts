@@ -1,6 +1,7 @@
 import type {
   PlanningEvent,
   PlanningMessage,
+  PlanningOptionAdoption,
   PlanningOptionOperations,
   PlanningOptionSelectionUpdate,
   PlanningSelectionCommit,
@@ -27,7 +28,8 @@ export interface PlanningApi {
     id: string,
     message: string,
     signal: AbortSignal,
-    receive: (event: PlanningEvent) => void
+    receive: (event: PlanningEvent) => void,
+    optionAdoption?: PlanningOptionAdoption
   ): Promise<void>
   clear(id: string, signal: AbortSignal): Promise<void>
   saveSelection(

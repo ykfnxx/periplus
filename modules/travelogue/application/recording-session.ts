@@ -18,7 +18,10 @@ import type { UploadProgress, UploadTask } from "../contracts"
 type PendingUpload = UploadTask
 type CommandInput =
   | JourneyCommand
-  | ((journey: JourneySnapshot) => JourneyCommand)
+  | ((
+      journey: JourneySnapshot,
+      superseded?: JourneyMutation | null
+    ) => JourneyCommand)
 
 interface RecordingState {
   journey: JourneySnapshot | null
@@ -44,7 +47,8 @@ interface RecordingState {
   mutate: (
     command: CommandInput,
     idempotencyKey?: string,
-    planningSelection?: PlanningSelectionCommit
+    planningSelection?: PlanningSelectionCommit,
+    options?: { supersedeUncertain?: boolean }
   ) => Promise<JourneyMutationResult>
   addFiles: (eventId: string, files: File[]) => void
   retryUpload: (id: string) => void
@@ -168,7 +172,12 @@ export function createRecordingStore(
         }
       }
     },
-    mutate: (input, idempotencyKey = operationId(), planningSelection) => {
+    mutate: (
+      input,
+      idempotencyKey = operationId(),
+      planningSelection,
+      mutateOptions
+    ) => {
       set({ saving: get().saving + 1 })
       const operation = writes.then(async () => {
         try {
@@ -177,23 +186,39 @@ export function createRecordingStore(
             throw new Error(
               "记录已在别处更新，请先刷新最新版本。输入会保留在编辑区。"
             )
-          // 网络断开时服务端可能已经写入。先用原请求确认结果，再处理后续操作，避免重复添加或覆盖顺序。
+          let superseded: JourneyMutation | null = null
+          // Confirm uncertain prior mutations before writing a follow-up, unless
+          // an exclusive choice explicitly supersedes an abandoned attempt.
           if (unconfirmed) {
             const previous = unconfirmed
-            const result = await api.command(journeyId, previous)
-            unconfirmed = null
-            set({ pendingMutationKey: null })
-            if (disposed) throw new Error("旅程页面已关闭。")
-            acceptJourney(result.journey)
-            options.onJourneySaved?.(result.journey)
-            set((state) => ({
-              directory: { ...state.directory, loaded: false },
-            }))
-            if (previous.idempotencyKey === idempotencyKey) return result
+            if (
+              mutateOptions?.supersedeUncertain &&
+              previous.planningSelection &&
+              previous.idempotencyKey !== idempotencyKey
+            ) {
+              const latest = await api.get(journeyId)
+              unconfirmed = null
+              set({ pendingMutationKey: null })
+              if (disposed) throw new Error("旅程页面已关闭。")
+              acceptJourney(latest)
+              superseded = previous
+            } else {
+              const result = await api.command(journeyId, previous)
+              unconfirmed = null
+              set({ pendingMutationKey: null })
+              if (disposed) throw new Error("旅程页面已关闭。")
+              acceptJourney(result.journey)
+              options.onJourneySaved?.(result.journey)
+              set((state) => ({
+                directory: { ...state.directory, loaded: false },
+              }))
+              if (previous.idempotencyKey === idempotencyKey) return result
+            }
           }
           const journey = get().journey
           if (!journey) throw new Error("旅程尚未打开。")
-          const command = typeof input === "function" ? input(journey) : input
+          const command =
+            typeof input === "function" ? input(journey, superseded) : input
           unconfirmed = {
             expectedRevision: journey.revision,
             idempotencyKey,

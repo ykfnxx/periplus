@@ -28,6 +28,7 @@ import {
   getPlanningSession,
   savePlanningOptionSelection,
 } from "@/modules/agent/server/planning-runtime/session"
+import { createPlanningTools } from "@/modules/agent/server/mcp"
 import { PermissionDeniedError } from "@/modules/auth/server/context"
 
 const owner = {
@@ -838,5 +839,180 @@ describe("planning domain", () => {
       (await getPlanningSession(owner, withOwnerStop.id)).messages[0]
         .optionSelections
     ).toEqual({})
+  })
+
+  it("replaces prior options atomically inside Agent tool writes and recovers unpersisted selections from committed revisions without resurrecting undone stops", async () => {
+    const initial = await create()
+    const optionGroup = {
+      kind: "route_bundle" as const,
+      groupId: "daily-routes",
+      options: [
+        {
+          id: "kiyomizu",
+          title: "清水寺",
+          stops: ["清水寺"],
+          adoptPrompt: "去清水寺",
+        },
+        {
+          id: "bamboo",
+          title: "岚山竹林",
+          stops: ["岚山竹林"],
+          adoptPrompt: "加入岚山竹林",
+        },
+      ],
+    }
+    const session = await prisma.planningSession.create({
+      data: {
+        journeyId: initial.id,
+        userId: owner.userId,
+        messages: {
+          create: {
+            role: "assistant",
+            content: "备选",
+            toolCallsJson: "[]",
+            uiOptionsJson: JSON.stringify([optionGroup]),
+          },
+        },
+      },
+      include: { messages: true },
+    })
+    const proposalId = session.messages[0].id
+
+    // Adopt Kiyomizu-dera at rev 2.
+    const adopted = await mutateRecordingJourney(owner, initial.id, {
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-10", title: "清水寺" },
+          },
+        ],
+      },
+      planningSelection: {
+        messageId: proposalId,
+        groupId: "daily-routes",
+        selection: {
+          optionId: "kiyomizu",
+          optionIds: ["kiyomizu"],
+          baseRevision: 1,
+          addedStops: 1,
+          canReplace: true,
+        },
+      },
+    })
+    expect(adopted.journey.revision).toBe(2)
+
+    // Create Agent tools for replacing Kiyomizu-dera with prompt-only bamboo:
+    // reading the journey shows the base rev 1 snapshot while DB still retains Kiyomizu-dera at rev 2.
+    const tools = createPlanningTools(owner, initial.id, "replace-ns", {
+      messageId: proposalId,
+      groupId: "daily-routes",
+      optionId: "bamboo",
+      optionIds: ["bamboo"],
+      baseRevision: 1,
+      replaceFromRevision: 2,
+      revertToRevision: 1,
+      requiresWrite: true,
+    })
+    const getJourneyTool = tools.find((t) => t.name === "periplus_get_journey")!
+    const batchTool = tools.find((t) => t.name === "periplus_batch_events")!
+    const seenByAgent = await getJourneyTool.execute({ journeyId: initial.id })
+    expect(seenByAgent.eventIndex).toEqual([])
+    expect((await getRecordingJourney(owner, initial.id)).events.map((e) => e.title)).toEqual([
+      "清水寺",
+    ])
+
+    // When the Agent writes bamboo, DB atomically replaces Kiyomizu-dera -> bamboo in rev 3 and updates selection.
+    const written = await batchTool.execute({
+      journeyId: initial.id,
+      expectedRevision: 2,
+      idempotencyKey: randomUUID(),
+      operations: [
+        {
+          name: "event.add",
+          afterEventId: null,
+          content: { date: "2026-12-10", title: "岚山竹林" },
+        },
+      ],
+    })
+    expect(written.revision).toBe(3)
+    expect((await getRecordingJourney(owner, initial.id)).events.map((e) => e.title)).toEqual([
+      "岚山竹林",
+    ])
+    expect(
+      (await getPlanningSession(owner, initial.id)).messages[0]
+        .optionSelections?.["daily-routes"]
+    ).toMatchObject({
+      optionId: "bamboo",
+      baseRevision: 1,
+      appliedRevision: 3,
+    })
+
+    // Simulate PATCH 503 on a fresh session: reply commits rev 4 ("岚山竹林") with uiSelectionsJson still null.
+    const secondJourney = await create()
+    const secondSession = await prisma.planningSession.create({
+      data: {
+        journeyId: secondJourney.id,
+        userId: owner.userId,
+        messages: {
+          create: {
+            role: "assistant",
+            content: "备选",
+            toolCallsJson: "[]",
+            uiOptionsJson: JSON.stringify([optionGroup]),
+            createdAt: new Date(Date.now() - 2000),
+          },
+        },
+      },
+      include: { messages: true },
+    })
+    const writeRev2 = await mutateRecordingJourney(owner, secondJourney.id, {
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        operations: [
+          {
+            name: "event.add",
+            afterEventId: null,
+            content: { date: "2026-12-10", title: "岚山竹林" },
+          },
+        ],
+      },
+    })
+    await prisma.planningMessage.create({
+      data: {
+        sessionId: secondSession.id,
+        role: "assistant",
+        content: "已加入岚山竹林。",
+        toolCallsJson: "[]",
+        appliedRevision: writeRev2.journey.revision,
+        createdAt: new Date(Date.now() - 1000),
+      },
+    })
+    const recovered = await getPlanningSession(owner, secondJourney.id)
+    expect(recovered.messages[0].optionSelections["daily-routes"]).toMatchObject({
+      optionId: "bamboo",
+      baseRevision: 1,
+      appliedRevision: 2,
+      canReplace: true,
+    })
+
+    // Once undone (rev 3, empty), server recovery must NOT resurrect the undone selection.
+    await mutateRecordingJourney(owner, secondJourney.id, {
+      expectedRevision: 2,
+      idempotencyKey: randomUUID(),
+      command: {
+        name: "journey.batch",
+        revertToRevision: 1,
+        operations: [],
+      },
+    })
+    const afterUndo = await getPlanningSession(owner, secondJourney.id)
+    expect(afterUndo.messages[0].optionSelections).toEqual({})
   })
 })

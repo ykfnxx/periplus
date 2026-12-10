@@ -72,6 +72,9 @@ export default function PlanningController({
       onUndoSelection={(messageId, groupId) =>
         session.undoSelection(messageId, groupId, revision, edits)
       }
+      onRetrySaveSelection={(messageId, groupId) =>
+        session.retrySaveSelection(messageId, groupId)
+      }
       onPreview={session.preview}
       onDraftChange={session.edit}
       onSend={session.send}

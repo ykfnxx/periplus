@@ -90,7 +90,7 @@ export const planningApi: PlanningApi = {
       await (await request(id, "session", { signal, cache: "no-store" })).json()
     )
   },
-  async send(id, message, signal, receive) {
+  async send(id, message, signal, receive, optionAdoption) {
     const response = await request(id, "messages", {
       method: "POST",
       signal,
@@ -98,7 +98,9 @@ export const planningApi: PlanningApi = {
         "Content-Type": "application/json",
         Accept: "text/event-stream",
       },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify(
+        optionAdoption ? { message, optionAdoption } : { message }
+      ),
     })
     if (!response.body) throw new Error("未收到规划回复。")
     await readPlanningStream(response.body, receive)

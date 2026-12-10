@@ -5,6 +5,7 @@ import {
 import { z } from "zod"
 import type { AuthContext } from "@/modules/auth/server/types"
 import { createPlanningTools, toolError } from "../mcp"
+import type { PlanningOptionAdoption } from "../../planning-contracts"
 
 export type PlanningTransport =
   | { mode: "in_process" }
@@ -15,9 +16,15 @@ export async function planningTransport(
   journeyId: string,
   namespace: string,
   transport: PlanningTransport,
-  signal: AbortSignal
+  signal: AbortSignal,
+  optionAdoption?: PlanningOptionAdoption
 ) {
-  const shared = createPlanningTools(context, journeyId, namespace)
+  const shared = createPlanningTools(
+    context,
+    journeyId,
+    namespace,
+    optionAdoption
+  )
   let writes = Promise.resolve()
   function execute<T>(name: string, call: () => Promise<T>): Promise<T> {
     if (!shared.find((tool) => tool.name === name)!.write) return call()

@@ -199,6 +199,10 @@ it("reframes preview points that are inside the canvas but hidden behind the mob
   )
 
   expect(map.fitBounds).toHaveBeenCalledTimes(1)
+  expect(map.stop).toHaveBeenCalled()
+  expect(map.stop.mock.invocationCallOrder[0]).toBeLessThan(
+    map.fitBounds.mock.invocationCallOrder[0]
+  )
   expect(map.fitBounds.mock.calls[0][1]).toMatchObject({
     padding: { top: 92, bottom: 405, left: 80, right: 116 },
     maxZoom: 13.5,
