@@ -17,7 +17,10 @@ export async function planningTransport(
   namespace: string,
   transport: PlanningTransport,
   signal: AbortSignal,
-  optionAdoption?: PlanningOptionAdoption & { priorAppliedRevision?: number }
+  optionAdoption?: PlanningOptionAdoption & {
+    priorAppliedRevision?: number
+    expectedSelectionVersion?: number
+  }
 ) {
   const shared = createPlanningTools(
     context,

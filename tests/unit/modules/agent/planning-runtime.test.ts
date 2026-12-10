@@ -1719,7 +1719,7 @@ describe("built-in planning", () => {
 
     for (const when of ["beforeFirst", "beforeSecond", "afterLast"] as const) {
       for (const action of when === "beforeFirst"
-        ? (["switch"] as const)
+        ? (["switch", "switch-undo"] as const)
         : (["undo", "switch"] as const)) {
         const journey = await create()
         const presentRes = await planningMessageResponse(
@@ -1814,37 +1814,40 @@ describe("built-in planning", () => {
         ).then((res) => res.text())
 
         await paused.promise
-        const atPause = await getRecordingJourney(owner, journey.id)
-        if (action === "switch") {
-          await mutateRecordingJourney(owner, journey.id, {
-            expectedRevision: atPause.revision,
-            idempotencyKey: randomUUID(),
-            command: {
-              name: "journey.batch",
-              ...(when !== "beforeFirst" ? { revertToRevision: 1 } : {}),
-              operations: [
-                {
-                  name: "event.add",
-                  afterEventId: null,
-                  content: { title: "渡月桥", date: "2026-12-11" },
-                },
-              ],
-            },
-            planningSelection: {
-              messageId: proposalId,
-              groupId: "comparison",
-              selection: {
-                optionId: "west",
-                optionIds: ["west"],
-                baseRevision: 1,
-                addedStops: 1,
-                canReplace: true,
+        let currentAtPause = await getRecordingJourney(owner, journey.id)
+        if (action === "switch" || action === "switch-undo") {
+          currentAtPause = (
+            await mutateRecordingJourney(owner, journey.id, {
+              expectedRevision: currentAtPause.revision,
+              idempotencyKey: randomUUID(),
+              command: {
+                name: "journey.batch",
+                ...(when !== "beforeFirst" ? { revertToRevision: 1 } : {}),
+                operations: [
+                  {
+                    name: "event.add",
+                    afterEventId: null,
+                    content: { title: "渡月桥", date: "2026-12-11" },
+                  },
+                ],
               },
-            },
-          })
-        } else {
+              planningSelection: {
+                messageId: proposalId,
+                groupId: "comparison",
+                selection: {
+                  optionId: "west",
+                  optionIds: ["west"],
+                  baseRevision: 1,
+                  addedStops: 1,
+                  canReplace: true,
+                },
+              },
+            })
+          ).journey
+        }
+        if (action === "undo" || action === "switch-undo") {
           await mutateRecordingJourney(owner, journey.id, {
-            expectedRevision: atPause.revision,
+            expectedRevision: currentAtPause.revision,
             idempotencyKey: randomUUID(),
             command: {
               name: "journey.batch",
@@ -1883,6 +1886,86 @@ describe("built-in planning", () => {
           })
         } else {
           expect(selection, `${when}-${action}`).toBeUndefined()
+        }
+
+        // After switch-undo clears the group, a subsequent fresh adoption by the user must succeed cleanly.
+        if (action === "switch-undo") {
+          const readoptRes = await planningMessageResponse(
+            owner,
+            journey.id,
+            new Request("http://localhost", {
+              method: "POST",
+              body: JSON.stringify({
+                message: "加入岚山半日游",
+                optionAdoption: {
+                  messageId: proposalId,
+                  groupId: "comparison",
+                  optionId: "bamboo",
+                  optionIds: ["bamboo"],
+                  baseRevision: finalJourney.revision,
+                  requiresWrite: true,
+                },
+              }),
+            }),
+            scripted(
+              () => call("periplus_get_journey", { journeyId: journey.id }),
+              (context) =>
+                batch(
+                  journey.id,
+                  (lastTool(context) as { journey: { revision: number } })
+                    .journey.revision,
+                  [
+                    {
+                      name: "event.add",
+                      afterEventId: null,
+                      content: { title: "岚山竹林", date: "2026-12-11" },
+                    },
+                  ]
+                ),
+              () => call("periplus_get_journey", { journeyId: journey.id }),
+              (context) =>
+                batch(
+                  journey.id,
+                  (lastTool(context) as { journey: { revision: number } })
+                    .journey.revision,
+                  [
+                    {
+                      name: "event.add",
+                      afterEventId: null,
+                      content: { title: "天龙寺", date: "2026-12-11" },
+                    },
+                  ]
+                ),
+              () => say("已重新加入岚山半日游。")
+            )
+          )
+          const readoptEvents = (await readoptRes.text())
+            .trim()
+            .split("\n\n")
+            .map((frame) => {
+              const [event, data] = frame.split("\n")
+              return planningEventSchema.parse({
+                type: event.slice(7),
+                ...JSON.parse(data.slice(6)),
+              })
+            })
+          expect(readoptEvents.at(-1)).toMatchObject({
+            type: "done",
+            appliedRevision: finalJourney.revision + 2,
+            selectionCommitted: true,
+            committedSelection: {
+              optionId: "bamboo",
+              baseRevision: finalJourney.revision,
+              appliedRevision: finalJourney.revision + 2,
+              addedStops: 2,
+              canReplace: true,
+            },
+          })
+          expect(
+            (await getRecordingJourney(owner, journey.id)).events.map(
+              (e) => e.title
+            )
+          ).toEqual(["天龙寺", "岚山竹林"])
         }
       }
     }

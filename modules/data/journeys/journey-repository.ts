@@ -638,6 +638,44 @@ export async function commitJourney(
   }
   return prisma.$transaction(run)
 }
+export interface StoredOptionSelectionState {
+  version: number
+  selection: PlanningOptionSelection | null
+}
+
+const storedOptionSelectionEntrySchema = z.union([
+  z
+    .object({
+      version: z.number().int().nonnegative(),
+      selection: planningOptionSelectionSchema.nullable(),
+    })
+    .strict(),
+  planningOptionSelectionSchema.transform((selection) => ({
+    version: 1,
+    selection,
+  })),
+])
+
+export function parseStoredOptionSelectionStates(
+  raw: string | null
+): Record<string, StoredOptionSelectionState> {
+  if (!raw) return {}
+  return z
+    .record(z.string(), storedOptionSelectionEntrySchema)
+    .parse(JSON.parse(raw))
+}
+
+export function presentOptionSelections(
+  raw: string | null
+): Record<string, PlanningOptionSelection> {
+  const states = parseStoredOptionSelectionStates(raw)
+  const presented: Record<string, PlanningOptionSelection> = {}
+  for (const [groupId, entry] of Object.entries(states)) {
+    if (entry.selection) presented[groupId] = entry.selection
+  }
+  return presented
+}
+
 async function commitPlanningSelectionInTx(
   tx: Tx,
   context: AuthContext,
@@ -675,25 +713,22 @@ async function commitPlanningSelectionInTx(
     )
   )
     return
-  const current: Record<string, PlanningOptionSelection> = row.uiSelectionsJson
-    ? z
-        .record(z.string(), planningOptionSelectionSchema)
-        .parse(JSON.parse(row.uiSelectionsJson))
-    : {}
-  if (commit.selection) {
-    current[commit.groupId] = {
-      ...commit.selection,
-      appliedRevision,
-    }
-  } else {
-    delete current[commit.groupId]
+  const current = parseStoredOptionSelectionStates(row.uiSelectionsJson)
+  const prevVersion = current[commit.groupId]?.version ?? 0
+  // Keep a monotonic per-group version tombstone on undo so superseded turns cannot re-enter an empty state.
+  current[commit.groupId] = {
+    version: prevVersion + 1,
+    selection: commit.selection
+      ? {
+          ...commit.selection,
+          appliedRevision,
+        }
+      : null,
   }
   await tx.planningMessage.update({
     where: { id: row.id },
     data: {
-      uiSelectionsJson: Object.keys(current).length
-        ? JSON.stringify(current)
-        : null,
+      uiSelectionsJson: JSON.stringify(current),
     },
     select: { id: true },
   })
@@ -702,6 +737,7 @@ async function commitPlanningSelectionInTx(
 export interface PlanningSelectionGuard {
   messageId: string
   groupId: string
+  expectedVersion?: number
   expectedAppliedRevision: number | null
   expectedOptionIds?: string[]
 }
@@ -729,12 +765,14 @@ async function assertPlanningSelectionGuardInTx(
   `
   const row = rows[0]
   if (!row) throw new JourneyRevisionConflictError()
-  const current: Record<string, PlanningOptionSelection> = row.uiSelectionsJson
-    ? z
-        .record(z.string(), planningOptionSelectionSchema)
-        .parse(JSON.parse(row.uiSelectionsJson))
-    : {}
-  const existing = current[guard.groupId] ?? null
+  const current = parseStoredOptionSelectionStates(row.uiSelectionsJson)
+  const entry = current[guard.groupId] ?? { version: 0, selection: null }
+  if (
+    guard.expectedVersion !== undefined &&
+    entry.version !== guard.expectedVersion
+  )
+    throw new JourneyRevisionConflictError()
+  const existing = entry.selection
   if (guard.expectedAppliedRevision === null) {
     if (existing?.appliedRevision != null)
       throw new JourneyRevisionConflictError()
