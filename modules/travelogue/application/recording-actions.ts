@@ -29,7 +29,12 @@ export function createRecordingActions(
             options?.planningSelection,
             { supersedeUncertain: true }
           )
-          return result.journey.revision
+          if (options?.planningSelection && result.committedSelection === undefined)
+            throw new Error("未收到规划选项状态，请重新打开规划。")
+          return {
+            revision: result.journey.revision,
+            committedSelection: result.committedSelection ?? null,
+          }
         } catch (cause) {
           if (store.getState().conflict) {
             await store.getState().load()
@@ -93,26 +98,20 @@ export function createRecordingActions(
           return { name: "journey.update", patch }
         if (current.revision !== cleanupRevision)
           throw new Error("行程已更新，请核对剩余计划后再结束。")
-        const planned = current.events.filter(
-          (entry) => entry.stage === "PLANNED"
+        const pendingEventIds = new Set(
+          store.getState().uploads.map((upload) => upload.eventId)
         )
         if (
-          store
-            .getState()
-            .uploads.some((upload) =>
-              planned.some((entry) => entry.id === upload.eventId)
-            )
+          current.events.some(
+            (event) =>
+              event.stage === "PLANNED" && pendingEventIds.has(event.id)
+          )
         )
           throw new Error("请先处理计划中的待上传照片。")
         return {
-          name: "journey.batch",
-          operations: [
-            ...planned.map((entry) => ({
-              name: "event.remove" as const,
-              eventId: entry.id,
-            })),
-            { name: "journey.update", patch },
-          ],
+          name: "journey.finish",
+          title: patch.title,
+          description: patch.description,
         }
       }),
   }

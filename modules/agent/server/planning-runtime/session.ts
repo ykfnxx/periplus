@@ -1,9 +1,13 @@
+import {
+  canReplaceSelection,
+  preferenceSelection,
+} from "@/modules/domain/planning-selection"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/modules/data/db/prisma"
 import type { AuthContext } from "@/modules/auth/server/types"
 import {
-  getJourneyRevisionSnapshot,
+  lockPlanningMessage,
   parseStoredOptionSelectionStates,
   presentOptionSelections,
 } from "@/modules/data/journeys/journey-repository"
@@ -64,31 +68,14 @@ async function upsertMessageSelectionInTx(
   throwOnMissing: boolean,
   guard?: {
     expectVersion?: number
-    expectAppliedRevision?: number
-    expectOptionIds?: string[]
+    receiptOnly?: boolean
     preserveNewer?: boolean
   }
 ): Promise<{
   committed: boolean
   actualSelection: PlanningOptionSelection | null
 }> {
-  const rows = await tx.$queryRaw<
-    Array<{
-      id: string
-      uiOptionsJson: string | null
-      uiSelectionsJson: string | null
-    }>
-  >`
-    SELECT m."id", m."uiOptionsJson", m."uiSelectionsJson"
-    FROM "PlanningMessage" m
-    JOIN "PlanningSession" s ON s."id" = m."sessionId"
-    WHERE m."id" = ${input.messageId}
-      AND m."role" = 'assistant'
-      AND s."journeyId" = ${journeyId}
-      AND s."userId" = ${context.userId}
-    FOR UPDATE OF m
-  `
-  const row = rows[0]
+  const row = await lockPlanningMessage(tx, context, journeyId, input.messageId)
   if (!row) {
     if (throwOnMissing)
       throw new PlanningError(
@@ -116,23 +103,12 @@ async function upsertMessageSelectionInTx(
     selection: null,
   }
   const existing = existingState.selection
+  if (guard?.receiptOnly) return { committed: true, actualSelection: existing }
   if (
     guard?.expectVersion !== undefined &&
     existingState.version !== guard.expectVersion
   ) {
     return { committed: true, actualSelection: existing }
-  }
-  if (guard?.expectAppliedRevision !== undefined) {
-    const stillMatches = Boolean(
-      existing &&
-      existing.appliedRevision === guard.expectAppliedRevision &&
-      (!guard.expectOptionIds ||
-        sameOptionIds(existing.optionIds, guard.expectOptionIds))
-    )
-    // Do not overwrite a concurrent switch or undo that landed after the Agent write.
-    if (!stillMatches) {
-      return { committed: true, actualSelection: existing }
-    }
   }
   if (
     guard?.preserveNewer &&
@@ -210,7 +186,12 @@ export async function savePlanningOptionSelection(
       journeyId,
       input,
       true,
-      input.selection ? { preserveNewer: true } : undefined
+      input.selection
+        ? {
+            preserveNewer: true,
+            receiptOnly: true,
+          }
+        : undefined
     )
   )
   return {
@@ -337,10 +318,9 @@ export async function runPlanningSession(
         ) {
           if (
             !persisted ||
-            !persisted.canReplace ||
+            !canReplaceSelection(persisted, journey.revision) ||
             persisted.appliedRevision !== optionAdoption.replaceFromRevision ||
-            persisted.baseRevision !== optionAdoption.revertToRevision ||
-            journey.revision !== persisted.appliedRevision
+            persisted.baseRevision !== optionAdoption.revertToRevision
           ) {
             throw new PlanningError(
               "REVISION_CONFLICT",
@@ -357,9 +337,7 @@ export async function runPlanningSession(
           }
         } else if (
           persisted &&
-          persisted.appliedRevision !== null &&
-          persisted.canReplace &&
-          persisted.appliedRevision === journey.revision &&
+          canReplaceSelection(persisted, journey.revision) &&
           persisted.optionIds.length < optionAdoption.optionIds.length &&
           persisted.optionIds.every((id) =>
             optionAdoption.optionIds.includes(id)
@@ -409,7 +387,6 @@ export async function runPlanningSession(
         createdAt,
       },
     })
-    const writes: number[] = []
     const result = await runPlanningTurn(
       {
         context,
@@ -421,95 +398,11 @@ export async function runPlanningSession(
         history: previous as PlanningHistoryMessage[],
         turnIndex: previous.filter((item) => item.role === "user").length + 1,
         optionAdoption: effectiveOptionAdoption,
-        onEvent: async (event) => {
-          if (event.type === "journey_updated")
-            writes.push(event.appliedRevision)
-          await onEvent(event)
-        },
+        onEvent,
       },
       dependencies
     )
-    const shouldCommitSelection = Boolean(
-      effectiveOptionAdoption &&
-      !result.error &&
-      (result.appliedRevision !== null ||
-        !effectiveOptionAdoption.requiresWrite)
-    )
-    let committedSelection: PlanningOptionSelection | null | undefined
-    let expectedFinalVersion: number | undefined
     let latestJourneyRevision = result.revision
-    if (shouldCommitSelection && effectiveOptionAdoption) {
-      const appliedRevision = result.appliedRevision
-      const uniqueWrites =
-        appliedRevision !== null
-          ? Array.from(new Set([...writes, appliedRevision])).sort(
-              (a, b) => a - b
-            )
-          : []
-      if (effectiveOptionAdoption.expectedSelectionVersion !== undefined) {
-        expectedFinalVersion =
-          effectiveOptionAdoption.expectedSelectionVersion + uniqueWrites.length
-      }
-      let actualBaseRevision = journey.revision
-      let canReplace = false
-      if (appliedRevision !== null && uniqueWrites.length) {
-        if (effectiveOptionAdoption.revertToRevision !== undefined) {
-          actualBaseRevision = effectiveOptionAdoption.revertToRevision
-          canReplace =
-            uniqueWrites[0] ===
-              effectiveOptionAdoption.replaceFromRevision! + 1 &&
-            uniqueWrites.every((n, idx) => n === uniqueWrites[0]! + idx)
-        } else if (effectiveOptionAdoption.priorAppliedRevision !== undefined) {
-          const contiguousFromDirect =
-            uniqueWrites[0] ===
-              effectiveOptionAdoption.priorAppliedRevision + 1 &&
-            uniqueWrites.every((n, idx) => n === uniqueWrites[0]! + idx)
-          actualBaseRevision = contiguousFromDirect
-            ? effectiveOptionAdoption.baseRevision
-            : uniqueWrites[0]! - 1
-          canReplace = contiguousFromDirect
-        } else {
-          actualBaseRevision = uniqueWrites[0]! - 1
-          canReplace = uniqueWrites.every(
-            (n, idx) => n === actualBaseRevision + idx + 1
-          )
-        }
-      }
-      const latestJourney =
-        appliedRevision !== null
-          ? await getRecordingJourney(context, journeyId)
-          : null
-      if (latestJourney) latestJourneyRevision = latestJourney.revision
-      const baseSnapshot =
-        appliedRevision !== null
-          ? actualBaseRevision === journey.revision
-            ? journey
-            : await getJourneyRevisionSnapshot(
-                context,
-                journeyId,
-                actualBaseRevision
-              )
-          : null
-      const basePlannedIds = new Set(
-        (baseSnapshot?.events ?? [])
-          .filter((event) => event.stage === "PLANNED")
-          .map((event) => event.id)
-      )
-      const addedStops = latestJourney
-        ? latestJourney.events.filter(
-            (event) =>
-              event.stage === "PLANNED" && !basePlannedIds.has(event.id)
-          ).length
-        : 0
-      committedSelection = {
-        optionId: effectiveOptionAdoption.optionId,
-        optionIds: effectiveOptionAdoption.optionIds,
-        baseRevision: actualBaseRevision,
-        appliedRevision,
-        addedStops,
-        canReplace,
-      }
-    }
     let selectionCommitted = false
     let finalSelection: PlanningOptionSelection | null | undefined
     const saved = await prisma.$transaction(async (tx) => {
@@ -524,34 +417,52 @@ export async function runPlanningSession(
           createdAt: new Date(Math.max(Date.now(), createdAt.getTime() + 1)),
         },
       })
-      if (committedSelection && effectiveOptionAdoption) {
-        const update = await upsertMessageSelectionInTx(
-          tx,
-          context,
-          journeyId,
-          {
-            messageId: effectiveOptionAdoption.messageId,
-            groupId: effectiveOptionAdoption.groupId,
-            selection: committedSelection,
-          },
-          false,
-          committedSelection.appliedRevision !== null
-            ? {
-                ...(expectedFinalVersion !== undefined
-                  ? { expectVersion: expectedFinalVersion }
-                  : {}),
-                expectAppliedRevision: committedSelection.appliedRevision,
-                expectOptionIds: effectiveOptionAdoption.optionIds,
-              }
-            : {
-                ...(expectedFinalVersion !== undefined
-                  ? { expectVersion: expectedFinalVersion }
-                  : {}),
-                preserveNewer: true,
-              }
-        )
-        selectionCommitted = update.committed
-        if (update.committed) finalSelection = update.actualSelection
+      if (effectiveOptionAdoption) {
+        const choice = effectiveOptionAdoption
+        if (
+          !result.error &&
+          result.appliedRevision === null &&
+          !choice.requiresWrite
+        ) {
+          const update = await upsertMessageSelectionInTx(
+            tx,
+            context,
+            journeyId,
+            {
+              messageId: choice.messageId,
+              groupId: choice.groupId,
+              selection: preferenceSelection(choice, journey.revision),
+            },
+            false,
+            {
+              expectVersion: choice.expectedSelectionVersion,
+              preserveNewer: true,
+            }
+          )
+          selectionCommitted = update.committed
+          finalSelection = update.actualSelection
+        } else {
+          // Each writing batch committed its selection atomically. Read the current
+          // group, including a concurrent switch or undo, without writing it again.
+          const row = await lockPlanningMessage(
+            tx,
+            context,
+            journeyId,
+            choice.messageId
+          )
+          finalSelection =
+            parseStoredOptionSelectionStates(row?.uiSelectionsJson ?? null)[
+              choice.groupId
+            ]?.selection ?? null
+          selectionCommitted = true
+          if (result.appliedRevision !== null)
+            latestJourneyRevision = (
+              await tx.journey.findUniqueOrThrow({
+                where: { id: journeyId },
+                select: { revision: true },
+              })
+            ).revision
+        }
       }
       await tx.planningSession.update({
         where: { id: session.id },

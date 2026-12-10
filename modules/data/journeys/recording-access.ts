@@ -1,3 +1,4 @@
+import { isJourneyManager, journeyPermissions } from "./journey-permissions"
 import { checkAgentWrite } from "@/modules/agent/server/grants"
 import type { Prisma } from "@prisma/client"
 import {
@@ -28,7 +29,7 @@ export async function assertJourneyCommandAccess(
   command: JourneyCommand
 ) {
   await checkAgentWrite(tx, context, journey.id, "journey:write")
-  if (isAdmin(context) || journey.ownerId === context.userId) return
+  if (isJourneyManager(context, journey.ownerId)) return
   if (
     !(await tx.journeyMember.findUnique({
       where: {
@@ -45,54 +46,51 @@ export function assertContributionAccess(
   journey: JourneySnapshot,
   command: JourneyCommand
 ) {
-  if (isAdmin(context) || journey.ownerId === context.userId) return
+  const { manager, canEdit, canRemoveEvent } = journeyPermissions(
+    context,
+    journey.ownerId
+  )
+  if (manager) return
   const deny = () => {
     throw new PermissionDeniedError("Members may change only their own content")
   }
-  if (command.name === "journey.update" || command.name === "journey.revert")
+  if (
+    ["journey.update", "journey.revert", "journey.finish"].includes(
+      command.name
+    )
+  )
     deny()
   const event =
     "eventId" in command
       ? journey.events.find((event) => event.id === command.eventId)
       : undefined
   if (
-    ["event.update", "event.move", "event.remove"].includes(command.name) &&
-    event?.source.userId !== context.userId
+    (command.name === "event.update" || command.name === "event.move") &&
+    (!event || !canEdit(event))
   )
     deny()
-  if (
-    command.name === "event.remove" &&
-    event &&
-    [...event.photos, ...event.receipts].some(
-      (item) => item.source.userId !== context.userId
+  if (command.name === "event.remove" && (!event || !canRemoveEvent(event)))
+    deny()
+  if (command.name === "photo.update" || command.name === "photo.move") {
+    const source =
+      command.name === "photo.move"
+        ? journey.events.find((e) => e.id === command.fromEventId)
+        : event
+    const photo = source?.photos.find(
+      (item) => item.assetId === command.assetId
     )
-  )
-    deny()
-  const ownPhoto = (assetId: string) =>
-    journey.events.some((event) =>
-      event.photos.some(
-        (photo) =>
-          photo.assetId === assetId && photo.source.userId === context.userId
-      )
-    )
-  if (
-    (command.name === "photo.update" || command.name === "photo.move") &&
-    !ownPhoto(command.assetId)
-  )
-    deny()
+    if (!photo || !canEdit(photo)) deny()
+  }
   if (
     (command.name === "receipt.update" || command.name === "receipt.remove") &&
     !event?.receipts.some(
-      (receipt) =>
-        receipt.id === command.receiptId &&
-        receipt.source.userId === context.userId
+      (receipt) => receipt.id === command.receiptId && canEdit(receipt)
     )
   )
     deny()
   if (command.name === "photos.set") {
     const protectedPhotos =
-      event?.photos.filter((photo) => photo.source.userId !== context.userId) ??
-      []
+      event?.photos.filter((photo) => !canEdit(photo)) ?? []
     for (const photo of protectedPhotos) {
       const submitted = command.photos.find(
         (item) => item.assetId === photo.assetId

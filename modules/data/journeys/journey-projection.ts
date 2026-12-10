@@ -1,3 +1,4 @@
+import { journeyPermissions } from "./journey-permissions"
 import { Prisma } from "@prisma/client"
 import { isAdmin, type AuthContext } from "@/modules/auth/server/context"
 import type { JourneySummary, MapPhoto } from "@/modules/domain/contracts"
@@ -39,7 +40,10 @@ export async function readJourneyAtlas(
   const journeys: JourneySummary[] = []
   const photos: MapPhoto[] = []
   for (const row of rows) {
-    const manager = isAdmin(context) || row.summary.ownerId === context.userId
+    const { manager, canEdit } = journeyPermissions(
+      context,
+      row.summary.ownerId
+    )
     journeys.push({
       ...row.summary,
       role: manager ? "OWNER" : "MEMBER",
@@ -52,7 +56,7 @@ export async function readJourneyAtlas(
       photos.push({
         ...photo,
         url: `/api/assets/${encodeURIComponent(photo.assetId)}/file`,
-        canEdit: manager || photo.source.userId === context.userId,
+        canEdit: canEdit(photo),
         source: author
           ? { userId: author.id, name: author.name, image: author.image }
           : photo.source,

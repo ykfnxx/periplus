@@ -218,11 +218,8 @@ export function createPlanningTools(
 ) {
   const tools: PlanningTool[] = []
   let replacedBase = false
-  let firstWriteParentRevision: number | null = null
   let lastWrittenRevision: number | null = null
   let currentSelectionVersion = optionAdoption?.expectedSelectionVersion
-  let contiguousWrites = true
-  let totalAddedStops = 0
   function add<I extends z.ZodObject, O extends z.ZodType>(
     name: string,
     description: string,
@@ -348,26 +345,6 @@ export function createPlanningTools(
       const revertToRevision = isInitialReplacement
         ? optionAdoption.revertToRevision
         : undefined
-      const addedStops = input.operations.filter(
-        (op) => op.name === "event.add" && op.content.stage !== "RECORDED"
-      ).length
-      const nextAddedStops = totalAddedStops + addedStops
-      const nextFirstParent = firstWriteParentRevision ?? input.expectedRevision
-      const nextContiguous =
-        lastWrittenRevision !== null
-          ? contiguousWrites && input.expectedRevision === lastWrittenRevision
-          : optionAdoption?.revertToRevision !== undefined
-            ? input.expectedRevision === optionAdoption.replaceFromRevision
-            : optionAdoption?.priorAppliedRevision !== undefined
-              ? input.expectedRevision === optionAdoption.priorAppliedRevision
-              : true
-      const effectiveBaseRevision =
-        optionAdoption?.revertToRevision !== undefined
-          ? optionAdoption.revertToRevision
-          : optionAdoption?.priorAppliedRevision !== undefined &&
-              nextFirstParent === optionAdoption.priorAppliedRevision
-            ? optionAdoption.baseRevision
-            : nextFirstParent
       // Verify under the journey+message lock that this option group still
       // belongs to the active adoption before committing first or follow-up batches.
       const selectionGuard = optionAdoption
@@ -415,9 +392,6 @@ export function createPlanningTools(
                   selection: {
                     optionId: optionAdoption.optionId,
                     optionIds: optionAdoption.optionIds,
-                    baseRevision: effectiveBaseRevision,
-                    addedStops: nextAddedStops,
-                    canReplace: nextContiguous,
                   },
                 },
               }
@@ -426,13 +400,9 @@ export function createPlanningTools(
         selectionGuard
       )
       if (revertToRevision !== undefined) replacedBase = true
-      if (firstWriteParentRevision === null)
-        firstWriteParentRevision = input.expectedRevision
       if (currentSelectionVersion !== undefined && !result.replayed)
         currentSelectionVersion++
       lastWrittenRevision = result.journey.revision
-      contiguousWrites = nextContiguous
-      totalAddedStops = nextAddedStops
       return {
         journeyId,
         revision: result.journey.revision,

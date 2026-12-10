@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { committedPlanningSelection } from "@/modules/domain/planning-selection"
+import { planBaselineRevision } from "@/modules/domain/plan-baseline"
+import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import { randomUUID } from "node:crypto"
 import { beforeAll, describe, expect, it } from "vitest"
 import { prisma } from "@/modules/data/db/prisma"
@@ -134,6 +137,196 @@ describe("planning domain", () => {
         })
       ).map((e) => [e.id, e.stage])
     ).toEqual(saved.journey.events.map((e) => [e.id, e.stage]))
+  })
+
+  it("counts only a choice's surviving stops across interleaved batches and disables whole-plan undo", () => {
+    const initial = journeyFixture(),
+      choice = { optionId: "a", optionIds: ["a"] }
+    const planned = (id: string) => ({
+      ...eventFixture(id),
+      stage: "PLANNED" as const,
+    })
+    const first = {
+      ...initial,
+      revision: 2,
+      events: [planned("first"), planned("removed")],
+    }
+    const start = committedPlanningSelection(
+      choice,
+      initial,
+      first,
+      undefined,
+      undefined
+    )
+    const other = {
+      ...first,
+      revision: 3,
+      events: [...first.events, planned("collaborator")],
+    }
+    const next = {
+      ...other,
+      revision: 4,
+      events: [planned("first"), planned("collaborator"), planned("second")],
+    }
+    expect(
+      committedPlanningSelection(choice, other, next, undefined, start)
+    ).toEqual({
+      selection: {
+        ...choice,
+        baseRevision: 1,
+        appliedRevision: 4,
+        addedStops: 2,
+        canReplace: false,
+      },
+      addedIds: ["first", "second"],
+    })
+  })
+
+  it("continues a selection whose original revision predates per-stop credits", async () => {
+    const journey = await create()
+    const first = (
+      await write(journey, {
+        name: "journey.batch",
+        operations: [plan("first")],
+      })
+    ).journey
+    const selection = {
+      optionId: "first",
+      optionIds: ["first"],
+      baseRevision: journey.revision,
+      appliedRevision: first.revision,
+      canReplace: true,
+      addedStops: 1,
+    }
+    const session = await prisma.planningSession.create({
+      data: { journeyId: journey.id, userId: owner.userId },
+    })
+    const proposal = await prisma.planningMessage.create({
+      data: {
+        sessionId: session.id,
+        role: "assistant",
+        content: "Choose stops",
+        uiOptionsJson: JSON.stringify([
+          {
+            kind: "place_choice",
+            groupId: "stops",
+            options: [
+              { id: "first", title: "First" },
+              { id: "second", title: "Second" },
+            ],
+          },
+        ]),
+        uiSelectionsJson: JSON.stringify({ stops: { version: 1, selection } }),
+      },
+    })
+    const group = { messageId: proposal.id, groupId: "stops" }
+    const continued = await mutateRecordingJourney(
+      owner,
+      journey.id,
+      {
+        expectedRevision: first.revision,
+        idempotencyKey: randomUUID(),
+        command: { name: "journey.batch", operations: [plan("second")] },
+        planningSelection: {
+          ...group,
+          selection: { optionId: "first", optionIds: ["first", "second"] },
+        },
+      },
+      { ...group, expectedVersion: 1, expectedAppliedRevision: first.revision }
+    )
+    expect(continued.committedSelection).toMatchObject({
+      baseRevision: journey.revision,
+      appliedRevision: continued.journey.revision,
+      addedStops: 2,
+      canReplace: true,
+    })
+  })
+
+  it("pins the prior plan at activation or the first recording and preserves a frozen baseline", () => {
+    const plan = { ...eventFixture("stop"), stage: "PLANNED" as const }
+    const draft = { ...journeyFixture(), revision: 4, events: [plan] }
+    expect(planBaselineRevision(draft, { ...draft, revision: 5 })).toBeNull()
+    expect(
+      planBaselineRevision(draft, { ...draft, status: "ACTIVE", revision: 5 })
+    ).toBe(4)
+    expect(
+      planBaselineRevision(draft, {
+        ...draft,
+        revision: 5,
+        events: [eventFixture("stop")],
+      })
+    ).toBe(4)
+    expect(
+      planBaselineRevision(
+        { ...draft, events: [] },
+        { ...draft, revision: 5, events: [plan, eventFixture("new")] }
+      )
+    ).toBe(5)
+    expect(
+      planBaselineRevision(
+        { ...draft, planBaselineRevision: 2 },
+        { ...draft, status: "ACTIVE", revision: 5 }
+      )
+    ).toBe(2)
+  })
+
+  it("finishes a journey with 102 unvisited stops atomically and keeps its recorded event", async () => {
+    const initial = await create()
+    const recorded = (
+      await write(initial, {
+        name: "event.add",
+        afterEventId: null,
+        content: { date: "2026-12-10", title: "Visited" },
+      })
+    ).journey
+    const hundred = (
+      await write(recorded, {
+        name: "journey.batch",
+        operations: Array.from({ length: 100 }, (_, i) => plan("p" + i)),
+      })
+    ).journey
+    const ready = (
+      await write(hundred, {
+        name: "journey.batch",
+        operations: [plan("last"), plan("another")],
+      })
+    ).journey
+    expect(
+      ready.events.filter((event) => event.stage === "PLANNED")
+    ).toHaveLength(102)
+    await prisma.journeyMember.create({
+      data: { journeyId: ready.id, userId: member.userId },
+    })
+    const command = {
+      name: "journey.finish",
+      title: "Finished",
+      description: "Complete",
+    } as const
+    await expect(write(ready, command, member)).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    )
+    await expect(write(hundred, command)).rejects.toBeInstanceOf(
+      JourneyRevisionConflictError
+    )
+    const key = randomUUID()
+    const result = await write(ready, command, owner, key)
+    expect(result.journey).toMatchObject({
+      revision: ready.revision + 1,
+      status: "COMPLETED",
+      title: "Finished",
+      description: "Complete",
+      events: recorded.events,
+    })
+    expect((await write(ready, command, owner, key)).replayed).toBe(true)
+    expect(
+      await prisma.journeyEvent.findMany({
+        where: { journeyId: ready.id },
+        select: { id: true },
+      })
+    ).toEqual([{ id: recorded.events[0].id }])
+    expect(
+      await prisma.journeyRevision.count({ where: { journeyId: ready.id } })
+    ).toBe(ready.revision + 1)
   })
 
   it("rolls back failed operations and conflicting client references without partial writes", async () => {
@@ -637,11 +830,17 @@ describe("planning domain", () => {
         selection: {
           optionId: "kiyomizu",
           optionIds: ["kiyomizu"],
-          baseRevision: withOwnerStop.revision,
-          addedStops: 1,
-          canReplace: true,
+          baseRevision: 123,
+          addedStops: 42,
+          canReplace: false,
         },
       },
+    })
+    expect(memberAdopt.committedSelection).toMatchObject({
+      baseRevision: withOwnerStop.revision,
+      appliedRevision: withOwnerStop.revision + 1,
+      addedStops: 1,
+      canReplace: true,
     })
     expect(memberAdopt.journey.revision).toBe(withOwnerStop.revision + 1)
     expect(memberAdopt.journey.events.map((e) => e.title)).toEqual([
@@ -774,7 +973,16 @@ describe("planning domain", () => {
         .optionSelections
     ).toEqual({})
 
-    // Owner can adopt, atomically switch, and persist via savePlanningOptionSelection too.
+    const delayed = await savePlanningOptionSelection(
+      member,
+      withOwnerStop.id,
+      {
+        messageId: memberMessageId,
+        groupId: "daily-routes",
+        selection: memberAdopt.committedSelection,
+      }
+    )
+    expect(delayed.selection).toBeNull()
     const ownerAdopt = await mutateRecordingJourney(owner, withOwnerStop.id, {
       expectedRevision: memberUndo.journey.revision,
       idempotencyKey: randomUUID(),

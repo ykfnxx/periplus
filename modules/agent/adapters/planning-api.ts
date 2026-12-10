@@ -109,10 +109,13 @@ export const planningApi: PlanningApi = {
     await request(id, "session", { method: "DELETE", signal })
   },
   async saveSelection(id, input) {
-    await request(id, "session", {
+    const response = await request(id, "session", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
     })
+    return planningOptionSelectionSchema
+      .nullable()
+      .parse((await response.json()).selection)
   },
 }

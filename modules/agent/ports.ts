@@ -1,3 +1,4 @@
+import type { PlanningOptionSelection } from "@/modules/domain/contracts"
 import type {
   PlanningEvent,
   PlanningMessage,
@@ -16,7 +17,10 @@ export interface PlanEdits {
       revertToRevision?: number
       planningSelection?: PlanningSelectionCommit
     }
-  ) => Promise<number>
+  ) => Promise<{
+    revision: number
+    committedSelection: PlanningOptionSelection | null
+  }>
 }
 
 export interface PlanningApi {
@@ -35,7 +39,7 @@ export interface PlanningApi {
   saveSelection(
     id: string,
     input: PlanningOptionSelectionUpdate
-  ): Promise<void>
+  ): Promise<PlanningOptionSelection | null>
 }
 
 export interface AgentAccessApi {

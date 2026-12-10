@@ -1,8 +1,9 @@
+import { plannedEventIds } from "@/modules/domain/planning-selection"
+import { isJourneyManager, journeyPermissions } from "./journey-permissions"
 import { createHash } from "node:crypto"
 import type { JourneyImage } from "@/modules/data/assets/asset-repository"
 import type { Prisma } from "@prisma/client"
 import {
-  isAdmin,
   PermissionDeniedError,
   type AuthContext,
 } from "@/modules/auth/server/context"
@@ -101,20 +102,20 @@ export function applyEventPatch(event: JourneyEvent, patch: EventInput) {
   if (clockChanged && patch.startAt === undefined) delete event.startAt
   if (event.category !== "TRANSIT") delete event.transit
 }
-function nonActorAttachments(event: JourneyEvent, userId: string) {
-  return {
-    photos: event.photos.filter((photo) => photo.source.userId !== userId),
-    receipts: event.receipts.filter(
-      (receipt) => receipt.source.userId !== userId
-    ),
-  }
-}
-
 function assertMemberScopedRestore(
   context: AuthContext,
   before: JourneySnapshot,
   target: JourneySnapshot
 ) {
+  const { manager, canEdit, canRemoveEvent } = journeyPermissions(
+    context,
+    before.ownerId
+  )
+  if (manager) return
+  const protectedAttachments = (event: JourneyEvent) => ({
+    photos: event.photos.filter((item) => !canEdit(item)),
+    receipts: event.receipts.filter((item) => !canEdit(item)),
+  })
   const deny = () => {
     throw new PermissionDeniedError("Members may change only their own content")
   }
@@ -125,42 +126,37 @@ function assertMemberScopedRestore(
     before.visibility !== target.visibility
   )
     deny()
-  const nonOwnBefore = before.events.filter(
-    (event) => event.source.userId !== context.userId
-  )
-  const nonOwnTarget = target.events.filter(
-    (event) => event.source.userId !== context.userId
-  )
+  // Other contributors' records must stay in order and retain their content.
+  // An attachment edit also touches its containing event's timestamp.
+  const protectedEvents = (journey: JourneySnapshot) =>
+    journey.events
+      .filter((event) => !canEdit(event))
+      .map((event) => ({
+        ...event,
+        updatedAt: undefined,
+        ...protectedAttachments(event),
+      }))
   if (
-    nonOwnBefore.length !== nonOwnTarget.length ||
-    nonOwnBefore.some(
-      (event, index) =>
-        JSON.stringify(event) !== JSON.stringify(nonOwnTarget[index])
-    )
+    JSON.stringify(protectedEvents(before)) !==
+    JSON.stringify(protectedEvents(target))
   )
     deny()
-  const beforeById = new Map(before.events.map((event) => [event.id, event]))
   const targetById = new Map(target.events.map((event) => [event.id, event]))
   for (const event of before.events) {
-    if (event.source.userId !== context.userId) continue
     const restored = targetById.get(event.id)
     if (!restored) {
-      const foreign = nonActorAttachments(event, context.userId)
-      if (foreign.photos.length > 0 || foreign.receipts.length > 0) deny()
-    } else if (JSON.stringify(event) !== JSON.stringify(restored)) {
-      if (
-        JSON.stringify(nonActorAttachments(event, context.userId)) !==
-        JSON.stringify(nonActorAttachments(restored, context.userId))
-      )
-        deny()
+      if (!canRemoveEvent(event)) deny()
+      continue
     }
+    if (
+      JSON.stringify(protectedAttachments(event)) !==
+      JSON.stringify(protectedAttachments(restored))
+    )
+      deny()
+    targetById.delete(event.id)
   }
-  for (const event of target.events) {
-    if (event.source.userId !== context.userId) continue
-    if (!beforeById.has(event.id)) {
-      const foreign = nonActorAttachments(event, context.userId)
-      if (foreign.photos.length > 0 || foreign.receipts.length > 0) deny()
-    }
+  for (const restored of targetById.values()) {
+    if (!canRemoveEvent(restored)) deny()
   }
 }
 
@@ -186,12 +182,7 @@ async function restoreJourneyToRevision(
   })
   if (!target) throw new JourneyInputError("Target revision not found")
   const restored = parseStoredJourneySnapshot(target.snapshotJson)
-  if (
-    enforceMemberScope &&
-    !isAdmin(context) &&
-    journey.ownerId !== context.userId
-  )
-    assertMemberScopedRestore(context, journey, restored)
+  if (enforceMemberScope) assertMemberScopedRestore(context, journey, restored)
   Object.assign(journey, restored, {
     revision: journey.revision,
     planBaselineRevision:
@@ -227,7 +218,11 @@ export async function reduceJourneyCommand(
     contributor?: Contributor
     lockedImages?: Map<string, JourneyImage>
   } = {}
-): Promise<{ eventId?: string; refMap?: Record<string, string> }> {
+): Promise<{
+  eventId?: string
+  refMap?: Record<string, string>
+  restoredPlan?: { revision: number; plannedIds: string[] }
+}> {
   let eventId: string | undefined
   const loadAssets = async (assetIds: string[]) => {
     if (lockedImages) return lockedImages
@@ -268,7 +263,7 @@ export async function reduceJourneyCommand(
         journey.events
           .find((event) => event.id === existingEventId)
           ?.photos.some((photo) => photo.assetId === assetId) ||
-        ((journey.ownerId === context.userId || isAdmin(context)) && shared)
+        (isJourneyManager(context, journey.ownerId) && shared)
       )
     )
       throw new JourneyInputError("Image is not available to this Journey")
@@ -346,6 +341,7 @@ export async function reduceJourneyCommand(
   }
   switch (command.name) {
     case "journey.batch": {
+      let restoredPlan: { revision: number; plannedIds: string[] } | undefined
       if (command.revertToRevision !== undefined) {
         await restoreJourneyToRevision(
           tx,
@@ -355,6 +351,10 @@ export async function reduceJourneyCommand(
           now,
           true
         )
+        restoredPlan = {
+          revision: command.revertToRevision,
+          plannedIds: plannedEventIds(journey),
+        }
       }
       const refMap = new Map<string, string>()
       const existingIds = new Set(journey.events.map((event) => event.id))
@@ -423,7 +423,7 @@ export async function reduceJourneyCommand(
             refMap.set(operation.clientRef, result.eventId!)
         }
       }
-      return { refMap: Object.fromEntries(refMap) }
+      return { refMap: Object.fromEntries(refMap), restoredPlan }
     }
     case "journey.revert": {
       await restoreJourneyToRevision(
@@ -436,6 +436,14 @@ export async function reduceJourneyCommand(
       )
       return {}
     }
+    case "journey.finish":
+      journey.title = command.title
+      journey.description = command.description
+      journey.status = "COMPLETED"
+      journey.events = journey.events.filter(
+        (event) => event.stage !== "PLANNED"
+      )
+      break
     case "journey.update":
       Object.assign(journey, command.patch)
       break
