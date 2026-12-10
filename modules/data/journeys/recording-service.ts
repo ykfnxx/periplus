@@ -15,6 +15,7 @@ import {
   getJourneyRevisionByIdempotencyKey,
   JourneyIdempotencyConflictError,
   JourneyRevisionConflictError,
+  type PlanningSelectionGuard,
 } from "./journey-repository"
 import { recordingId, reduceJourneyCommand } from "./recording-reducer"
 import { summarizeJourney } from "./journey-summary"
@@ -123,7 +124,8 @@ export async function createRecordingJourney(
 export async function mutateRecordingJourney(
   context: AuthContext,
   id: string,
-  input: unknown
+  input: unknown,
+  selectionGuard?: PlanningSelectionGuard
 ): Promise<JourneyMutationResult> {
   const request = journeyMutationSchema.parse(input)
   const result = await mutateJourneyTransaction(
@@ -138,7 +140,8 @@ export async function mutateRecordingJourney(
         request.idempotencyKey,
         now,
         tx
-      )
+      ),
+    selectionGuard
   )
   if (!result) throw new RecordingNotFoundError()
   return result

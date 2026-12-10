@@ -364,30 +364,63 @@ export function createPlanningTools(
               nextFirstParent === optionAdoption.priorAppliedRevision
             ? optionAdoption.baseRevision
             : nextFirstParent
-      const result = await mutateRecordingJourney(context, journeyId, {
-        expectedRevision: input.expectedRevision,
-        idempotencyKey: `agent-${key}`,
-        command: {
-          name: "journey.batch",
-          operations: input.operations,
-          ...(revertToRevision !== undefined ? { revertToRevision } : {}),
-        },
-        ...(optionAdoption
+      // Verify under the journey+message lock that this option group still
+      // belongs to the active adoption before committing first or follow-up batches.
+      const selectionGuard = optionAdoption
+        ? lastWrittenRevision !== null
           ? {
-              planningSelection: {
+              messageId: optionAdoption.messageId,
+              groupId: optionAdoption.groupId,
+              expectedAppliedRevision: lastWrittenRevision,
+              expectedOptionIds: optionAdoption.optionIds,
+            }
+          : optionAdoption.replaceFromRevision !== undefined
+            ? {
                 messageId: optionAdoption.messageId,
                 groupId: optionAdoption.groupId,
-                selection: {
-                  optionId: optionAdoption.optionId,
-                  optionIds: optionAdoption.optionIds,
-                  baseRevision: effectiveBaseRevision,
-                  addedStops: nextAddedStops,
-                  canReplace: nextContiguous,
+                expectedAppliedRevision: optionAdoption.replaceFromRevision,
+              }
+            : optionAdoption.priorAppliedRevision !== undefined
+              ? {
+                  messageId: optionAdoption.messageId,
+                  groupId: optionAdoption.groupId,
+                  expectedAppliedRevision: optionAdoption.priorAppliedRevision,
+                }
+              : {
+                  messageId: optionAdoption.messageId,
+                  groupId: optionAdoption.groupId,
+                  expectedAppliedRevision: null,
+                }
+        : undefined
+      const result = await mutateRecordingJourney(
+        context,
+        journeyId,
+        {
+          expectedRevision: input.expectedRevision,
+          idempotencyKey: `agent-${key}`,
+          command: {
+            name: "journey.batch",
+            operations: input.operations,
+            ...(revertToRevision !== undefined ? { revertToRevision } : {}),
+          },
+          ...(optionAdoption
+            ? {
+                planningSelection: {
+                  messageId: optionAdoption.messageId,
+                  groupId: optionAdoption.groupId,
+                  selection: {
+                    optionId: optionAdoption.optionId,
+                    optionIds: optionAdoption.optionIds,
+                    baseRevision: effectiveBaseRevision,
+                    addedStops: nextAddedStops,
+                    canReplace: nextContiguous,
+                  },
                 },
-              },
-            }
-          : {}),
-      })
+              }
+            : {}),
+        },
+        selectionGuard
+      )
       if (revertToRevision !== undefined) replacedBase = true
       if (firstWriteParentRevision === null)
         firstWriteParentRevision = input.expectedRevision

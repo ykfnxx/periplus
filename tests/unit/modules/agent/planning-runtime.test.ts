@@ -1696,4 +1696,195 @@ describe("built-in planning", () => {
         ?.optionSelections
     ).toEqual({})
   })
+
+  it("blocks pending Agent batches before first write or between multi-batch writes once another tab switches or undoes", async () => {
+    const group = {
+      kind: "route_bundle" as const,
+      groupId: "comparison",
+      options: [
+        {
+          id: "bamboo",
+          title: "岚山半日游",
+          stops: ["岚山竹林", "天龙寺"],
+          adoptPrompt: "加入岚山半日游",
+        },
+        {
+          id: "west",
+          title: "渡月桥",
+          stops: ["渡月桥"],
+          adoptPrompt: "加入渡月桥",
+        },
+      ],
+    }
+
+    for (const when of ["beforeFirst", "beforeSecond", "afterLast"] as const) {
+      for (const action of when === "beforeFirst"
+        ? (["switch"] as const)
+        : (["undo", "switch"] as const)) {
+        const journey = await create()
+        const presentRes = await planningMessageResponse(
+          owner,
+          journey.id,
+          new Request("http://localhost", {
+            method: "POST",
+            body: JSON.stringify({ message: "推荐景点" }),
+          }),
+          scripted(
+            () => call("periplus_present_options", { journeyId: journey.id, group }),
+            () => say("请选择。")
+          )
+        )
+        const presentEvents = (await presentRes.text())
+          .trim()
+          .split("\n\n")
+          .map((frame) => {
+            const [event, data] = frame.split("\n")
+            return planningEventSchema.parse({
+              type: event.slice(7),
+              ...JSON.parse(data.slice(6)),
+            })
+          })
+        const proposalDone = presentEvents.at(-1)
+        const proposalId =
+          proposalDone?.type === "done" ? proposalDone.messageId : ""
+
+        const paused = gate()
+        const release = gate()
+        const waitAtPause = async () => {
+          paused.release()
+          await release.promise
+        }
+        const runPromise = planningMessageResponse(
+          owner,
+          journey.id,
+          new Request("http://localhost", {
+            method: "POST",
+            body: JSON.stringify({
+              message: "加入岚山半日游",
+              optionAdoption: {
+                messageId: proposalId,
+                groupId: "comparison",
+                optionId: "bamboo",
+                optionIds: ["bamboo"],
+                baseRevision: 1,
+                requiresWrite: true,
+              },
+            }),
+          }),
+          scripted(
+            async () => {
+              if (when === "beforeFirst") await waitAtPause()
+              return call("periplus_get_journey", { journeyId: journey.id })
+            },
+            (context) =>
+              batch(
+                journey.id,
+                (lastTool(context) as { journey: { revision: number } }).journey
+                  .revision,
+                [
+                  {
+                    name: "event.add",
+                    afterEventId: null,
+                    content: { title: "岚山竹林", date: "2026-12-11" },
+                  },
+                ]
+              ),
+            async () => {
+              if (when === "beforeSecond") await waitAtPause()
+              return call("periplus_get_journey", { journeyId: journey.id })
+            },
+            (context) =>
+              batch(
+                journey.id,
+                (lastTool(context) as { journey: { revision: number } }).journey
+                  .revision,
+                [
+                  {
+                    name: "event.add",
+                    afterEventId: null,
+                    content: { title: "天龙寺", date: "2026-12-11" },
+                  },
+                ]
+              ),
+            async () => {
+              if (when === "afterLast") await waitAtPause()
+              return say("这轮规划已完成。")
+            }
+          )
+        ).then((res) => res.text())
+
+        await paused.promise
+        const atPause = await getRecordingJourney(owner, journey.id)
+        if (action === "switch") {
+          await mutateRecordingJourney(owner, journey.id, {
+            expectedRevision: atPause.revision,
+            idempotencyKey: randomUUID(),
+            command: {
+              name: "journey.batch",
+              ...(when !== "beforeFirst" ? { revertToRevision: 1 } : {}),
+              operations: [
+                {
+                  name: "event.add",
+                  afterEventId: null,
+                  content: { title: "渡月桥", date: "2026-12-11" },
+                },
+              ],
+            },
+            planningSelection: {
+              messageId: proposalId,
+              groupId: "comparison",
+              selection: {
+                optionId: "west",
+                optionIds: ["west"],
+                baseRevision: 1,
+                addedStops: 1,
+                canReplace: true,
+              },
+            },
+          })
+        } else {
+          await mutateRecordingJourney(owner, journey.id, {
+            expectedRevision: atPause.revision,
+            idempotencyKey: randomUUID(),
+            command: {
+              name: "journey.batch",
+              revertToRevision: 1,
+              operations: [],
+            },
+            planningSelection: {
+              messageId: proposalId,
+              groupId: "comparison",
+              selection: null,
+            },
+          })
+        }
+        const expectedJourney = await getRecordingJourney(owner, journey.id)
+        release.release()
+        await runPromise
+
+        const finalJourney = await getRecordingJourney(owner, journey.id)
+        expect(finalJourney.revision, `${when}-${action}`).toBe(
+          expectedJourney.revision
+        )
+        expect(
+          finalJourney.events.map((e) => e.title),
+          `${when}-${action}`
+        ).toEqual(action === "switch" ? ["渡月桥"] : [])
+
+        const reopened = await getPlanningSession(owner, journey.id)
+        const selection = reopened.messages.find((m) => m.id === proposalId)
+          ?.optionSelections.comparison
+        if (action === "switch") {
+          expect(selection, `${when}-${action}`).toMatchObject({
+            optionId: "west",
+            baseRevision: 1,
+            appliedRevision: expectedJourney.revision,
+            canReplace: true,
+          })
+        } else {
+          expect(selection, `${when}-${action}`).toBeUndefined()
+        }
+      }
+    }
+  })
 })
