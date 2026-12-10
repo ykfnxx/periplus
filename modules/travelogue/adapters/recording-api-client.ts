@@ -11,7 +11,11 @@ import type {
   ShareWrite,
   ShareRevoke,
 } from "@/modules/domain/contracts"
-import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR, type PhotoDto } from "@/modules/domain/photo"
+import {
+  PHOTO_MAX_BYTES,
+  PHOTO_SIZE_ERROR,
+  type PhotoDto,
+} from "@/modules/domain/photo"
 import type { ReceiptExtraction } from "@/modules/domain/contracts/receipts"
 import type {
   JourneyMembers,
@@ -78,17 +82,23 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 function uploadWithXhr(
   body: FormData,
   fileSize: number,
-  onProgress?: (progress: UploadProgress) => void
+  onProgress?: (progress: UploadProgress) => void,
+  expectedUserId?: string
 ): Promise<PhotoDto> {
   return new Promise<PhotoDto>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open("POST", "/api/photos")
+    if (expectedUserId) xhr.setRequestHeader("X-Draft-User", expectedUserId)
     xhr.timeout = UPLOAD_TIMEOUT_MS
     xhr.upload.onprogress = (event) => {
       if (!onProgress) return
-      const total = event.lengthComputable && event.total > 0 ? event.total : fileSize
+      const total =
+        event.lengthComputable && event.total > 0 ? event.total : fileSize
       if (total <= 0) return
-      const percent = Math.min(99, Math.max(0, Math.round((event.loaded / total) * 100)))
+      const percent = Math.min(
+        99,
+        Math.max(0, Math.round((event.loaded / total) * 100))
+      )
       onProgress({ loaded: event.loaded, total, percent })
     }
     xhr.upload.onload = () => {
@@ -168,7 +178,9 @@ export const recordingApi: RecordingApi = {
   get: (id: string) =>
     request<JourneySnapshot>(`/api/journeys/${encodeURIComponent(id)}`),
   revision: (id: string, revision: number) =>
-    request<JourneySnapshot>(`/api/journeys/${encodeURIComponent(id)}/revisions/${revision}`),
+    request<JourneySnapshot>(
+      `/api/journeys/${encodeURIComponent(id)}/revisions/${revision}`
+    ),
   weather: (id: string) =>
     request<JourneyWeatherResult>(
       `/api/journeys/${encodeURIComponent(id)}/weather`,
@@ -180,19 +192,23 @@ export const recordingApi: RecordingApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
     }),
-  command: (id: string, mutation: JourneyMutation) =>
+  command: (id: string, mutation: JourneyMutation, expectedUserId?: string) =>
     request<JourneyMutationResult>(
       `/api/journeys/${encodeURIComponent(id)}/commands`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(expectedUserId && { "X-Draft-User": expectedUserId }),
+        },
         body: JSON.stringify(mutation),
       }
     ),
   upload: async (
     file: File,
     uploadId: string,
-    onProgress?: (progress: UploadProgress) => void
+    onProgress?: (progress: UploadProgress) => void,
+    expectedUserId?: string
   ) => {
     if (file.size > PHOTO_MAX_BYTES)
       throw new RecordingApiError(PHOTO_SIZE_ERROR, 413, "FILE_TOO_LARGE")
@@ -212,9 +228,10 @@ export const recordingApi: RecordingApi = {
     body.set("file", file)
     body.set("uploadId", uploadId)
     if (typeof XMLHttpRequest !== "undefined") {
-      return uploadWithXhr(body, file.size, onProgress)
+      return uploadWithXhr(body, file.size, onProgress, expectedUserId)
     }
     const response = await fetch("/api/photos", {
+      headers: expectedUserId ? { "X-Draft-User": expectedUserId } : undefined,
       cache: "no-store",
       method: "POST",
       body,

@@ -1,5 +1,6 @@
 "use client"
 
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { useState, useSyncExternalStore } from "react"
 import useMapPicker, { type PickLocation } from "../ui/map/useMapPicker"
 import StandaloneDraftMap from "../ui/map/StandaloneDraftMap"
@@ -24,16 +25,22 @@ function subscribeNetwork(notify: () => void) {
 
 export default function DraftEditor({
   initial,
+  getJourney,
   journeys,
   onClose,
   onSaved,
   onPickLocation,
   inline = false,
 }: {
+  getJourney?: () => JourneySnapshot | null
   initial: LocalDraft
   journeys: DraftJourney[]
   onClose: () => void
-  onSaved: (journeyId: string, eventId: string) => void | Promise<void>
+  onSaved: (
+    journeyId: string,
+    eventId: string,
+    journey?: JourneySnapshot
+  ) => void | Promise<void>
   onPickLocation?: PickLocation
   inline?: boolean
 }) {
@@ -55,8 +62,8 @@ export default function DraftEditor({
     if (await beforeClose()) onClose()
   }
   async function publish() {
-    const result = await session.publish()
-    if (result) await onSaved(result.journeyId, result.eventId)
+    const result = await session.publish(getJourney?.() ?? undefined)
+    if (result) await onSaved(result.journeyId, result.eventId, result.journey)
   }
 
   async function pickEndpoint(which: "from" | "to") {

@@ -132,14 +132,15 @@ export async function mutateRecordingJourney(
     context,
     id,
     request,
-    (tx, next, now, command) =>
+    (tx, next, now, command, lockedImages) =>
       reduceJourneyCommand(
         context,
         next,
         command,
         request.idempotencyKey,
         now,
-        tx
+        tx,
+        { lockedImages }
       ),
     selectionGuard
   )

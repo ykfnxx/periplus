@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import type { JourneyImage } from "@/modules/data/assets/asset-repository"
 import type { Prisma } from "@prisma/client"
 import {
   isAdmin,
@@ -217,16 +218,21 @@ export async function reduceJourneyCommand(
   key: string,
   now: string,
   tx: Prisma.TransactionClient = prisma,
-  autoRecordBody = true,
-  contributor?: Contributor
+  {
+    autoRecordBody = true,
+    contributor,
+    lockedImages,
+  }: {
+    autoRecordBody?: boolean
+    contributor?: Contributor
+    lockedImages?: Map<string, JourneyImage>
+  } = {}
 ): Promise<{ eventId?: string; refMap?: Record<string, string> }> {
   let eventId: string | undefined
-  type AssetRecord = Prisma.AssetGetPayload<{
-    include: { owner: { select: { id: true; name: true; image: true } } }
-  }>
   const loadAssets = async (assetIds: string[]) => {
+    if (lockedImages) return lockedImages
     const unique = [...new Set(assetIds)]
-    if (!unique.length) return new Map<string, AssetRecord>()
+    if (!unique.length) return new Map<string, JourneyImage>()
     const rows = await tx.asset.findMany({
       where: { id: { in: unique } },
       include: { owner: { select: { id: true, name: true, image: true } } },
@@ -235,7 +241,7 @@ export async function reduceJourneyCommand(
   }
   const resolveImage = (
     assetId: string,
-    assets: Map<string, AssetRecord>,
+    assets: Map<string, JourneyImage>,
     existingEventId?: string
   ) => {
     const asset = assets.get(assetId)
@@ -290,6 +296,44 @@ export async function reduceJourneyCommand(
             }
           : null,
     }
+  }
+  async function setPhotos(
+    event: JourneyEvent,
+    input: { assetId: string; caption: string }[],
+    coverAssetId: string | null
+  ) {
+    if (new Set(input.map((item) => item.assetId)).size !== input.length)
+      throw new JourneyInputError("A photo can appear only once in an event")
+    if (
+      coverAssetId !== null &&
+      !input.some((item) => item.assetId === coverAssetId)
+    )
+      throw new JourneyInputError("Cover must belong to this event")
+    const assets = await loadAssets(input.map((item) => item.assetId))
+    const photos = []
+    for (const photo of input) {
+      const previous = event.photos.find(
+        (item) => item.assetId === photo.assetId
+      )
+      if (
+        photo.caption !== previous?.caption &&
+        photo.caption.length > MAX_PHOTO_CAPTION_LENGTH
+      )
+        throw new JourneyInputError(
+          "Photo descriptions allow at most 100 characters"
+        )
+      const asset = resolveImage(photo.assetId, assets, event.id)
+      photos.push({
+        ...asset.link,
+        caption: photo.caption,
+        // A previously cleared location deliberately follows the event.
+        location: previous ? previous.location : asset.location,
+        isCover: coverAssetId === photo.assetId,
+      })
+    }
+    event.photos = photos
+    if (photos.length) event.stage = "RECORDED"
+    event.updatedAt = now
   }
   const insert = (event: JourneyEvent, afterId: string | null) => {
     const at =
@@ -371,8 +415,7 @@ export async function reduceJourneyCommand(
           `${key}:${index}`,
           now,
           tx,
-          false,
-          batchContributor
+          { autoRecordBody: false, contributor: batchContributor }
         )
         if (operation.name === "event.add") {
           existingIds.add(result.eventId!)
@@ -397,15 +440,25 @@ export async function reduceJourneyCommand(
       Object.assign(journey, command.patch)
       break
     case "event.add": {
+      const owner =
+        lockedImages &&
+        [...lockedImages.values()].find(
+          (asset) => asset.ownerId === context.userId
+        )?.owner
       const event = blankEvent(
         recordingId(journey.id, key, "event"),
-        contributor ?? (await loadContributor(tx, context.userId)),
+        contributor ??
+          (owner
+            ? { userId: owner.id, name: owner.name, image: owner.image }
+            : await loadContributor(tx, context.userId)),
         now,
         command.content.date
       )
       applyEventPatch(event, command.content)
       insert(event, command.afterEventId)
       eventId = event.id
+      if (command.photos?.length)
+        await setPhotos(event, command.photos, command.photos[0].assetId)
       if (command.receipt) {
         event.stage = "RECORDED"
         const { assetId, ...fields } = command.receipt
@@ -450,43 +503,7 @@ export async function reduceJourneyCommand(
       break
     case "photos.set": {
       const event = requireJourneyEvent(journey, command.eventId)
-      if (
-        new Set(command.photos.map((item) => item.assetId)).size !==
-        command.photos.length
-      )
-        throw new JourneyInputError("A photo can appear only once in an event")
-      if (
-        command.coverAssetId !== null &&
-        !command.photos.some((item) => item.assetId === command.coverAssetId)
-      )
-        throw new JourneyInputError("Cover must belong to this event")
-      const assets = await loadAssets(
-        command.photos.map((item) => item.assetId)
-      )
-      const photos = []
-      for (const photo of command.photos) {
-        const previous = event.photos.find(
-          (item) => item.assetId === photo.assetId
-        )
-        if (
-          photo.caption !== previous?.caption &&
-          photo.caption.length > MAX_PHOTO_CAPTION_LENGTH
-        )
-          throw new JourneyInputError(
-            "Photo descriptions allow at most 100 characters"
-          )
-        const asset = resolveImage(photo.assetId, assets, event.id)
-        photos.push({
-          ...asset.link,
-          caption: photo.caption,
-          // A previously cleared location deliberately follows the event.
-          location: previous ? previous.location : asset.location,
-          isCover: command.coverAssetId === photo.assetId,
-        })
-      }
-      event.photos = photos
-      if (photos.length) event.stage = "RECORDED"
-      event.updatedAt = now
+      await setPhotos(event, command.photos, command.coverAssetId)
       eventId = event.id
       break
     }

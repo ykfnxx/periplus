@@ -16,19 +16,41 @@ export type AssetRecord = Prisma.AssetGetPayload<{
   include: typeof assetOwnerInclude
 }>
 
-export async function lockAssetRows(
+export type JourneyImage = Pick<
+  AssetRecord,
+  "id" | "ownerId" | "deletedAt" | "kind" | "lat" | "lng" | "agentGrantId"
+> & {
+  owner: { id: string; name: string; image: string | null }
+}
+
+type LockedAsset = Pick<JourneyImage, "id" | "ownerId" | "deletedAt" | "kind">
+
+export function lockAssetRows(
+  tx: Prisma.TransactionClient,
+  assetIds: readonly string[],
+  projection: "journey-image"
+): Promise<JourneyImage[]>
+export function lockAssetRows(
   tx: Prisma.TransactionClient,
   assetIds: readonly string[]
-) {
+): Promise<LockedAsset[]>
+export async function lockAssetRows(
+  tx: Prisma.TransactionClient,
+  assetIds: readonly string[],
+  projection?: "journey-image"
+): Promise<LockedAsset[]> {
   const ids = [...new Set(assetIds)]
   if (!ids.length) return []
-  // Reference guards lock one Asset at a time. Acquire the complete write set
-  // in database ID order first, so opposite photo orders cannot deadlock.
-  return tx.$queryRaw<
-    { id: string; ownerId: string; deletedAt: Date | null; kind: string }[]
-  >`
-    SELECT "id", "ownerId", "deletedAt", "kind"::text AS "kind" FROM "Asset"
-    WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE
+  // Acquire asset locks in the same order for attachments and published shares.
+  const locks = Prisma.sql`WHERE a.id IN (${Prisma.join(ids)}) ORDER BY a.id FOR UPDATE OF a`
+  if (projection === "journey-image")
+    return tx.$queryRaw<JourneyImage[]>`
+      SELECT a.id, a."ownerId", a."deletedAt", a.kind::text, a.lat, a.lng, a."agentGrantId",
+        jsonb_build_object('id', u.id, 'name', u.name, 'image', u.image) AS owner
+      FROM "Asset" a JOIN "user" u ON u.id = a."ownerId" ${locks}
+    `
+  return tx.$queryRaw<LockedAsset[]>`
+    SELECT a.id, a."ownerId", a."deletedAt", a.kind::text FROM "Asset" a ${locks}
   `
 }
 

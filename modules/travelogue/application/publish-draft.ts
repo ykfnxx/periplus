@@ -1,3 +1,5 @@
+import type { JourneySnapshot } from "@/modules/domain/contracts"
+import { uploadPhotos } from "./upload-photos"
 import type { DraftPhotoProgress } from "../contracts"
 import {
   RecordingApiError,
@@ -13,37 +15,52 @@ export async function publishDraft(
   userId: string,
   api: RecordingApi,
   storage: DraftStorage,
-  onPhotoProgress?: (progress: DraftPhotoProgress) => void
+  onPhotoProgress?: (progress: DraftPhotoProgress) => void,
+  currentJourney?: JourneySnapshot
 ) {
-  const account = await api.account()
-  if (account.userId !== userId)
+  if (!currentJourney && (await api.account()).userId !== userId)
     throw new Error("请登录保存这份草稿的账号后再提交。")
   const stored = await storage.get(id)
   if (!stored || stored.userId !== userId) throw new Error("草稿不存在。")
   const draft: LocalDraft = stored
+  let savedJourney: JourneySnapshot | undefined
   if (draft.complete) {
     await storage.remove(draft.id)
-    return { journeyId: draft.journey.id, eventId: draft.eventId! }
+    return {
+      journeyId: draft.journey.id,
+      eventId: draft.eventId!,
+      journey: savedJourney,
+    }
   }
   async function persist() {
     await storage.put(draft)
   }
-  async function send() {
+  async function send(attempt: "fresh" | "replay", refreshOnConflict = false) {
     try {
-      const result = await api.command(draft.journey.id, draft.pending!)
+      const request = draft.pending!
+      const result = await api.command(draft.journey.id, request, userId)
       if (result.eventId) draft.eventId = result.eventId
-      const attached = draft.pending!.command.name === "photos.set"
+      savedJourney = result.replayed ? undefined : result.journey
       delete draft.pending
-      if (attached || !draft.photos.length) draft.complete = true
+      // Older drafts may still contain a text-only create followed by pending photos.
+      draft.complete =
+        request.command.name === "photos.set" ||
+        !draft.photos.length ||
+        (request.command.name === "event.add" &&
+          Boolean(request.command.photos?.length))
       await persist()
-      return attached
+      return draft.complete
     } catch (cause) {
       if (
         cause instanceof RecordingApiError &&
-        (cause.code === "REVISION_CONFLICT" || cause.code === "INVALID_INPUT")
+        (cause.code === "REVISION_CONFLICT" ||
+          cause.code === "INVALID_INPUT" ||
+          (attempt === "fresh" && cause.status >= 400 && cause.status < 500))
       ) {
         delete draft.pending
         await persist()
+        if (cause.code === "REVISION_CONFLICT" && refreshOnConflict)
+          return "conflict"
         if (cause.code === "REVISION_CONFLICT")
           throw new Error("游记已更新。请检查草稿后，再次确认加入最新游记。")
       }
@@ -51,41 +68,18 @@ export async function publishDraft(
     }
   }
   // Resolve the exact persisted request before preparing another mutation.
-  if (draft.pending && (await send())) {
+  if (draft.pending && (await send("replay"))) {
     await storage.remove(draft.id)
-    return { journeyId: draft.journey.id, eventId: draft.eventId! }
-  }
-  if (!draft.eventId) {
-    const journey = await api.get(draft.journey.id)
-    const afterEventId =
-      draft.afterEventId === undefined
-        ? (journey.events.at(-1)?.id ?? null)
-        : draft.afterEventId === null
-          ? null
-          : journey.events.some((event) => event.id === draft.afterEventId)
-            ? draft.afterEventId
-            : (journey.events.at(-1)?.id ?? null)
-    draft.pending = {
-      expectedRevision: journey.revision,
-      idempotencyKey: operationId(),
-      command: {
-        name: "event.add",
-        afterEventId,
-        content:
-          draft.content.category === "TRANSIT"
-            ? { ...draft.content, title: "" }
-            : draft.content,
-      },
+    return {
+      journeyId: draft.journey.id,
+      eventId: draft.eventId!,
+      journey: savedJourney,
     }
-    await persist()
-    await send()
   }
   const pendingPhotos = draft.photos.filter((photo) => !photo.assetId)
-  let uploadedCount = 0
-  for (const photo of draft.photos) {
-    if (photo.assetId) continue
-    uploadedCount += 1
-    const index = uploadedCount
+  let checkpoints = Promise.resolve()
+  await uploadPhotos(pendingPhotos, async (photo, offset) => {
+    const index = offset + 1
     const total = pendingPhotos.length
     onPhotoProgress?.({
       photoId: photo.id,
@@ -95,15 +89,20 @@ export async function publishDraft(
       phase: "uploading",
     })
     try {
-      const uploaded = await api.upload(photo.file, photo.id, ({ percent }) => {
-        onPhotoProgress?.({
-          photoId: photo.id,
-          index,
-          total,
-          percent,
-          phase: "uploading",
-        })
-      })
+      const uploaded = await api.upload(
+        photo.file,
+        photo.id,
+        ({ percent }) => {
+          onPhotoProgress?.({
+            photoId: photo.id,
+            index,
+            total,
+            percent,
+            phase: "uploading",
+          })
+        },
+        userId
+      )
       photo.assetId = uploaded.id
       onPhotoProgress?.({
         photoId: photo.id,
@@ -112,7 +111,8 @@ export async function publishDraft(
         percent: 100,
         phase: "saving",
       })
-      await persist()
+      checkpoints = checkpoints.then(persist)
+      await checkpoints
     } catch (cause) {
       onPhotoProgress?.({
         photoId: photo.id,
@@ -124,8 +124,49 @@ export async function publishDraft(
       })
       throw cause
     }
-  }
-  if (draft.photos.length) {
+  })
+  if (!draft.eventId) {
+    const journey =
+      currentJourney?.id === draft.journey.id
+        ? currentJourney
+        : await api.get(draft.journey.id)
+    async function createAt(
+      journey: JourneySnapshot,
+      refreshOnConflict: boolean
+    ) {
+      const afterEventId =
+        draft.afterEventId === undefined
+          ? (journey.events.at(-1)?.id ?? null)
+          : draft.afterEventId === null
+            ? null
+            : journey.events.some((event) => event.id === draft.afterEventId)
+              ? draft.afterEventId
+              : (journey.events.at(-1)?.id ?? null)
+      draft.pending = {
+        expectedRevision: journey.revision,
+        idempotencyKey: draft.id,
+        command: {
+          name: "event.add",
+          afterEventId,
+          ...(draft.photos.length && {
+            photos: draft.photos.map((photo) => ({
+              assetId: photo.assetId!,
+              caption: "",
+            })),
+          }),
+          content:
+            draft.content.category === "TRANSIT"
+              ? { ...draft.content, title: "" }
+              : draft.content,
+        },
+      }
+      await persist()
+      return send("fresh", refreshOnConflict)
+    }
+    if ((await createAt(journey, true)) === "conflict") {
+      await createAt(await api.get(draft.journey.id), false)
+    }
+  } else if (draft.photos.length) {
     const journey = await api.get(draft.journey.id)
     const event = journey.events.find((event) => event.id === draft.eventId)
     if (!event) throw new Error("记录已删除，请为草稿选择其他游记。")
@@ -151,10 +192,14 @@ export async function publishDraft(
       },
     }
     await persist()
-    await send()
+    await send("fresh")
   }
   await storage.remove(draft.id)
-  return { journeyId: draft.journey.id, eventId: draft.eventId! }
+  return {
+    journeyId: draft.journey.id,
+    eventId: draft.eventId!,
+    journey: savedJourney,
+  }
 }
 
 export function draftError(cause: unknown) {

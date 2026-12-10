@@ -1,3 +1,4 @@
+import { uploadPhotos } from "./upload-photos"
 import { operationId } from "./operation-id"
 import { createStore } from "zustand/vanilla"
 import type {
@@ -15,7 +16,7 @@ import { RecordingApiError, type RecordingApi } from "../ports"
 import type { ReceiptExtraction } from "@/modules/domain/contracts/receipts"
 import type { UploadProgress, UploadTask } from "../contracts"
 
-type PendingUpload = UploadTask
+type PendingUpload = UploadTask & { attachKey?: string }
 type CommandInput =
   | JourneyCommand
   | ((journey: JourneySnapshot) => JourneyCommand)
@@ -40,6 +41,7 @@ interface RecordingState {
   activate: () => void
   pendingMutationKey: string | null
   confirmPending: () => Promise<JourneyMutationResult | null>
+  acceptSavedJourney: (journey: JourneySnapshot) => void
   load: () => Promise<void>
   mutate: (
     command: CommandInput,
@@ -142,6 +144,20 @@ export function createRecordingStore(
       return asset.id
     },
     recognizeReceipt: (assetId) => api.extractReceipt(assetId),
+    acceptSavedJourney: (journey) => {
+      if (
+        disposed ||
+        journey.id !== journeyId ||
+        (get().journey?.revision ?? 0) > journey.revision
+      )
+        return
+      acceptJourney(journey)
+      options.onJourneySaved?.(journey)
+      set((state) => ({
+        directory: { ...state.directory, loaded: false },
+        conflict: false,
+      }))
+    },
     load: async () => {
       if (disposed) return
       const generation = ++loadGeneration
@@ -149,7 +165,10 @@ export function createRecordingStore(
       try {
         const journey = await api.get(journeyId)
         if (!disposed && generation === loadGeneration) {
-          if (unconfirmed || (get().journey?.revision ?? 0) > journey.revision) {
+          if (
+            unconfirmed ||
+            (get().journey?.revision ?? 0) > journey.revision
+          ) {
             set({ loading: false })
             return
           }
@@ -200,8 +219,7 @@ export function createRecordingStore(
                 planningSelection &&
                 previous.planningSelection.messageId ===
                   planningSelection.messageId &&
-                previous.planningSelection.groupId ===
-                  planningSelection.groupId
+                previous.planningSelection.groupId === planningSelection.groupId
               ) {
                 supersedeIdempotencyKey = previous.idempotencyKey
               }
@@ -210,11 +228,7 @@ export function createRecordingStore(
               unconfirmed = null
               set({ pendingMutationKey: null })
               if (disposed) throw new Error("旅程页面已关闭。")
-              acceptJourney(result.journey)
-              options.onJourneySaved?.(result.journey)
-              set((state) => ({
-                directory: { ...state.directory, loaded: false },
-              }))
+              get().acceptSavedJourney(result.journey)
               if (previous.idempotencyKey === idempotencyKey) return result
             }
           }
@@ -233,11 +247,7 @@ export function createRecordingStore(
           unconfirmed = null
           set({ pendingMutationKey: null })
           if (disposed) throw new Error("旅程页面已关闭。")
-          acceptJourney(result.journey)
-          options.onJourneySaved?.(result.journey)
-          set((state) => ({
-            directory: { ...state.directory, loaded: false },
-          }))
+          get().acceptSavedJourney(result.journey)
           return result
         } catch (cause) {
           const conflict =
@@ -273,23 +283,34 @@ export function createRecordingStore(
         progress: 0,
       }))
       set({ uploads: [...get().uploads, ...entries] })
-      entries.forEach((entry) => queueUpload(entry.id))
+      if (entries.length) queueUploads(entries)
     },
     retryUpload: (id) => {
+      const failed = get().uploads.find(
+        (item) => item.id === id && item.status === "failed"
+      )
+      if (!failed) return
+      const batch = failed.attachKey
+        ? get().uploads.filter(
+            (item) =>
+              item.attachKey === failed.attachKey && item.status === "failed"
+          )
+        : [failed]
+      const ids = new Set(batch.map((item) => item.id))
       set({
-        uploads: get().uploads.map((upload) =>
-          upload.id === id
+        uploads: get().uploads.map((item) =>
+          ids.has(item.id)
             ? {
-                ...upload,
+                ...item,
                 status: "uploading",
-                phase: upload.assetId ? "saving" : "queued",
-                progress: upload.assetId ? 100 : 0,
+                phase: item.assetId ? "saving" : "queued",
+                progress: item.assetId ? 100 : 0,
                 error: undefined,
               }
-            : upload
+            : item
         ),
       })
-      queueUpload(id)
+      queueUploads(batch)
     },
     discardUpload: (id) => {
       const upload = get().uploads.find((item) => item.id === id)
@@ -352,82 +373,93 @@ export function createRecordingStore(
     }
   }
 
-  function queueUpload(id: string) {
+  function updateUpload(id: string, patch: Partial<PendingUpload>) {
+    if (disposed) return
+    store.setState((state) => ({
+      uploads: state.uploads.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    }))
+  }
+
+  function queueUploads(batch: PendingUpload[]) {
     uploads = uploads.then(async () => {
-      const upload = store.getState().uploads.find((item) => item.id === id)
-      if (!upload || disposed) return
-      try {
-        store.setState((state) => ({
-          uploads: state.uploads.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  phase: item.assetId ? "saving" : "uploading",
-                  progress: item.assetId ? 100 : 0,
-                }
-              : item
-          ),
-        }))
-        const assetId =
-          upload.assetId ||
-          (
-            await api.upload(upload.file, upload.id, ({ percent }) => {
-              if (disposed) return
-              store.setState((state) => ({
-                uploads: state.uploads.map((item) =>
-                  item.id === id
-                    ? { ...item, phase: "uploading", progress: percent }
-                    : item
-                ),
-              }))
-            })
-          ).id
-        if (disposed) return
-        store.setState((state) => ({
-          uploads: state.uploads.map((item) =>
-            item.id === id
-              ? { ...item, assetId, phase: "saving", progress: 100 }
-              : item
-          ),
-        }))
-        await store.getState().mutate((journey) => {
-          const event = journey.events.find(
-            (item) => item.id === upload.eventId
+      if (disposed) return
+      await uploadPhotos(batch, async (item) => {
+        if (disposed || item.assetId) return
+        try {
+          updateUpload(item.id, { phase: "uploading" })
+          const asset = await api.upload(item.file, item.id, ({ percent }) =>
+            updateUpload(item.id, { progress: percent })
           )
-          if (!event)
-            throw new Error("记录已被删除，照片素材已上传，请重新选择归属。")
-          return {
-            name: "photos.set",
-            eventId: event.id,
-            photos: [
-              ...event.photos
-                .filter((photo) => photo.assetId !== assetId)
-                .map((photo) => ({
-                  assetId: photo.assetId,
-                  caption: photo.caption,
-                })),
-              { assetId, caption: "" },
-            ],
-            coverAssetId:
-              event.photos.find((photo) => photo.isCover)?.assetId || assetId,
-          }
-        }, `${id}-attach`)
+          updateUpload(item.id, {
+            assetId: asset.id,
+            phase: "saving",
+            progress: 100,
+          })
+        } catch (error) {
+          updateUpload(item.id, {
+            status: "failed",
+            phase: undefined,
+            error: formatShortUploadError(error),
+          })
+        }
+      })
+      if (disposed) return
+      const ids = new Set(batch.map((item) => item.id))
+      const ready = store
+        .getState()
+        .uploads.filter((item) => ids.has(item.id) && item.assetId)
+      if (!ready.length) return
+      const eventId = ready[0].eventId
+      const key = ready[0].attachKey ?? ready[0].id + "-attach"
+      try {
+        const current = store
+          .getState()
+          .journey?.events.find((event) => event.id === eventId)
+        if (
+          unconfirmed ||
+          !ready.every((item) =>
+            current?.photos.some((photo) => photo.assetId === item.assetId)
+          )
+        ) {
+          await store.getState().mutate((journey) => {
+            const event = journey.events.find((item) => item.id === eventId)
+            if (!event)
+              throw new Error("记录已被删除，照片素材已上传，请重新选择归属。")
+            const photos = event.photos.map(({ assetId, caption }) => ({
+              assetId,
+              caption,
+            }))
+            const attached = new Set(photos.map((p) => p.assetId))
+            for (const item of ready) {
+              if (!attached.has(item.assetId!)) {
+                photos.push({ assetId: item.assetId!, caption: "" })
+                attached.add(item.assetId!)
+              }
+            }
+            return {
+              name: "photos.set",
+              eventId,
+              photos,
+              coverAssetId:
+                event.photos.find((p) => p.isCover)?.assetId ??
+                ready[0].assetId!,
+            }
+          }, key)
+        }
+        const saved = new Set(ready.map((item) => item.id))
         store.setState((state) => ({
-          uploads: state.uploads.filter((item) => item.id !== id),
+          uploads: state.uploads.filter((item) => !saved.has(item.id)),
         }))
-      } catch (cause) {
-        store.setState((state) => ({
-          uploads: state.uploads.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  status: "failed",
-                  phase: undefined,
-                  error: formatShortUploadError(cause),
-                }
-              : item
-          ),
-        }))
+      } catch (error) {
+        for (const item of ready)
+          updateUpload(item.id, {
+            attachKey: key,
+            status: "failed",
+            phase: undefined,
+            error: formatShortUploadError(error),
+          })
       }
     })
   }

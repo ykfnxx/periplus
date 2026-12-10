@@ -103,22 +103,76 @@ describe("durable draft submission", () => {
     expect(api.get).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps a revision conflict for explicit confirmation against the latest journey", async () => {
-    api.command.mockRejectedValueOnce(
-      new RecordingApiError("Changed", 409, "REVISION_CONFLICT")
+  it("refreshes the insertion anchor once on conflict without reuploading", async () => {
+    const initial = structuredClone(journey)
+    saved!.photos = [{ id: "photo", file: new File(["one"], "one.png") }]
+    api.command.mockImplementationOnce(async () => {
+      journey.revision++
+      journey.events.push({ ...journey.events[0], id: "concurrent" })
+      throw new RecordingApiError("Changed", 409, "REVISION_CONFLICT")
+    })
+    await publishDraft(
+      "local-draft",
+      "writer",
+      api,
+      storage,
+      undefined,
+      initial
     )
+    expect(api.account).not.toHaveBeenCalled()
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(api.upload).toHaveBeenCalledTimes(1)
+    expect(api.command.mock.calls[1][1]).toMatchObject({
+      expectedRevision: initial.revision + 1,
+      idempotencyKey: api.command.mock.calls[0][1].idempotencyKey,
+      command: {
+        name: "event.add",
+        afterEventId: "concurrent",
+        photos: [{ assetId: "asset-1", caption: "" }],
+      },
+    })
+    expect(saved).toBeUndefined()
+  })
+
+  it("checkpoints individual photos and replays a lost atomic create without reuploading", async () => {
+    saved!.photos = ["one", "two", "three"].map((id) => ({
+      id,
+      file: new File([id], id + ".png"),
+    }))
+    const uploaded = (id: string) =>
+      ({ id }) as Awaited<ReturnType<typeof api.upload>>
+    api.upload
+      .mockResolvedValueOnce(uploaded("A"))
+      .mockRejectedValueOnce(new TypeError("Interrupted"))
+      .mockResolvedValueOnce(uploaded("C"))
     await expect(
       publishDraft("local-draft", "writer", api, storage)
-    ).rejects.toThrow("再次确认")
-    const original = api.command.mock.calls[0][1]
-    expect(saved!.pending).toBeUndefined()
-    expect(saved!.content.title).toBe("Local memory")
-    journey.revision += 1
+    ).rejects.toThrow("Interrupted")
+    expect(saved!.photos.map((photo) => photo.assetId)).toEqual([
+      "A",
+      undefined,
+      "C",
+    ])
+    expect(api.command).not.toHaveBeenCalled()
+    api.upload.mockResolvedValueOnce(uploaded("B"))
+    api.command.mockRejectedValueOnce(new TypeError("Lost response"))
+    await expect(
+      publishDraft("local-draft", "writer", api, storage)
+    ).rejects.toThrow("Lost response")
+    const original = structuredClone(saved!.pending)
+    expect(original?.command).toMatchObject({
+      name: "event.add",
+      photos: ["A", "B", "C"].map((assetId) => ({ assetId, caption: "" })),
+    })
     await publishDraft("local-draft", "writer", api, storage)
-    expect(api.command.mock.calls[1][1].expectedRevision).toBe(journey.revision)
-    expect(api.command.mock.calls[1][1].idempotencyKey).not.toBe(
-      original.idempotencyKey
-    )
+    expect(api.command.mock.calls[1][1]).toEqual(original)
+    expect(api.upload.mock.calls.map(([, id]) => id)).toEqual([
+      "one",
+      "two",
+      "three",
+      "two",
+    ])
+    expect(saved).toBeUndefined()
   })
 
   it("checks the account before uploading or mutating", async () => {
@@ -130,6 +184,38 @@ describe("durable draft submission", () => {
     expect(api.upload).not.toHaveBeenCalled()
     expect(saved).toBeDefined()
   })
+
+  it.each([401, 403, 404])(
+    "keeps a new inline draft editable after an HTTP %i rejection",
+    async (status) => {
+      api.command.mockRejectedValueOnce(
+        new RecordingApiError(
+          "Rejected",
+          status,
+          status === 404 ? "NOT_FOUND" : "FORBIDDEN"
+        )
+      )
+      await expect(
+        publishDraft("local-draft", "writer", api, storage, undefined, journey)
+      ).rejects.toThrow("Rejected")
+      expect(saved!.pending).toBeUndefined()
+      expect(saved!.eventId).toBeUndefined()
+      expect(saved!.content.title).toBe("Local memory")
+      saved!.content.title = "Edited after rejection"
+      await publishDraft(
+        "local-draft",
+        "writer",
+        api,
+        storage,
+        undefined,
+        journey
+      )
+      expect(api.command.mock.calls[1][1].command).toMatchObject({
+        name: "event.add",
+        content: { title: "Edited after rejection" },
+      })
+    }
+  )
 
   it("retains an unconfirmed request when access is denied", async () => {
     api.command.mockRejectedValueOnce(new TypeError("Disconnected"))

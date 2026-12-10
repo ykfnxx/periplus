@@ -41,6 +41,17 @@ const eventPatch = eventInput.refine(
   "At least one field must be supplied"
 )
 
+const orderedPhotos = z
+  .array(
+    z
+      .object({
+        assetId: id,
+        caption: z.string().max(5000),
+      })
+      .strict()
+  )
+  .max(100)
+
 const singleCommandSchema = z.discriminatedUnion("name", [
   z
     .object({
@@ -62,6 +73,7 @@ const singleCommandSchema = z.discriminatedUnion("name", [
       afterEventId: id.nullable(),
       content: eventInput.extend({ date: eventDateSchema }),
       receipt: receiptInputSchema.optional(),
+      photos: orderedPhotos.optional(),
     })
     .strict(),
   z
@@ -90,16 +102,7 @@ const singleCommandSchema = z.discriminatedUnion("name", [
       eventId: id,
       // This is the complete ordered membership for ONE event. Uploading an
       // Asset alone does not attach it; omitting it here detaches, never deletes.
-      photos: z
-        .array(
-          z
-            .object({
-              assetId: id,
-              caption: z.string().max(5000),
-            })
-            .strict()
-        )
-        .max(100),
+      photos: orderedPhotos,
       coverAssetId: id.nullable(),
     })
     .strict(),

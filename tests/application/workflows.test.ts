@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type {
   JourneySnapshot,
+  JourneyMutation,
   SharePreview,
   ShareStatus,
 } from "@/modules/domain/contracts"
@@ -16,6 +17,7 @@ import { createReceiptImport } from "@/modules/travelogue/application/receipt-im
 import { createSharingSession } from "@/modules/travelogue/application/sharing"
 import { createLibrarySession } from "@/modules/travelogue/application/library"
 import { createPhotoActions } from "@/modules/travelogue/application/photos"
+import { eventFixture } from "@/tests/fixtures/journey"
 import { authenticate } from "@/modules/auth/application/authenticate"
 import { createInvitationActions } from "@/modules/travelogue/application/invitation"
 
@@ -68,6 +70,33 @@ describe("business workflows without React or DOM", () => {
     await pending
     expect(store.getState().journey?.revision).toBe(2)
   })
+  it("keeps the published draft when an older save response arrives later", async () => {
+    const earlier = deferred<{ journey: JourneySnapshot; replayed: boolean }>()
+    const command = vi.fn().mockReturnValueOnce(earlier.promise)
+    const onJourneySaved = vi.fn()
+    const store = createRecordingStore(
+      journey.id,
+      apiWith({ command }),
+      journey,
+      { onJourneySaved }
+    )
+    const save = store
+      .getState()
+      .mutate({ name: "journey.update", patch: { title: "New title" } })
+    await vi.waitFor(() => expect(command).toHaveBeenCalledOnce())
+    const updated = { ...journey, revision: 2, title: "New title" }
+    const published = {
+      ...updated,
+      revision: 3,
+      events: [eventFixture("published")],
+    }
+    store.getState().acceptSavedJourney(published)
+    earlier.resolve({ journey: updated, replayed: false })
+    await save
+    expect(store.getState().journey).toEqual(published)
+    expect(onJourneySaved).toHaveBeenCalledOnce()
+    expect(onJourneySaved).toHaveBeenCalledWith(published)
+  })
   it("does not attach an upload after the journey instance is disposed", async () => {
     const upload = deferred<{ id: string }>()
     const command = vi.fn()
@@ -87,6 +116,130 @@ describe("business workflows without React or DOM", () => {
     await new Promise((done) => setTimeout(done, 0))
     expect(command).not.toHaveBeenCalled()
   })
+  it("binds successful uploads once and retries only the failed file", async () => {
+    const event = eventFixture("event")
+    let current = { ...journey, events: [event] }
+    const first = deferred<{ id: string }>()
+    const upload = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockImplementationOnce(async (_file, _id, onProgress) => {
+        onProgress({ percent: 42 })
+        throw new TypeError("offline")
+      })
+      .mockResolvedValueOnce({ id: "C" })
+      .mockResolvedValueOnce({ id: "B" })
+    const command = vi.fn(async (_id: string, { command }: JourneyMutation) => {
+      if (command.name !== "photos.set") throw new Error("Expected photos.set")
+      current = {
+        ...current,
+        revision: current.revision + 1,
+        events: [
+          {
+            ...event,
+            photos: command.photos.map((photo) => ({
+              ...photo,
+              url: "",
+              location: null,
+              canEdit: true,
+              source: event.source,
+              isCover: photo.assetId === command.coverAssetId,
+            })),
+          },
+        ],
+      }
+      return { journey: current, eventId: event.id, replayed: false }
+    })
+    const store = createRecordingStore(
+      journey.id,
+      apiWith({
+        get: vi.fn().mockResolvedValue(current),
+        upload,
+        command,
+      })
+    )
+    await store.getState().load()
+    store.getState().addFiles(
+      event.id,
+      ["A", "B", "C"].map((id) => new File([id], id))
+    )
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(3))
+    expect(command).not.toHaveBeenCalled()
+    first.resolve({ id: "A" })
+    await vi.waitFor(() => expect(store.getState().uploads).toHaveLength(1))
+    const [failed] = store.getState().uploads
+    expect(failed).toMatchObject({ name: "B", status: "failed", progress: 42 })
+    expect(command.mock.calls[0][1].command).toMatchObject({
+      photos: [{ assetId: "A" }, { assetId: "C" }],
+      coverAssetId: "A",
+    })
+    store.getState().retryUpload(failed.id)
+    expect(store.getState().uploads[0]).toMatchObject({
+      phase: "queued",
+      progress: 0,
+    })
+    await vi.waitFor(() => expect(store.getState().uploads).toHaveLength(0))
+    expect(upload.mock.calls.map(([file]) => file.name)).toEqual([
+      "A",
+      "B",
+      "C",
+      "B",
+    ])
+    expect(upload.mock.calls[3][1]).toBe(upload.mock.calls[1][1])
+    expect(command).toHaveBeenCalledTimes(2)
+    expect(
+      current.events[0].photos.map(({ assetId, isCover }) => [assetId, isCover])
+    ).toEqual([
+      ["A", true],
+      ["C", false],
+      ["B", false],
+    ])
+  })
+
+  it("retries an uncertain photo batch with one original mutation and no new uploads", async () => {
+    const event = eventFixture("event")
+    const current = { ...journey, events: [event] }
+    const upload = vi
+      .fn()
+      .mockResolvedValueOnce({ id: "A" })
+      .mockResolvedValueOnce({ id: "B" })
+    const command = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("lost response"))
+      .mockResolvedValueOnce({
+        journey: current,
+        eventId: event.id,
+        replayed: true,
+      })
+    const store = createRecordingStore(
+      journey.id,
+      apiWith({
+        get: vi.fn().mockResolvedValue(current),
+        upload,
+        command,
+      })
+    )
+    await store.getState().load()
+    store.getState().addFiles(
+      event.id,
+      ["A", "B"].map((id) => new File([id], id))
+    )
+    await vi.waitFor(() =>
+      expect(
+        store.getState().uploads.filter((item) => item.status === "failed")
+      ).toHaveLength(2)
+    )
+    store.getState().retryUpload(store.getState().uploads[1].id)
+    expect(store.getState().uploads).toMatchObject([
+      { phase: "saving", progress: 100 },
+      { phase: "saving", progress: 100 },
+    ])
+    await vi.waitFor(() => expect(store.getState().uploads).toHaveLength(0))
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(command).toHaveBeenCalledTimes(2)
+    expect(command.mock.calls[1]).toEqual(command.mock.calls[0])
+  })
+
   it("blocks closing a failed local draft, then saves a later complete edit in order", async () => {
     const draft = createLocalDraft("owner", journey)
     const put = vi

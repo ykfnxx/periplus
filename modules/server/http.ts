@@ -21,6 +21,12 @@ import {
 import { RecordingNotFoundError } from "@/modules/data/journeys/recording-service"
 import { ReceiptOcrError } from "@/modules/data/receipts/receipt-extraction"
 
+export function assertDraftAccount(request: Request, context: AuthContext) {
+  const expected = request.headers.get("X-Draft-User")
+  if (expected && expected !== context.userId)
+    throw new PermissionDeniedError("请登录保存这份草稿的账号后再提交。")
+}
+
 export function authErrorResponse(error: unknown) {
   if (error instanceof AuthRequiredError) {
     return NextResponse.json(
