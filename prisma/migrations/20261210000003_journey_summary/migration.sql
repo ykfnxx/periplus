@@ -13,10 +13,10 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
       'planBaselineRevision', j->'planBaselineRevision',
       'eventCount', (SELECT count(*) FROM events),
       'photoCount', (SELECT count(*) FROM photos),
-      'startDate', (SELECT min(e->>'date') FROM events),
-      'endDate', (SELECT max(e->>'date') FROM events)
+      'startDate', (SELECT min(NULLIF(e->>'date', '')) FROM events),
+      'endDate', (SELECT max(NULLIF(e->>'date', '')) FROM events)
     ),
-    'coverAssetId', (SELECT p->>'assetId' FROM photos ORDER BY (p->>'isCover')::boolean DESC, n, pos LIMIT 1),
+    'coverAssetId', (SELECT p->>'assetId' FROM photos ORDER BY COALESCE((p->>'isCover')::boolean, false) DESC, n, pos LIMIT 1),
     'photos', COALESCE((SELECT jsonb_agg(p || jsonb_build_object(
       'journeyId', j->'id', 'journeyTitle', j->'title', 'eventId', e->'id',
       'eventTitle', COALESCE(NULLIF(e->>'title',''), NULLIF(e->'location'->>'name',''), '一段经历'),

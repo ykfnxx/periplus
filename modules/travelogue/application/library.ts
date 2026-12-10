@@ -19,6 +19,7 @@ export function createLibrarySession(
   initialAtlas?: JourneyAtlas,
   options: {
     cache?: JourneyReadCache
+    onAccessLost?: () => void
     currentAtlas?: () => JourneyAtlas | undefined
     onAtlasLoaded?: (atlas: JourneyAtlas) => void
     onJourneyMutated?: (journey: JourneySnapshot) => void
@@ -78,10 +79,10 @@ export function createLibrarySession(
             cause instanceof RecordingApiError &&
             [401, 403, 404].includes(cause.status)
           ) {
-            const empty = { journeys: [], photos: [] }
-            state.setState(empty)
-            options.onAtlasLoaded?.(empty)
-            void cache?.saveAtlas(empty)
+            state.setState({ journeys: [], photos: [] })
+            options.onAccessLost?.()
+            await cache?.clearAccount()
+            if (current !== generation) return
           }
           state.setState({
             error:

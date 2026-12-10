@@ -40,6 +40,7 @@ export interface JourneyReadCache {
   journey(id: string): Promise<JourneySnapshot | undefined>
   saveJourney(snapshot: JourneySnapshot): Promise<void>
   removeJourney(id: string): Promise<void>
+  clearAccount(): Promise<void>
   atlas(): Promise<JourneyAtlas | undefined>
   saveAtlas(atlas: JourneyAtlas): Promise<void>
   weather(keys: string[]): Promise<Map<string, EventWeather>>
@@ -51,6 +52,8 @@ export interface JourneyReadCache {
   ): Promise<JourneySnapshot | undefined>
   saveRevision(snapshot: JourneySnapshot): Promise<void>
 }
+
+export type WriteAccount = string | { draftUserId: string }
 
 export interface RecordingApi {
   account(): Promise<{ userId: string }>
@@ -75,13 +78,13 @@ export interface RecordingApi {
   command(
     id: string,
     mutation: JourneyMutation,
-    expectedUserId?: string
+    account?: WriteAccount
   ): Promise<JourneyMutationResult>
   upload(
     file: File,
     uploadId: string,
     onProgress?: (progress: UploadProgress) => void,
-    expectedUserId?: string
+    account?: WriteAccount
   ): Promise<PhotoDto>
   extractReceipt(assetId: string): Promise<ReceiptExtraction>
   shareStatus(id: string): Promise<ShareStatus>

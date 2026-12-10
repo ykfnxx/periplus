@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type {
+  JourneyAtlas,
   JourneySnapshot,
   JourneyMutation,
   SharePreview,
@@ -102,6 +103,88 @@ describe("business workflows without React or DOM", () => {
       expect(store.getState().error).toBe("Access lost")
     }
   )
+  it.each([401, 403, 404])(
+    "refetches the directory after library access returns following HTTP %s",
+    async (status) => {
+      let atlas: JourneyAtlas | undefined = { journeys: [], photos: [] }
+      const cache = {
+        userId: "owner",
+        active: () => true,
+        atlas: async () => atlas,
+        saveAtlas: async (value: JourneyAtlas) => {
+          atlas = value
+        },
+        clearAccount: async () => {
+          atlas = undefined
+        },
+      } as JourneyReadCache
+      const list = vi
+        .fn()
+        .mockResolvedValue([{ id: journey.id, title: journey.title }])
+      const api = apiWith({
+        list,
+        atlas: vi
+          .fn()
+          .mockRejectedValue(new RecordingApiError("Please sign in", status)),
+      })
+      const library = createLibrarySession(api, undefined, { cache })
+      await library.load()
+      expect(library.getState().error).toBe("Please sign in")
+      // Reopen a bookmark after signing back in, without a visit to the library.
+      const recording = createRecordingStore(journey.id, api, journey, {
+        cache,
+      })
+      await recording.getState().loadDirectory()
+      expect(list).toHaveBeenCalledWith("owner")
+      expect(recording.getState().directory.journeys).toMatchObject([
+        { id: journey.id },
+      ])
+    }
+  )
+  it("keeps a member's write denial visible after verifying current read access", async () => {
+    const eviction = deferred<void>()
+    const member = { ...journey, role: "MEMBER" as const }
+    const cache = {
+      userId: "member",
+      active: () => true,
+      journey: async () => undefined,
+      removeJourney: vi.fn(() => eviction.promise),
+      saveJourney: vi.fn(),
+    } as unknown as JourneyReadCache
+    const get = vi.fn().mockResolvedValue(member)
+    const message = "Members may change only their own content"
+    const store = createRecordingStore(
+      journey.id,
+      apiWith({
+        get,
+        command: vi.fn().mockRejectedValue(new RecordingApiError(message, 403)),
+      }),
+      member,
+      { cache }
+    )
+    const denied = expect(
+      store
+        .getState()
+        .mutate({ name: "journey.update", patch: { title: "Edit" } })
+    ).rejects.toThrow(message)
+    await vi.waitFor(() =>
+      expect(cache.removeJourney).toHaveBeenCalledWith(journey.id)
+    )
+    expect(get).not.toHaveBeenCalled()
+    eviction.resolve()
+    await denied
+    await vi.waitFor(() =>
+      expect(cache.saveJourney).toHaveBeenCalledWith(member)
+    )
+    expect(store.getState()).toMatchObject({
+      journey: member,
+      error: message,
+      loading: false,
+    })
+    await store.getState().load()
+    expect(store.getState().error).toBeNull()
+  })
+
   it("keeps the published draft when an older save response arrives later", async () => {
     const earlier = deferred<{ journey: JourneySnapshot; replayed: boolean }>()
     const command = vi.fn().mockReturnValueOnce(earlier.promise)

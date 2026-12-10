@@ -77,10 +77,11 @@ describe("fresh PostgreSQL single-event baseline", () => {
           date: "2026-12-10",
           location,
           photos: [
-            { assetId: "scene", isCover: false, location: null },
+            { assetId: "scene", location: null },
             { assetId: "cover", isCover: true, location: null },
           ],
         },
+        { id: "undated", date: "", photos: [] },
       ],
     }
     await client.query(
@@ -90,7 +91,7 @@ describe("fresh PostgreSQL single-event baseline", () => {
     expect(await projection()).toMatchObject({
       summary: {
         title: "Updated",
-        eventCount: 1,
+        eventCount: 2,
         photoCount: 2,
         startDate: "2026-12-10",
         endDate: "2026-12-10",

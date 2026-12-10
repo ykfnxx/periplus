@@ -46,7 +46,7 @@ interface RecordingState {
   pendingMutationKey: string | null
   confirmPending: () => Promise<JourneyMutationResult | null>
   acceptSavedJourney: (journey: JourneySnapshot) => void
-  load: () => Promise<void>
+  load: (options?: { preserveError: boolean }) => Promise<void>
   mutate: (
     command: CommandInput,
     idempotencyKey?: string,
@@ -205,12 +205,13 @@ export function createRecordingStore(
       set((state) => ({
         directory: { ...state.directory, loaded: false },
         conflict: false,
+        error: null,
       }))
     },
-    load: async () => {
+    load: async (loadOptions) => {
       if (disposed) return
       const generation = ++loadGeneration
-      set({ loading: true, error: null })
+      if (!loadOptions?.preserveError) set({ loading: true, error: null })
       try {
         const cached = cache ? await cache.journey(journeyId) : undefined
         if (
@@ -329,14 +330,6 @@ export function createRecordingStore(
           get().acceptSavedJourney(result.journey)
           return result
         } catch (cause) {
-          if (
-            cause instanceof RecordingApiError &&
-            [401, 403, 404, 409].includes(cause.status)
-          ) {
-            void cache?.removeJourney(journeyId)
-            // A member may still read a journey after a particular edit is denied.
-            if (cache && cause.status !== 409) void get().load()
-          }
           const conflict =
             get().conflict ||
             (cause instanceof RecordingApiError &&
@@ -351,6 +344,15 @@ export function createRecordingStore(
               ? cause.message
               : "保存失败，请重试。"
           set({ error: message, conflict })
+          if (
+            cache &&
+            cause instanceof RecordingApiError &&
+            [401, 403, 404, 409].includes(cause.status)
+          ) {
+            await cache.removeJourney(journeyId)
+            // A member may still read a journey after a particular edit is denied.
+            if (cause.status !== 409) await get().load({ preserveError: true })
+          }
           throw new Error(message)
         } finally {
           set({ saving: Math.max(0, get().saving - 1) })
@@ -435,7 +437,7 @@ export function createRecordingStore(
       if (!old || weatherInput(old) !== weatherInput(event)) return true
       return !(event.id in previous.weather)
     })
-    store.setState({ journey, weather, error: null })
+    store.setState({ journey, weather })
     if (needsWeather) void loadWeather(journey.id)
   }
 
@@ -534,8 +536,11 @@ export function createRecordingStore(
         if (disposed || item.assetId) return
         try {
           updateUpload(item.id, { phase: "uploading" })
-          const asset = await api.upload(item.file, item.id, ({ percent }) =>
-            updateUpload(item.id, { progress: percent })
+          const asset = await api.upload(
+            item.file,
+            item.id,
+            ({ percent }) => updateUpload(item.id, { progress: percent }),
+            cache?.userId
           )
           updateUpload(item.id, {
             assetId: asset.id,

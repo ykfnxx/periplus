@@ -187,26 +187,36 @@ describe.sequential("manual recording API and durable event identity", () => {
     expect((await read(tag)).status).toBe(404)
   })
 
-  it("keeps an open draft with its author when the signed-in account changes", async () => {
-    const journey = await newJourney()
-    const create = json({
-      expectedRevision: journey.revision,
-      idempotencyKey: randomUUID(),
-      command: {
-        name: "event.add",
-        afterEventId: null,
-        content: { date: "2026-12-10" },
-      },
-    })
-    create.headers.set("X-Draft-User", otherId)
-    expect((await command(create, params(journey.id))).status).toBe(403)
-    expect((await reopen(journey.id)).revision).toBe(journey.revision)
-    const uploadRequest = new NextRequest("http://localhost/api/photos", {
-      method: "POST",
-      headers: { "X-Draft-User": otherId },
-    })
-    expect((await uploadPhoto(uploadRequest)).status).toBe(403)
-  })
+  it.each([
+    ["X-Draft-User", "请登录保存这份草稿的账号后再提交。"],
+    ["X-Periplus-User", "登录账号已变更，请重新打开页面。"],
+  ])(
+    "checks %s on commands and uploads before writing",
+    async (header, message) => {
+      const journey = await newJourney()
+      const create = json({
+        expectedRevision: journey.revision,
+        idempotencyKey: randomUUID(),
+        command: {
+          name: "event.add",
+          afterEventId: null,
+          content: { date: "2026-12-10" },
+        },
+      })
+      create.headers.set(header, otherId)
+      const denied = await command(create, params(journey.id))
+      expect(denied.status).toBe(403)
+      expect((await denied.json()).error).toBe(message)
+      expect((await reopen(journey.id)).revision).toBe(journey.revision)
+      const uploadRequest = new NextRequest("http://localhost/api/photos", {
+        method: "POST",
+        headers: { [header]: otherId },
+      })
+      const uploadDenied = await uploadPhoto(uploadRequest)
+      expect(uploadDenied.status).toBe(403)
+      expect((await uploadDenied.json()).error).toBe(message)
+    }
+  )
 
   it("projects only the current author's albums and preserves source and effective photo location", async () => {
     setTestAuthContext(other)

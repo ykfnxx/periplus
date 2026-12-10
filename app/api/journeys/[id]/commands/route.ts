@@ -1,5 +1,9 @@
 import { NextRequest } from "next/server"
-import { assertDraftAccount, recordingResponse } from "@/modules/server/http"
+import {
+  assertCacheAccount,
+  assertDraftAccount,
+  recordingResponse,
+} from "@/modules/server/http"
 import { mutateRecordingJourney } from "@/modules/data/journeys/recording-service"
 
 export function POST(
@@ -7,6 +11,7 @@ export function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   return recordingResponse(async (context) => {
+    assertCacheAccount(request, context)
     assertDraftAccount(request, context)
     return mutateRecordingJourney(
       context,

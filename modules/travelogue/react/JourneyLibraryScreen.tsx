@@ -56,6 +56,7 @@ export default function JourneyLibraryPage({
   const [session] = useState(() =>
     createLibrarySession(recordingApi, resolvedInitialAtlas, {
       cache: createJourneyReadCache(userId),
+      onAccessLost: () => clearClientFreshnessCache(userId),
       currentAtlas: () => resolveClientFreshAtlas(userId),
       onAtlasLoaded: (atlas) => rememberClientFreshAtlas(userId, atlas),
       onJourneyMutated: (journey) =>

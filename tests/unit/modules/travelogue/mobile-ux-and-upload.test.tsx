@@ -350,6 +350,7 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
 
   it("streams real XHR upload progress percentages and maps XHR network/timeout errors concisely", async () => {
     const events: number[] = []
+    const setHeader = vi.fn()
     class MockXhr {
       static mode: "ok" | "error" | "timeout" = "ok"
       status = 201
@@ -370,6 +371,7 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
       ontimeout: (() => void) | null = null
       onabort: (() => void) | null = null
       open() {}
+      setRequestHeader = setHeader
       send() {
         queueMicrotask(() => {
           if (MockXhr.mode === "error") {
@@ -398,9 +400,18 @@ describe("mobile drawer snapping, view switch visibility, and upload feedback", 
     vi.stubGlobal("XMLHttpRequest", MockXhr)
     const file = new File(["hello"], "ok.jpg", { type: "image/jpeg" })
     MockXhr.mode = "ok"
-    const res = await recordingApi.upload(file, "u-1", ({ percent }) =>
-      events.push(percent)
+    const res = await recordingApi.upload(
+      file,
+      "u-1",
+      ({ percent }) => events.push(percent),
+      "member"
     )
+    expect(setHeader.mock.calls).toEqual([["X-Periplus-User", "member"]])
+    setHeader.mockClear()
+    await recordingApi.upload(file, "draft-upload", undefined, {
+      draftUserId: "author",
+    })
+    expect(setHeader.mock.calls).toEqual([["X-Draft-User", "author"]])
     expect(res).toEqual({ id: "photo-1" })
     expect(events).toEqual([25, 80, 100, 100])
 

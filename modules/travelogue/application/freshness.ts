@@ -29,7 +29,7 @@ export interface FreshnessCache {
     userId: string,
     initialAtlas?: JourneyAtlas
   ) => JourneyAtlas | undefined
-  clear: () => void
+  clear: (userId?: string) => void
 }
 
 function recordMinRevision(
@@ -213,8 +213,9 @@ export function createFreshnessCache(): FreshnessCache {
       return undefined
     },
 
-    clear() {
-      byUser.clear()
+    clear(userId) {
+      if (userId === undefined) byUser.clear()
+      else byUser.delete(userId)
     },
   }
 

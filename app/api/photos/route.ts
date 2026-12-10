@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { AssetInputError } from "@/modules/data/assets/asset-contract"
 import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
-import { assertDraftAccount, resourceResponse } from "@/modules/server/http"
+import {
+  assertCacheAccount,
+  assertDraftAccount,
+  resourceResponse,
+} from "@/modules/server/http"
 
 export const runtime = "nodejs"
 
@@ -12,6 +16,7 @@ function coordinate(value: FormDataEntryValue | null) {
 
 export function POST(request: NextRequest) {
   return resourceResponse(async (context) => {
+    assertCacheAccount(request, context)
     assertDraftAccount(request, context)
     let formData: FormData
     try {

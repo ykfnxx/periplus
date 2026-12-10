@@ -145,7 +145,9 @@ export function createJourneyReadCache(userId: string): JourneyReadCache {
             const oldest = await result(
               journeys.index("recent").getKey(range([userId]))
             )
-            await result(journeys.delete(oldest!))
+            const key = oldest as [string, string]
+            await result(journeys.delete(key))
+            await result(tx.objectStore("revisions").delete(range(key)))
           }
           const store = tx.objectStore("atlas")
           const atlas: JourneyAtlas | undefined = await result(
@@ -155,6 +157,14 @@ export function createJourneyReadCache(userId: string): JourneyReadCache {
             await result(store.put(patchJourneyAtlas(atlas, snapshot), userId))
         }
       )
+    },
+    clearAccount() {
+      return run([...stores], "readwrite", undefined, async (tx) => {
+        const keys = range([userId])
+        for (const name of stores) {
+          tx.objectStore(name).delete(name === "atlas" ? userId : keys)
+        }
+      })
     },
     removeJourney(id) {
       return run([...stores], "readwrite", undefined, async (tx) => {
