@@ -6,7 +6,7 @@ import type {
   JourneySummary,
   MapPhoto,
 } from "@/modules/domain/contracts"
-import type { RecordingApi } from "../ports"
+import { RecordingApiError, type RecordingApi } from "../ports"
 import { operationId } from "./operation-id"
 
 export function createLibrarySession(
@@ -70,12 +70,25 @@ export function createLibrarySession(
       return latest.id
     },
     async rename(id: string, title: string) {
-      const journey = await api.get(id)
-      const result = await api.command(id, {
-        expectedRevision: journey.revision,
-        idempotencyKey: operationId(),
-        command: { name: "journey.update", patch: { title } },
-      })
+      const summary = state.getState().journeys.find((row) => row.id === id)
+      const revision = summary?.revision ?? (await api.get(id)).revision
+      const renameAt = (expectedRevision: number) =>
+        api.command(id, {
+          expectedRevision,
+          idempotencyKey: operationId(),
+          command: { name: "journey.update", patch: { title } },
+        })
+      let result
+      try {
+        result = await renameAt(revision)
+      } catch (error) {
+        if (
+          !(error instanceof RecordingApiError) ||
+          error.code !== "REVISION_CONFLICT"
+        )
+          throw error
+        result = await renameAt((await api.get(id)).revision)
+      }
       options.onJourneyMutated?.(result.journey)
       state.setState(({ journeys }) => ({
         journeys: journeys.map((item) =>

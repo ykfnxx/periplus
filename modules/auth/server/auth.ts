@@ -18,6 +18,7 @@ export const auth = betterAuth({
   baseURL: periplusServerConfig.app.baseUrl,
   secret: periplusServerConfig.auth.secret,
   database: invitationDatabase,
+  session: { cookieCache: { enabled: true, maxAge: 120 } },
   user: {
     additionalFields: {
       invitedByCodeId: {

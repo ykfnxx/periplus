@@ -28,21 +28,27 @@ export default function PlanningController({
   edits: PlanEdits
 }) {
   const state = useStore(session.state)
+  const docked = Boolean(onOpen)
   useEffect(() => {
-    void session.ensureLoaded()
-  }, [session])
+    if (!docked) void session.ensureLoaded()
+  }, [session, docked])
   if (onOpen)
     return (
       <PlanningDockBar
         draft={state.draft}
-        ready={state.phase === "ready" && !state.adopting}
+        ready={
+          (state.phase === "ready" || state.phase === "loading") &&
+          !state.adopting
+        }
         sending={state.phase === "sending"}
         pending={state.pendingOptionsCount}
         onChange={session.edit}
         onStop={session.stop}
         onOpen={onOpen}
-        onSend={(value) => {
+        onSend={async (value) => {
+          const loading = session.ensureLoaded()
           onOpen()
+          await loading
           void session.send(value)
         }}
       />

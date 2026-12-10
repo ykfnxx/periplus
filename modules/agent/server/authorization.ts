@@ -26,7 +26,10 @@ export function signedOAuthQuery(
   ).toString()
 }
 export async function realSession(headers: Headers) {
-  const session = await auth.api.getSession({ headers })
+  const session = await auth.api.getSession({
+    headers,
+    query: { disableCookieCache: true },
+  })
   if (!session || session.user.banned)
     throw new AgentAuthorizationError("请先登录")
   return session

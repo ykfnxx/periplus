@@ -1075,9 +1075,26 @@ test("persists option selections across reload, isolates duplicate groupIds, kee
     })
   })
 
+  let historyReads = 0
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === base + "/plan/session"
+    )
+      historyReads++
+  })
   await page.goto(`/journeys/${journey.id}`)
-  await page.getByRole("button", { name: "规划", exact: true }).click()
+  const openPlanning = page.getByRole("button", { name: "规划", exact: true })
+  await expect(openPlanning).toBeVisible()
+  if (!isMobile)
+    await expect(
+      page.getByRole("button", { name: "打开路线规划" })
+    ).toBeVisible()
+  expect(historyReads).toBe(0)
+  await openPlanning.click()
   const drawer = page.getByRole("region", { name: "路线规划" })
+  await expect(drawer.locator('[data-option="kiyomizu"]')).toBeVisible()
+  expect(historyReads).toBe(1)
 
   // 1. Adopt Kiyomizu-dera, reload page, verify persisted selection + Undo and idempotent re-click.
   await drawer.locator('[data-option="kiyomizu"]').click()

@@ -36,33 +36,41 @@ export function setTestAuthContext(context: AuthContext | null | undefined) {
   testAuthContext = context
 }
 
-const resolveRequestUser = cache(async (): Promise<CurrentUserProfile | null> => {
-  const developer = await getDeveloperContext()
-  if (developer) return developer
+const resolveRequestUser = cache(
+  async (fresh: boolean): Promise<CurrentUserProfile | null> => {
+    const developer = await getDeveloperContext()
+    if (developer) return developer
 
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
+    const session = await auth.api.getSession({
+      headers: await headers(),
+      query: { disableCookieCache: fresh },
+    })
 
-  if (!session?.user?.id) return null
+    if (!session?.user?.id || session.user.banned) return null
+    if (!fresh && session.user.role === "admin") return resolveRequestUser(true)
 
-  return {
-    userId: session.user.id,
-    role: normalizeRole(session.user.role),
-    name: session.user.name,
-    email: session.user.email,
+    return {
+      userId: session.user.id,
+      role: normalizeRole(session.user.role),
+      name: session.user.name,
+      email: session.user.email,
+    }
   }
-})
+)
 
-export async function getCurrentUserProfile(): Promise<CurrentUserProfile | null> {
+export async function getCurrentUserProfile(
+  fresh = false
+): Promise<CurrentUserProfile | null> {
   if (process.env.NODE_ENV === "test" && testAuthContext !== undefined) {
     return testAuthContext
   }
-  return resolveRequestUser()
+  return resolveRequestUser(fresh)
 }
 
-export async function getCurrentUser(): Promise<AuthContext | null> {
-  const profile = await getCurrentUserProfile()
+export async function getCurrentUser(
+  fresh = false
+): Promise<AuthContext | null> {
+  const profile = await getCurrentUserProfile(fresh)
   if (!profile) return null
   return {
     userId: profile.userId,
@@ -71,14 +79,14 @@ export async function getCurrentUser(): Promise<AuthContext | null> {
   }
 }
 
-export async function requireCurrentUser(): Promise<AuthContext> {
-  const context = await getCurrentUser()
+export async function requireCurrentUser(fresh = false): Promise<AuthContext> {
+  const context = await getCurrentUser(fresh)
   if (!context) throw new AuthRequiredError()
   return context
 }
 
 export async function requireAdmin(): Promise<AuthContext> {
-  const context = await requireCurrentUser()
+  const context = await requireCurrentUser(true)
   if (!isAdmin(context)) throw new PermissionDeniedError()
   return context
 }

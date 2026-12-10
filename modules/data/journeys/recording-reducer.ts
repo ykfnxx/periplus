@@ -20,7 +20,7 @@ import {
   JourneyInputError,
   RecordedEventProtectedError,
 } from "./journey-repository"
-import { assertJourneyCommandAccess } from "./recording-access"
+import { assertContributionAccess } from "./recording-access"
 export function recordingId(journeyId: string, key: string, label: string) {
   return `event-${createHash("sha256").update(`${journeyId}:${key}:${label}`).digest("hex").slice(0, 32)}`
 }
@@ -166,7 +166,6 @@ function assertMemberScopedRestore(
 async function restoreJourneyToRevision(
   tx: Prisma.TransactionClient,
   context: AuthContext,
-  before: JourneySnapshot,
   journey: JourneySnapshot,
   targetRevision: number,
   now: string,
@@ -191,13 +190,24 @@ async function restoreJourneyToRevision(
     !isAdmin(context) &&
     journey.ownerId !== context.userId
   )
-    assertMemberScopedRestore(context, before, restored)
+    assertMemberScopedRestore(context, journey, restored)
   Object.assign(journey, restored, {
     revision: journey.revision,
     planBaselineRevision:
       journey.planBaselineRevision ?? restored.planBaselineRevision,
     updatedAt: now,
   })
+}
+
+async function loadContributor(
+  tx: Prisma.TransactionClient,
+  userId: string
+): Promise<Contributor> {
+  const { name, image } = await tx.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { name: true, image: true },
+  })
+  return { userId, name, image }
 }
 
 export async function reduceJourneyCommand(
@@ -207,9 +217,9 @@ export async function reduceJourneyCommand(
   key: string,
   now: string,
   tx: Prisma.TransactionClient = prisma,
-  autoRecordBody = true
+  autoRecordBody = true,
+  contributor?: Contributor
 ): Promise<{ eventId?: string; refMap?: Record<string, string> }> {
-  const before = structuredClone(journey)
   let eventId: string | undefined
   type AssetRecord = Prisma.AssetGetPayload<{
     include: { owner: { select: { id: true; name: true; image: true } } }
@@ -229,7 +239,7 @@ export async function reduceJourneyCommand(
     existingEventId?: string
   ) => {
     const asset = assets.get(assetId)
-    const shared = before.events.some((event) =>
+    const shared = journey.events.some((event) =>
       [...event.photos, ...event.receipts].some(
         (item) => item.assetId === assetId
       )
@@ -237,7 +247,7 @@ export async function reduceJourneyCommand(
     if (
       context.agentGrantId &&
       asset &&
-      !before.events.some((event) =>
+      !journey.events.some((event) =>
         event.photos.some((photo) => photo.assetId === assetId)
       ) &&
       asset.agentGrantId !== context.agentGrantId
@@ -249,7 +259,7 @@ export async function reduceJourneyCommand(
       asset.kind !== "IMAGE" ||
       !(
         asset.ownerId === context.userId ||
-        before.events
+        journey.events
           .find((event) => event.id === existingEventId)
           ?.photos.some((photo) => photo.assetId === assetId) ||
         ((journey.ownerId === context.userId || isAdmin(context)) && shared)
@@ -296,7 +306,6 @@ export async function reduceJourneyCommand(
         await restoreJourneyToRevision(
           tx,
           context,
-          before,
           journey,
           command.revertToRevision,
           now,
@@ -310,6 +319,7 @@ export async function reduceJourneyCommand(
           .filter((event) => event.stage === "RECORDED")
           .map((event) => event.id)
       )
+      let batchContributor: Contributor | undefined
       for (const [index, operation] of command.operations.entries()) {
         const resolve = (id: string | null) =>
           id === null ? null : (refMap.get(id) ?? id)
@@ -351,7 +361,9 @@ export async function reduceJourneyCommand(
                 }
               : { ...fields, eventId }
         }
-        await assertJourneyCommandAccess(tx, context, journey, resolved)
+        assertContributionAccess(context, journey, resolved)
+        if (resolved.name === "event.add")
+          batchContributor ??= await loadContributor(tx, context.userId)
         const result = await reduceJourneyCommand(
           context,
           journey,
@@ -359,7 +371,8 @@ export async function reduceJourneyCommand(
           `${key}:${index}`,
           now,
           tx,
-          false
+          false,
+          batchContributor
         )
         if (operation.name === "event.add") {
           existingIds.add(result.eventId!)
@@ -373,7 +386,6 @@ export async function reduceJourneyCommand(
       await restoreJourneyToRevision(
         tx,
         context,
-        before,
         journey,
         command.targetRevision,
         now,
@@ -385,17 +397,9 @@ export async function reduceJourneyCommand(
       Object.assign(journey, command.patch)
       break
     case "event.add": {
-      const sourceUser = await tx.user.findUniqueOrThrow({
-        where: { id: context.userId },
-        select: { id: true, name: true, image: true },
-      })
       const event = blankEvent(
         recordingId(journey.id, key, "event"),
-        {
-          userId: sourceUser.id,
-          name: sourceUser.name,
-          image: sourceUser.image,
-        },
+        contributor ?? (await loadContributor(tx, context.userId)),
         now,
         command.content.date
       )

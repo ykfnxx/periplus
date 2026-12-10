@@ -153,7 +153,7 @@ describe("business workflows without React or DOM", () => {
     expect(save.mock.calls[0][2]).toBe(save.mock.calls[1][2])
     expect(save.mock.calls[1][0].values.merchant).toBe("已核对")
   })
-  it("publishes, replays and revokes without secure-context randomUUID", async () => {
+  it("previews costs locally and publishes, replays and revokes without secure-context randomUUID", async () => {
     const status: ShareStatus = {
       version: 0,
       sourceRevision: 0,
@@ -166,13 +166,28 @@ describe("business workflows without React or DOM", () => {
     }
     const preview: SharePreview = {
       revision: 1,
-      includeCosts: false,
+      includeCosts: true,
       document: {
         title: "杭州",
         description: "",
         authors: [],
         cities: [],
-        events: [],
+        events: [
+          {
+            id: "visit",
+            category: "VISIT",
+            title: "Boat",
+            body: "",
+            date: "2026-11-14",
+            timeLabel: "",
+            location: null,
+            author: "Owner",
+            photos: [],
+            costs: ["CNY 12.00"],
+            weather: null,
+            transit: null,
+          },
+        ],
       },
       photoUrls: {},
     }
@@ -190,8 +205,16 @@ describe("business workflows without React or DOM", () => {
       preview,
       apiWith({ publishShare, shareStatus, revokeShare })
     )
+    expect(session.getState().preview.document.events[0].costs).toEqual([])
+    session.changeCosts(true)
+    expect(session.getState().preview.document.events[0].costs).toEqual([
+      "CNY 12.00",
+    ])
+    session.changeCosts(false)
+    expect(session.getState().preview.document.events[0].costs).toEqual([])
     await session.publish()
     const input = publishShare.mock.calls[0][1]
+    expect(input.includeCosts).toBe(false)
     expect(session.getState().pending?.input).toEqual(input)
     shareStatus.mockResolvedValue({
       ...status,
@@ -224,6 +247,45 @@ describe("business workflows without React or DOM", () => {
     expect(command.mock.calls[0][1].command).toEqual({
       name: "journey.update",
       patch: { title: "新标题" },
+    })
+  })
+  it("renames from the summary and reads the journey once on a conflict", async () => {
+    const get = vi.fn().mockResolvedValue({ ...journey, revision: 4 })
+    const command = vi
+      .fn()
+      .mockResolvedValueOnce({
+        journey: { ...journey, revision: 2, title: "First" },
+      })
+      .mockRejectedValueOnce(
+        new RecordingApiError("conflict", 409, "REVISION_CONFLICT")
+      )
+      .mockResolvedValueOnce({
+        journey: { ...journey, revision: 5, title: "Second" },
+      })
+    const session = createLibrarySession(apiWith({ get, command }), {
+      journeys: [
+        {
+          ...journey,
+          coverUrl: null,
+          eventCount: 0,
+          photoCount: 0,
+          startDate: null,
+          endDate: null,
+        },
+      ],
+      photos: [],
+    })
+
+    await session.rename(journey.id, "First")
+    expect(get).not.toHaveBeenCalled()
+    await session.rename(journey.id, "Second")
+    expect(get).toHaveBeenCalledOnce()
+    expect(
+      command.mock.calls.map(([, input]) => input.expectedRevision)
+    ).toEqual([1, 2, 4])
+    expect(session.getState().journeys[0]).toMatchObject({
+      title: "Second",
+      revision: 5,
     })
   })
   it("computes photo order from the queue's current snapshot", async () => {

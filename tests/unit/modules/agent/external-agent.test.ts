@@ -365,6 +365,24 @@ describe("external Agent authorization and editing", () => {
     }
   }, 15000)
 
+  it("writes grant usage once per five-minute period", async () => {
+    const access = await authorize(await journey())
+    const where = { id: access.identity.grant.id }
+    const lastUsed = async () =>
+      (await prisma.agentGrant.findUniqueOrThrow({ where })).lastUsedAt
+    const first = await lastUsed()
+    expect(first).toBeInstanceOf(Date)
+    const request = new Request(agentResource, {
+      headers: { authorization: `Bearer ${access.access_token}` },
+    })
+    await authenticateAgent(request)
+    expect(await lastUsed()).toEqual(first)
+    const old = new Date(Date.now() - 6 * 60_000)
+    await prisma.agentGrant.update({ where, data: { lastUsedAt: old } })
+    await authenticateAgent(request)
+    expect((await lastUsed())!.getTime()).toBeGreaterThan(old.getTime())
+  })
+
   it("advertises creation permission in protected resource discovery", async () => {
     const metadata = await protectedResource().json()
     expect(metadata.scopes_supported).toEqual(oauthScopes)

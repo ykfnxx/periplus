@@ -37,6 +37,15 @@ export async function assertJourneyCommandAccess(
     }))
   )
     throw new PermissionDeniedError("You are not a member of this Journey")
+  assertContributionAccess(context, journey, command)
+}
+
+export function assertContributionAccess(
+  context: AuthContext,
+  journey: JourneySnapshot,
+  command: JourneyCommand
+) {
+  if (isAdmin(context) || journey.ownerId === context.userId) return
   const deny = () => {
     throw new PermissionDeniedError("Members may change only their own content")
   }

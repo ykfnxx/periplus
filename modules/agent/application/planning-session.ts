@@ -130,6 +130,7 @@ export function createPlanningSession(
   const state = createPlanningState()
   let active: AbortController | null = null
   let sequence = 0
+  let initialLoad: Promise<void> | undefined
   let generation = 0
   const addedEventIdsByKey = new Map<string, string[]>()
   const initial = state.getInitialState()
@@ -684,7 +685,8 @@ export function createPlanningSession(
     adopt,
     retrySaveSelection,
     ensureLoaded() {
-      if (!active) return load()
+      if (!active) initialLoad = load()
+      return initialLoad
     },
     edit: (draft: string) => state.setState({ draft }),
     clearPreview: () => state.setState({ mapPreview: null }),

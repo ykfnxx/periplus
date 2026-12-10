@@ -52,6 +52,19 @@ async function oauthGrant(
   }
 }
 
+async function hasAdminSession({ session }: { session?: { id: string } }) {
+  if (!session) return false
+  const current = await prisma.session.findFirst({
+    where: {
+      id: session.id,
+      expiresAt: { gt: new Date() },
+      user: { role: "admin", OR: [{ banned: false }, { banned: null }] },
+    },
+    select: { id: true },
+  })
+  return current !== null
+}
+
 export const agentOAuthOptions = {
   loginPage: "/agent/login",
   consentPage: "/agent/authorize",
@@ -64,8 +77,8 @@ export const agentOAuthOptions = {
   resourceSeedMode: "merge",
   clientRegistrationDefaultResources: [agentResource],
   clientRegistrationDefaultScopes: oauthScopes,
-  clientPrivileges: async ({ user }) => user?.role === "admin",
-  resourcePrivileges: async ({ user }) => user?.role === "admin",
+  clientPrivileges: hasAdminSession,
+  resourcePrivileges: hasAdminSession,
   postLogin: {
     page: "/agent/authorize",
     shouldRedirect: async ({ user }) => !(await flowGrant(user.id)),

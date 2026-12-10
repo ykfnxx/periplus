@@ -16,9 +16,24 @@ export function createSharingSession(
   initialPreview: SharePreview,
   api: RecordingApi
 ) {
+  let fullPreview = initialPreview
+  function previewFor(includeCosts: boolean): SharePreview {
+    if (includeCosts) return fullPreview
+    return {
+      ...fullPreview,
+      includeCosts: false,
+      document: {
+        ...fullPreview.document,
+        events: fullPreview.document.events.map((event) => ({
+          ...event,
+          costs: [],
+        })),
+      },
+    }
+  }
   const state = createStore(() => ({
     status: initialStatus,
-    preview: initialPreview,
+    preview: previewFor(initialStatus.includeCosts),
     includeCosts: initialStatus.includeCosts,
     busy: false,
     loading: false,
@@ -34,41 +49,28 @@ export function createSharingSession(
   const setPending = (pending: Pending | null) => state.setState({ pending })
   const setNotice = (notice: string) => state.setState({ notice })
   const setBusy = (busy: boolean) => state.setState({ busy })
-  async function loadPreview(value: boolean) {
+  async function refresh() {
     previewRequest?.abort()
     const controller = new AbortController()
     previewRequest = controller
-    setLoading(true)
-    setError("")
-    try {
-      const next = await api.sharePreview(journeyId, value, controller.signal)
-      if (!controller.signal.aborted) setPreview(next)
-    } catch (cause) {
-      if (!controller.signal.aborted)
-        setError(
-          cause instanceof Error ? cause.message : "预览未能更新，请重试。"
-        )
-    } finally {
-      if (!controller.signal.aborted) setLoading(false)
-    }
-  }
-  async function refresh() {
-    const { includeCosts } = state.getState()
     setError("")
     setLoading(true)
     try {
       const [current, next] = await Promise.all([
         api.shareStatus(journeyId),
-        api.sharePreview(journeyId, includeCosts),
+        api.sharePreview(journeyId, true, controller.signal),
       ])
+      if (controller.signal.aborted) return false
+      fullPreview = next
       setStatus(current)
-      setPreview(next)
+      setPreview(previewFor(state.getState().includeCosts))
       return true
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "无法刷新，请重试。")
+      if (!controller.signal.aborted)
+        setError(cause instanceof Error ? cause.message : "无法刷新，请重试。")
       return false
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
   }
   const send = (mutation: Pending) =>
@@ -154,8 +156,7 @@ export function createSharingSession(
     confirmPending,
     setNotice,
     changeCosts(value: boolean) {
-      state.setState({ includeCosts: value })
-      return loadPreview(value)
+      state.setState({ includeCosts: value, preview: previewFor(value) })
     },
     stop() {
       return perform({

@@ -28,7 +28,7 @@ export default async function SharePage({
   let initial
   try {
     const status = await getShareStatus(user, id)
-    const preview = await getSharePreview(user, id, status.includeCosts)
+    const preview = await getSharePreview(user, id, true)
     initial = { status, preview }
   } catch (error) {
     if (
