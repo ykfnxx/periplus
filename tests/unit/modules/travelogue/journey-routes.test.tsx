@@ -1,7 +1,9 @@
 import { renderHook } from "@testing-library/react"
 import type { Map } from "maplibre-gl"
-import { expect, it, vi } from "vitest"
-import useJourneyRoutes from "@/modules/travelogue/ui/map/useJourneyRoutes"
+import { afterEach, expect, it, vi } from "vitest"
+import useJourneyRoutes, {
+  interpolateRoutePath,
+} from "@/modules/travelogue/ui/map/useJourneyRoutes"
 import { transitJourneyFixture } from "@/tests/fixtures/journey"
 import { coordinateToWgs84 } from "@/modules/domain/coordinates"
 import { periplusColors } from "@/lib/ui/map-theme"
@@ -152,4 +154,171 @@ it("updates route selection styling in-place without rebuilding sources or layer
   )
   clickCall?.[2]()
   expect(nextSelect).toHaveBeenCalledWith(routeEventId)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+it("interpolates polylines proportionally by distance", () => {
+  const path: [number, number][] = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+  ]
+  expect(interpolateRoutePath(path, 0)).toEqual([
+    [0, 0],
+    [0, 0],
+  ])
+  expect(interpolateRoutePath(path, 0.25)).toEqual([
+    [0, 0],
+    [5, 0],
+  ])
+  expect(interpolateRoutePath(path, 0.5)).toEqual([
+    [0, 0],
+    [10, 0],
+  ])
+  expect(interpolateRoutePath(path, 0.75)).toEqual([
+    [0, 0],
+    [10, 0],
+    [10, 5],
+  ])
+  expect(interpolateRoutePath(path, 1)).toEqual(path)
+})
+
+it("progressively draws newly applied planned routes and draws instantly under reduced motion", () => {
+  const setData = vi.fn()
+  const map = {
+    ...mapFixture(),
+    getSource: vi.fn(() => ({ setData })),
+  }
+  const journey = transitJourneyFixture()
+  journey.events[1].stage = "PLANNED"
+  journey.events[1].transit!.fromLocation = {
+    name: "杭州",
+    address: null,
+    coordinates: { lng: 120.149, lat: 30.243, coordinateSystem: "WGS84" },
+  }
+  journey.events[1].transit!.toLocation = {
+    name: "上海",
+    address: null,
+    coordinates: { lng: 121.47, lat: 31.23, coordinateSystem: "WGS84" },
+  }
+
+  const frames: FrameRequestCallback[] = []
+  let now = 100
+  vi.spyOn(performance, "now").mockImplementation(() => now)
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    frames.push(cb)
+    return frames.length
+  })
+
+  const { rerender } = renderHook(
+    ({ animateKey, reducedMotion }) =>
+      useJourneyRoutes(
+        map as unknown as Map,
+        journey.events,
+        null,
+        undefined,
+        true,
+        animateKey,
+        reducedMotion
+      ),
+    { initialProps: { animateKey: 0, reducedMotion: false } }
+  )
+  // Initial load draws full route immediately without RAF animation.
+  expect(frames).toHaveLength(0)
+
+  const routeId = `journey-route-${journey.events[1].id}-standalone`
+  rerender({ animateKey: 1, reducedMotion: false })
+  const animatedStart = map.addSource.mock.calls.findLast(
+    ([id]) => id === routeId
+  )
+  expect(animatedStart?.[1].data.geometry.coordinates).toHaveLength(2)
+  expect(animatedStart?.[1].data.geometry.coordinates[0]).toEqual(
+    animatedStart?.[1].data.geometry.coordinates[1]
+  )
+  expect(frames).toHaveLength(1)
+
+  now = 375
+  frames[0](now)
+  expect(setData).toHaveBeenCalled()
+  expect(frames).toHaveLength(2)
+
+  now = 700
+  frames[1](now)
+  const finalCoords = setData.mock.calls
+    .map(([feature]) => feature)
+    .filter((f) => f.type === "Feature")
+    .at(-1)?.geometry.coordinates
+  expect(finalCoords.at(-1)).toEqual([121.47, 31.23])
+
+  // Under prefers-reduced-motion, advancing animateKey renders full coordinates immediately.
+  const framesBefore = frames.length
+  rerender({ animateKey: 2, reducedMotion: true })
+  expect(frames.length).toBe(framesBefore)
+  const reducedStart = map.addSource.mock.calls.findLast(
+    ([id]) => id === routeId
+  )
+  expect(reducedStart?.[1].data.geometry.coordinates.at(-1)).toEqual([
+    121.47, 31.23,
+  ])
+})
+
+it("animates newly arriving planned routes when animateKey advances before async journey refresh completes", () => {
+  const setData = vi.fn()
+  const map = {
+    ...mapFixture(),
+    getSource: vi.fn(() => ({ setData })),
+  }
+  const journey = transitJourneyFixture()
+  journey.events[1].stage = "PLANNED"
+  journey.events[1].transit!.fromLocation = {
+    name: "杭州",
+    address: null,
+    coordinates: { lng: 120.149, lat: 30.243, coordinateSystem: "WGS84" },
+  }
+  journey.events[1].transit!.toLocation = {
+    name: "上海",
+    address: null,
+    coordinates: { lng: 121.47, lat: 31.23, coordinateSystem: "WGS84" },
+  }
+
+  const frames: FrameRequestCallback[] = []
+  let now = 200
+  vi.spyOn(performance, "now").mockImplementation(() => now)
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    frames.push(cb)
+    return frames.length
+  })
+
+  const { rerender } = renderHook(
+    ({ events, animateKey }) =>
+      useJourneyRoutes(
+        map as unknown as Map,
+        events,
+        null,
+        undefined,
+        true,
+        animateKey,
+        false
+      ),
+    { initialProps: { events: [] as typeof journey.events, animateKey: 0 } }
+  )
+
+  // SSE journey_updated bumps animateKey before refreshJourney returns events.
+  rerender({ events: [], animateKey: 1 })
+  expect(frames).toHaveLength(0)
+
+  // Async refresh completes 120ms later with the new planned route.
+  now = 320
+  rerender({ events: journey.events, animateKey: 1 })
+  expect(frames).toHaveLength(1)
+  now = 920
+  frames[0](now)
+  const finalCoords = setData.mock.calls
+    .map(([feature]) => feature)
+    .filter((f) => f.type === "Feature")
+    .at(-1)?.geometry.coordinates
+  expect(finalCoords.at(-1)).toEqual([121.47, 31.23])
 })

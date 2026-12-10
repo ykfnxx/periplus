@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef } from "react"
-import type { Map } from "maplibre-gl"
+import type { GeoJSONSource, Map } from "maplibre-gl"
 import type { JourneyEvent } from "@/modules/domain/contracts"
 import {
   standaloneTransitPath,
@@ -12,6 +12,7 @@ import { periplusColors } from "@/lib/ui/map-theme"
 type RouteEntry = {
   eventId: string
   planned: boolean
+  signature: string
   sourceId: string
   casingLayerId: string
   nodesSourceId: string
@@ -19,6 +20,10 @@ type RouteEntry = {
   path: [number, number][]
   endpoints: [number, number][]
 }
+
+const ROUTE_DRAW_DURATION_MS = 550
+const ROUTE_DRAW_FRAME_MS = 32
+const PENDING_DRAW_WINDOW_MS = 8000
 
 const routeLayout = {
   "line-cap": "round" as const,
@@ -31,7 +36,8 @@ function routePaint(selected: boolean, hasSelection: boolean, planned: boolean) 
       ? periplusColors.mapRouteSelected
       : periplusColors.mapRoute,
     "line-width": selected ? 4.2 : 2.8,
-    "line-opacity": (selected ? 1 : hasSelection ? 0.48 : 0.78) * (planned ? 0.68 : 1),
+    "line-opacity":
+      (selected ? 1 : hasSelection ? 0.48 : 0.78) * (planned ? 0.68 : 1),
     ...(planned && { "line-dasharray": [2, 2] }),
   }
 }
@@ -58,16 +64,84 @@ function nodesPaint(selected: boolean, hasSelection: boolean) {
   }
 }
 
+/**
+ * Slices a polyline proportionally by Euclidean segment distance so routes draw
+ * smoothly from origin to destination at uniform visual speed.
+ */
+export function interpolateRoutePath(
+  path: readonly [number, number][],
+  progress: number
+): [number, number][] {
+  if (path.length <= 1) return [...path]
+  if (progress <= 0) return [path[0], path[0]]
+  if (progress >= 1) return [...path]
+
+  const distances: number[] = [0]
+  let total = 0
+  for (let i = 1; i < path.length; i++) {
+    const dx = path[i][0] - path[i - 1][0]
+    const dy = path[i][1] - path[i - 1][1]
+    total += Math.hypot(dx, dy)
+    distances.push(total)
+  }
+  if (total === 0) return [...path]
+
+  const target = total * progress
+  const result: [number, number][] = [path[0]]
+  for (let i = 1; i < path.length; i++) {
+    if (distances[i] < target) {
+      result.push(path[i])
+      continue
+    }
+    if (distances[i] === target) {
+      result.push(path[i])
+      break
+    }
+    const segLen = distances[i] - distances[i - 1]
+    const ratio = segLen > 0 ? (target - distances[i - 1]) / segLen : 0
+    result.push([
+      path[i - 1][0] + (path[i][0] - path[i - 1][0]) * ratio,
+      path[i - 1][1] + (path[i][1] - path[i - 1][1]) * ratio,
+    ])
+    break
+  }
+  return result.length >= 2 ? result : [path[0], path[0]]
+}
+
+function lineFeature(coordinates: [number, number][]) {
+  return {
+    type: "Feature" as const,
+    properties: {},
+    geometry: { type: "LineString" as const, coordinates },
+  }
+}
+
+function nodesFeatureCollection(endpoints: [number, number][]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: endpoints.map((coordinates) => ({
+      type: "Feature" as const,
+      properties: {},
+      geometry: { type: "Point" as const, coordinates },
+    })),
+  }
+}
+
 export default function useJourneyRoutes(
   map: Map | null,
   events: readonly JourneyEvent[],
   selectedEventId: string | null | undefined,
   onSelect?: (eventId: string) => void,
-  interactive = true
+  interactive = true,
+  animateKey = 0,
+  reducedMotion = false
 ) {
   const onSelectRef = useRef(onSelect)
   const selectedRef = useRef(selectedEventId)
   const interactiveRef = useRef(interactive)
+  const seenAnimateKeyRef = useRef(animateKey)
+  const pendingDrawUntilRef = useRef(0)
+  const knownSignaturesRef = useRef<Set<string> | null>(null)
   useEffect(() => {
     onSelectRef.current = onSelect
   }, [onSelect])
@@ -83,10 +157,12 @@ export default function useJourneyRoutes(
     if (endpoints.length < 2) return []
     const path = transitDisplayPath(event)
     const sourceId = `journey-route-${event.id}-standalone`
+    const signature = `${event.id}:${event.stage === "PLANNED"}:${path.map(([lng, lat]) => `${lng},${lat}`).join(";")}`
     return [
       {
         eventId: event.id,
         planned: event.stage === "PLANNED",
+        signature,
         sourceId,
         casingLayerId: `${sourceId}-casing`,
         nodesSourceId: `${sourceId}-nodes`,
@@ -96,12 +172,7 @@ export default function useJourneyRoutes(
       },
     ]
   })
-  const geometryKey = computedRoutes
-    .map(
-      (entry) =>
-        `${entry.eventId}:${entry.planned}:${entry.path.map(([lng, lat]) => `${lng},${lat}`).join(";")}`
-    )
-    .join("|")
+  const geometryKey = computedRoutes.map((entry) => entry.signature).join("|")
   // Keep route array reference stable when only non-geometry fields change.
   const routes = useMemo(
     () => computedRoutes,
@@ -111,7 +182,39 @@ export default function useJourneyRoutes(
 
   useEffect(() => {
     if (!map) return
+    const nowMs = performance.now()
+    const keyAdvanced = animateKey > seenAnimateKeyRef.current
+    if (keyAdvanced) {
+      seenAnimateKeyRef.current = animateKey
+      pendingDrawUntilRef.current = reducedMotion
+        ? 0
+        : nowMs + PENDING_DRAW_WINDOW_MS
+    }
+
+    const previousSignatures = knownSignaturesRef.current
+    const plannedEntries = routes.filter(
+      (entry) => entry.planned && entry.path.length >= 2
+    )
+    const changedPlanned = previousSignatures
+      ? plannedEntries.filter(
+          (entry) => !previousSignatures.has(entry.signature)
+        )
+      : []
+
+    let entriesToAnimate = new Set<string>()
+    if (!reducedMotion && pendingDrawUntilRef.current >= nowMs) {
+      if (changedPlanned.length > 0) {
+        entriesToAnimate = new Set(changedPlanned.map((entry) => entry.eventId))
+        pendingDrawUntilRef.current = 0
+      } else if (keyAdvanced && plannedEntries.length > 0) {
+        entriesToAnimate = new Set(plannedEntries.map((entry) => entry.eventId))
+        pendingDrawUntilRef.current = 0
+      }
+    }
+    knownSignaturesRef.current = new Set(routes.map((entry) => entry.signature))
+
     const cleanups: (() => void)[] = []
+    const animatedEntries: RouteEntry[] = []
     const currentSelected = selectedRef.current
     const hasSelection = Boolean(currentSelected)
     const ordered = [...routes].sort(
@@ -121,24 +224,19 @@ export default function useJourneyRoutes(
     )
     for (const entry of ordered) {
       const selected = entry.eventId === currentSelected
+      const animateEntry = entriesToAnimate.has(entry.eventId)
+      if (animateEntry) animatedEntries.push(entry)
       map.addSource(entry.sourceId, {
         type: "geojson",
-        data: {
-          type: "Feature",
-          properties: {},
-          geometry: { type: "LineString", coordinates: entry.path },
-        },
+        data: lineFeature(
+          animateEntry ? interpolateRoutePath(entry.path, 0) : entry.path
+        ),
       })
       map.addSource(entry.nodesSourceId, {
         type: "geojson",
-        data: {
-          type: "FeatureCollection",
-          features: entry.endpoints.map((coordinates) => ({
-            type: "Feature" as const,
-            properties: {},
-            geometry: { type: "Point" as const, coordinates },
-          })),
-        },
+        data: nodesFeatureCollection(
+          animateEntry ? [entry.endpoints[0]] : entry.endpoints
+        ),
       })
       map.addLayer({
         id: entry.casingLayerId,
@@ -166,7 +264,8 @@ export default function useJourneyRoutes(
         onSelectRef.current?.(entry.eventId)
       }
       const enter = () => {
-        if (!interactiveRef.current || typeof map.getCanvas !== "function") return
+        if (!interactiveRef.current || typeof map.getCanvas !== "function")
+          return
         const canvas = map.getCanvas()
         if (canvas.style.cursor !== "crosshair") canvas.style.cursor = "pointer"
       }
@@ -202,10 +301,54 @@ export default function useJourneyRoutes(
         if (map.getSource(entry.sourceId)) map.removeSource(entry.sourceId)
       })
     }
+
+    if (animatedEntries.length > 0) {
+      let rafId: number | null = null
+      let cancelled = false
+      const start = performance.now()
+      let lastTick = start - ROUTE_DRAW_FRAME_MS
+      const step = (now: number) => {
+        if (cancelled) return
+        const t = Math.min(1, (now - start) / ROUTE_DRAW_DURATION_MS)
+        if (t < 1 && now - lastTick < ROUTE_DRAW_FRAME_MS) {
+          rafId = requestAnimationFrame(step)
+          return
+        }
+        lastTick = now
+        const eased = 1 - (1 - t) ** 3
+        for (const entry of animatedEntries) {
+          const lineSource = map.getSource(entry.sourceId) as
+            | GeoJSONSource
+            | undefined
+          if (lineSource && typeof lineSource.setData === "function") {
+            lineSource.setData(
+              lineFeature(
+                t >= 1 ? entry.path : interpolateRoutePath(entry.path, eased)
+              )
+            )
+          }
+          if (t >= 0.92) {
+            const nodesSource = map.getSource(entry.nodesSourceId) as
+              | GeoJSONSource
+              | undefined
+            if (nodesSource && typeof nodesSource.setData === "function") {
+              nodesSource.setData(nodesFeatureCollection(entry.endpoints))
+            }
+          }
+        }
+        if (t < 1) rafId = requestAnimationFrame(step)
+      }
+      rafId = requestAnimationFrame(step)
+      cleanups.push(() => {
+        cancelled = true
+        if (rafId !== null) cancelAnimationFrame(rafId)
+      })
+    }
+
     return () => {
       cleanups.forEach((cleanup) => cleanup())
     }
-  }, [map, routes])
+  }, [map, routes, animateKey, reducedMotion])
 
   useEffect(() => {
     if (!map || !routes.length) return
