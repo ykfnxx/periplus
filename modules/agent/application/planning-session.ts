@@ -299,8 +299,9 @@ export function createPlanningSession(
     let result:
       | {
           appliedRevision: number | null
+          revision: number
           selectionCommitted: boolean
-          committedSelection?: PlanSelection
+          committedSelection?: PlanSelection | null
         }
       | undefined
     state.setState(({ messages }) => ({
@@ -342,6 +343,7 @@ export function createPlanningSession(
           if (event.type === "done")
             result = {
               appliedRevision: event.appliedRevision,
+              revision: event.revision,
               selectionCommitted: Boolean(event.selectionCommitted),
               committedSelection: event.committedSelection,
             }
@@ -370,6 +372,7 @@ export function createPlanningSession(
       await load((cause as Error).message)
       return {
         appliedRevision: null,
+        revision: 0,
         selectionCommitted: false,
         writes,
         addedStops: 0,
@@ -589,23 +592,29 @@ export function createPlanningSession(
               plannedIds().filter((id) => !priorPlanned.has(id))
             )
           }
-          const committed: PlanSelection =
-            done.selectionCommitted &&
-            done.committedSelection &&
-            finalRevision === done.appliedRevision
-              ? done.committedSelection
-              : {
-                  ...selection,
-                  baseRevision: derivedBaseRevision,
-                  appliedRevision: finalRevision,
-                  canReplace,
-                  addedStops: selection.addedStops + done.addedStops,
-                }
           if (done.selectionCommitted && finalRevision === done.appliedRevision) {
             setPendingSave(journeyId, key, null)
             setUnsavedSelection(key, null)
-            select(key, committed)
+            const authoritative =
+              done.committedSelection !== undefined
+                ? done.committedSelection
+                : {
+                    ...selection,
+                    baseRevision: derivedBaseRevision,
+                    appliedRevision: finalRevision,
+                    canReplace,
+                    addedStops: selection.addedStops + done.addedStops,
+                  }
+            select(key, authoritative)
+            if (done.revision !== done.appliedRevision) void refreshJourney()
           } else {
+            const committed: PlanSelection = {
+              ...selection,
+              baseRevision: derivedBaseRevision,
+              appliedRevision: finalRevision,
+              canReplace,
+              addedStops: selection.addedStops + done.addedStops,
+            }
             await saveSelectionOrQueue(
               messageId,
               group.groupId,
@@ -622,20 +631,27 @@ export function createPlanningSession(
           }
         } else if (done && group.kind === "constraint_chips") {
           // Preference chips steer the next turn and do not require a journey write.
-          const committed: PlanSelection =
-            done.selectionCommitted && done.committedSelection
-              ? done.committedSelection
-              : {
-                  ...selection,
-                  appliedRevision: null,
-                  canReplace: false,
-                  addedStops: 0,
-                }
           if (done.selectionCommitted) {
             setPendingSave(journeyId, key, null)
             setUnsavedSelection(key, null)
-            select(key, committed)
+            select(
+              key,
+              done.committedSelection !== undefined
+                ? done.committedSelection
+                : {
+                    ...selection,
+                    appliedRevision: null,
+                    canReplace: false,
+                    addedStops: 0,
+                  }
+            )
           } else {
+            const committed: PlanSelection = {
+              ...selection,
+              appliedRevision: null,
+              canReplace: false,
+              addedStops: 0,
+            }
             await saveSelectionOrQueue(
               messageId,
               group.groupId,

@@ -81,7 +81,7 @@ export async function planningMessageResponse(
             toolCalls: result.toolCalls,
             optionGroups: result.optionGroups,
             ...(result.selectionCommitted ? { selectionCommitted: true } : {}),
-            ...(result.committedSelection
+            ...(result.committedSelection !== undefined
               ? { committedSelection: result.committedSelection }
               : {}),
           })
