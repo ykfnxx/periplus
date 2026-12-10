@@ -185,6 +185,38 @@ describe("durable draft submission", () => {
     expect(saved).toBeDefined()
   })
 
+  it.each([401, 403, 404])(
+    "keeps a new inline draft editable after an HTTP %i rejection",
+    async (status) => {
+      api.command.mockRejectedValueOnce(
+        new RecordingApiError(
+          "Rejected",
+          status,
+          status === 404 ? "NOT_FOUND" : "FORBIDDEN"
+        )
+      )
+      await expect(
+        publishDraft("local-draft", "writer", api, storage, undefined, journey)
+      ).rejects.toThrow("Rejected")
+      expect(saved!.pending).toBeUndefined()
+      expect(saved!.eventId).toBeUndefined()
+      expect(saved!.content.title).toBe("Local memory")
+      saved!.content.title = "Edited after rejection"
+      await publishDraft(
+        "local-draft",
+        "writer",
+        api,
+        storage,
+        undefined,
+        journey
+      )
+      expect(api.command.mock.calls[1][1].command).toMatchObject({
+        name: "event.add",
+        content: { title: "Edited after rejection" },
+      })
+    }
+  )
+
   it("retains an unconfirmed request when access is denied", async () => {
     api.command.mockRejectedValueOnce(new TypeError("Disconnected"))
     await expect(

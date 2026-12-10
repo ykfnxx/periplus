@@ -123,7 +123,10 @@ describe("business workflows without React or DOM", () => {
     const upload = vi
       .fn()
       .mockReturnValueOnce(first.promise)
-      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockImplementationOnce(async (_file, _id, onProgress) => {
+        onProgress({ percent: 42 })
+        throw new TypeError("offline")
+      })
       .mockResolvedValueOnce({ id: "C" })
       .mockResolvedValueOnce({ id: "B" })
     const command = vi.fn(async (_id: string, { command }: JourneyMutation) => {
@@ -165,12 +168,16 @@ describe("business workflows without React or DOM", () => {
     first.resolve({ id: "A" })
     await vi.waitFor(() => expect(store.getState().uploads).toHaveLength(1))
     const [failed] = store.getState().uploads
-    expect(failed).toMatchObject({ name: "B", status: "failed" })
+    expect(failed).toMatchObject({ name: "B", status: "failed", progress: 42 })
     expect(command.mock.calls[0][1].command).toMatchObject({
       photos: [{ assetId: "A" }, { assetId: "C" }],
       coverAssetId: "A",
     })
     store.getState().retryUpload(failed.id)
+    expect(store.getState().uploads[0]).toMatchObject({
+      phase: "queued",
+      progress: 0,
+    })
     await vi.waitFor(() => expect(store.getState().uploads).toHaveLength(0))
     expect(upload.mock.calls.map(([file]) => file.name)).toEqual([
       "A",
@@ -223,6 +230,10 @@ describe("business workflows without React or DOM", () => {
       ).toHaveLength(2)
     )
     store.getState().retryUpload(store.getState().uploads[1].id)
+    expect(store.getState().uploads).toMatchObject([
+      { phase: "saving", progress: 100 },
+      { phase: "saving", progress: 100 },
+    ])
     await vi.waitFor(() => expect(store.getState().uploads).toHaveLength(0))
     expect(upload).toHaveBeenCalledTimes(2)
     expect(command).toHaveBeenCalledTimes(2)

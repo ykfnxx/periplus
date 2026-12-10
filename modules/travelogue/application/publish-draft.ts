@@ -35,7 +35,7 @@ export async function publishDraft(
   async function persist() {
     await storage.put(draft)
   }
-  async function send(refreshOnConflict = false) {
+  async function send(attempt: "fresh" | "replay", refreshOnConflict = false) {
     try {
       const request = draft.pending!
       const result = await api.command(draft.journey.id, request, userId)
@@ -53,7 +53,9 @@ export async function publishDraft(
     } catch (cause) {
       if (
         cause instanceof RecordingApiError &&
-        (cause.code === "REVISION_CONFLICT" || cause.code === "INVALID_INPUT")
+        (cause.code === "REVISION_CONFLICT" ||
+          cause.code === "INVALID_INPUT" ||
+          (attempt === "fresh" && cause.status >= 400 && cause.status < 500))
       ) {
         delete draft.pending
         await persist()
@@ -66,7 +68,7 @@ export async function publishDraft(
     }
   }
   // Resolve the exact persisted request before preparing another mutation.
-  if (draft.pending && (await send())) {
+  if (draft.pending && (await send("replay"))) {
     await storage.remove(draft.id)
     return {
       journeyId: draft.journey.id,
@@ -159,7 +161,7 @@ export async function publishDraft(
         },
       }
       await persist()
-      return send(refreshOnConflict)
+      return send("fresh", refreshOnConflict)
     }
     if ((await createAt(journey, true)) === "conflict") {
       await createAt(await api.get(draft.journey.id), false)
@@ -190,7 +192,7 @@ export async function publishDraft(
       },
     }
     await persist()
-    await send()
+    await send("fresh")
   }
   await storage.remove(draft.id)
   return {

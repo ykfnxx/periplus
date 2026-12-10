@@ -300,7 +300,13 @@ export function createRecordingStore(
       set({
         uploads: get().uploads.map((item) =>
           ids.has(item.id)
-            ? { ...item, status: "uploading", error: undefined }
+            ? {
+                ...item,
+                status: "uploading",
+                phase: item.assetId ? "saving" : "queued",
+                progress: item.assetId ? 100 : 0,
+                error: undefined,
+              }
             : item
         ),
       })
