@@ -1,5 +1,11 @@
 import type { PlanningApi } from "../ports"
-import { planningEventSchema, type PlanningEvent } from "../planning-contracts"
+import { z } from "zod"
+import {
+  planningEventSchema,
+  planningOptionGroupSchema,
+  planningToolStepSchema,
+  type PlanningEvent,
+} from "../planning-contracts"
 
 async function request(id: string, path: string, options: RequestInit) {
   const response = await fetch(
@@ -60,9 +66,25 @@ export async function readPlanningStream(
   }
 }
 
+const historySchema = z.object({
+  sessionId: z.string().nullable(),
+  messages: z.array(
+    z.object({
+      id: z.string(),
+      role: z.enum(["user", "assistant"]),
+      content: z.string(),
+      appliedRevision: z.number().int().nullable(),
+      toolCalls: z.array(planningToolStepSchema).optional(),
+      optionGroups: z.array(planningOptionGroupSchema).optional(),
+    })
+  ),
+})
+
 export const planningApi: PlanningApi = {
   async history(id, signal) {
-    return (await request(id, "session", { signal, cache: "no-store" })).json()
+    return historySchema.parse(
+      await (await request(id, "session", { signal, cache: "no-store" })).json()
+    )
   },
   async send(id, message, signal, receive) {
     const response = await request(id, "messages", {

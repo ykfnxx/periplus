@@ -20,7 +20,6 @@ export type WorkbenchSubpage =
   | { kind: "receipt-details"; eventId: string; assetId: string }
   | { kind: "members" }
   | { kind: "settings" }
-  | { kind: "planning" }
 
 export const createWorkbenchStore = () =>
   createStore(() => ({
@@ -34,7 +33,9 @@ export const createWorkbenchStore = () =>
     subpage: null as WorkbenchSubpage | null,
     photoViewer: null as { ids: string[]; index: number } | null,
     sheetRatio: 0.55,
-    panelWidth: 428,
+    panelWidth: 424,
+    planning: false,
+    collapsed: false,
   }))
 
 export type WorkbenchStore = ReturnType<typeof createWorkbenchStore>

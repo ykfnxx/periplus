@@ -1,5 +1,22 @@
-import type { PlanningEvent, PlanningMessage } from "./planning-contracts"
+import type {
+  PlanningEvent,
+  PlanningMessage,
+  PlanningOptionOperations,
+} from "./planning-contracts"
 import type { AgentScope } from "./contracts"
+export interface PlanEdits {
+  apply: (
+    revision: number,
+    operations: PlanningOptionOperations,
+    key: string
+  ) => Promise<number>
+  revert: (
+    revision: number,
+    targetRevision: number,
+    key: string
+  ) => Promise<number>
+}
+
 export interface PlanningApi {
   history(
     id: string,

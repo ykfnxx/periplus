@@ -1,0 +1,423 @@
+.planning-switchbar,
+.planning-tabs,
+.planning-folded,
+.planning-input,
+.planning-tools,
+.planning-change,
+.planning-deck-nav,
+.planning-chips,
+.planning-card-title,
+.planning-stops {
+  display: flex;
+  align-items: center;
+}
+.planning-switchbar {
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 8px;
+  min-height: 42px;
+}
+.planning-switchbar .journal-journey-trigger {
+  font-family: var(--font-editorial);
+  font-weight: 650;
+}
+.planning-tabs {
+  position: relative;
+  isolation: isolate;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--color-journal-line);
+  border-radius: 99px;
+  background: var(--color-journal-chip);
+}
+.planning-tabs::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 4px);
+  border-radius: inherit;
+  background: var(--color-journal-paper);
+  box-shadow: var(--shadow-journal-card);
+  transition: transform 180ms ease-out;
+}
+.planning-tabs[data-planning="true"]::before {
+  transform: translateX(calc(100% + 2px));
+}
+.planning-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 58px;
+  position: relative;
+  padding: 2px 8px;
+  white-space: nowrap;
+  border-radius: inherit;
+  font-size: 12px;
+  color: var(--color-journal-muted);
+}
+.planning-tabs button[aria-pressed="true"] {
+  color: var(--color-journal-ink);
+  font-weight: 650;
+}
+.planning-tabs small {
+  color: var(--color-journal-amber);
+  margin-left: 3px;
+}
+.planning-fold {
+  padding: 5px;
+  color: var(--color-journal-muted);
+}
+@media (min-width: 768px) {
+  .journal-sheet {
+    transition: transform 260ms cubic-bezier(.16, 1, .3, 1), opacity 180ms, visibility 0s;
+  }
+  .journal-sheet[data-folded] {
+    transform: translateX(calc(-100% - 24px));
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition-delay: 0s, 0s, 260ms;
+  }
+}
+.planning-folded {
+  position: absolute;
+  z-index: 25;
+  left: 20px;
+  top: 24px;
+  height: 48px;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 24px;
+  border: 1px solid var(--color-journal-line);
+  background: var(--color-journal-paper-glass);
+  box-shadow: var(--shadow-journal);
+}
+.planning-folded button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  min-height: 32px;
+}
+.planning-folded span {
+  max-width: 42vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-editorial);
+}
+.planning-folded [data-pending="true"]::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-journal-amber);
+}
+.planning-timeline {
+  position: absolute;
+  left: 24px;
+  top: 104px;
+  z-index: 28;
+  width: min(360px, calc(100% - 32px));
+  height: min(460px, calc(100% - 340px));
+  overflow: hidden;
+  border: 1px solid var(--color-journal-canvas-line);
+  border-radius: 20px;
+  background: var(--color-journal-canvas);
+  box-shadow: var(--shadow-journal);
+}
+.planning-drawer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+.planning-tools {
+  justify-content: space-between;
+  flex: none;
+  padding: 0 14px;
+  color: var(--color-journal-muted);
+}
+.planning-tools button {
+  padding: 6px;
+}
+.planning-history {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px 16px 16px;
+}
+.planning-history > * {
+  flex-shrink: 0;
+}
+.planning-answer {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.planning-user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 6px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--color-journal-chip);
+}
+.planning-trace {
+  color: var(--color-journal-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.planning-trace summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  width: fit-content;
+}
+.planning-trace[open] summary svg {
+  transform: rotate(90deg);
+}
+.planning-steps {
+  margin: 4px 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--color-journal-canvas-line);
+  list-style: none;
+}
+.planning-activity {
+  animation: planning-breathe 1.4s ease-in-out infinite alternate;
+}
+@keyframes planning-breathe {
+  to {
+    opacity: 0.6;
+  }
+}
+.planning-deck-track {
+  display: flex;
+  gap: 10px;
+  position: relative;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  padding: 5px 2px 10px;
+}
+.planning-deck-track::after {
+  content: "";
+  flex: 0 0 calc(16% - 12px);
+}
+.planning-deck-track[data-dragging] {
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
+}
+.planning-deck-slot {
+  flex: 0 0 84%;
+  min-width: 0;
+  scroll-snap-align: start;
+  display: flex;
+}
+.planning-deck .planning-option {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 98px;
+  padding: 13px 16px;
+  text-align: left;
+  border-radius: 22px;
+  border-style: dashed;
+}
+.planning-deck .planning-option:hover,
+.planning-deck .planning-option:focus-visible,
+.planning-deck .planning-option[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--color-journal-amber);
+}
+.planning-deck .planning-option[aria-pressed="true"] {
+  background: var(--color-journal-selected);
+  box-shadow: var(--shadow-journal-card-selected);
+}
+.planning-deck .journal-card-transit:hover,
+.planning-deck .journal-card-transit:focus-visible,
+.planning-deck .journal-card-transit[aria-pressed="true"] {
+  border-color: var(--color-journal-transit-accent);
+}
+.planning-deck .journal-card-transit[aria-pressed="true"] {
+  background: var(--color-journal-transit);
+  box-shadow: var(--shadow-journal-transit-selected);
+}
+.planning-deck .journal-card-transit b {
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+}
+.planning-card-title {
+  gap: 8px;
+  font: 600 17px/1.35 var(--font-editorial);
+}
+.planning-card-title svg {
+  color: var(--color-journal-amber);
+  flex-shrink: 0;
+}
+.planning-stops {
+  gap: 4px 7px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.planning-stops span + span::before {
+  content: "—";
+  margin-right: 5px;
+  color: var(--color-journal-canvas-line);
+}
+.planning-option small {
+  color: var(--color-journal-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.planning-deck-nav {
+  justify-content: center;
+  gap: 3px;
+}
+.planning-deck-nav button {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  min-height: 24px;
+}
+.planning-deck-nav button:disabled {
+  opacity: 0.3;
+}
+.planning-deck-nav i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-journal-canvas-line);
+}
+.planning-deck-nav [aria-current="true"] i {
+  background: var(--color-journal-amber);
+}
+.planning-change {
+  gap: 14px;
+  margin: 5px 0;
+  color: var(--color-journal-muted);
+  font-size: 12px;
+}
+.planning-change button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.planning-composer {
+  flex: none;
+  padding: 6px 12px max(8px, env(safe-area-inset-bottom));
+  background: var(--color-journal-canvas);
+}
+.planning-input {
+  gap: 7px;
+  height: 44px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--color-journal-line);
+  border-radius: 22px;
+  background: var(--color-journal-paper);
+}
+.planning-input:focus-within {
+  border-color: var(--color-journal-amber);
+}
+.planning-input textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  line-height: 1.5;
+}
+.planning-submit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-journal-ink);
+  color: var(--color-white);
+}
+.planning-submit:disabled {
+  opacity: 0.4;
+}
+.planning-chips {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.planning-chips button,
+.planning-apply,
+.planning-pending {
+  border-radius: 99px;
+  padding: 3px 10px;
+  background: var(--color-journal-chip);
+  color: var(--color-journal-muted);
+  font-size: 12px;
+}
+.planning-pending {
+  margin-bottom: 4px;
+}
+.planning-chips [aria-pressed="true"],
+.planning-apply {
+  background: var(--color-journal-ink);
+  color: var(--color-white);
+}
+.planning-apply:disabled {
+  opacity: 0.45;
+}
+.planning-cold {
+  margin: auto 0 0;
+}
+@media (max-width: 767px) {
+  .planning-fold {
+    display: none;
+  }
+  .planning-switchbar {
+    min-height: 34px;
+  }
+  .journal-sheet .planning-folded {
+    position: static;
+    justify-content: center;
+    height: 30px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .planning-timeline {
+    left: 12px;
+    top: 80px;
+    max-height: 46dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .planning-activity {
+    animation: none;
+  }
+  .planning-tabs::before, .journal-sheet, .journal-sheet[data-folded] {
+    transition: none;
+  }
+}

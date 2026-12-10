@@ -21,6 +21,7 @@ export function useWorkbenchMapData({
   height,
   width,
   panelWidth,
+  collapsed,
   sheetHeight,
   photoViewer,
 }: {
@@ -30,6 +31,7 @@ export function useWorkbenchMapData({
   hasDetails: boolean
   height: number
   width: number
+  collapsed: boolean
   panelWidth: number
   sheetHeight: number
   photoViewer: { ids: string[]; index: number } | null
@@ -69,7 +71,9 @@ export function useWorkbenchMapData({
 
   const mapPhotos = useMemo(
     () =>
-      photos.filter((photo): photo is typeof photo & MapPhoto => photo.coordinate !== null),
+      photos.filter(
+        (photo): photo is typeof photo & MapPhoto => photo.coordinate !== null
+      ),
     [photos]
   )
 
@@ -97,13 +101,22 @@ export function useWorkbenchMapData({
           }
         : desktop
           ? {
-              left: Math.min(width * 0.65, panelWidth + 36),
+              left: collapsed ? 24 : Math.min(width * 0.65, panelWidth + 36),
               right: 64,
               top: 40,
               bottom: 28,
             }
           : { left: 24, right: 60, top: 68, bottom: sheetHeight + 16 },
-    [showTimeline, desktop, hasDetails, height, panelWidth, sheetHeight, width]
+    [
+      showTimeline,
+      desktop,
+      hasDetails,
+      height,
+      panelWidth,
+      sheetHeight,
+      width,
+      collapsed,
+    ]
   )
 
   const handleFitDate = useCallback(

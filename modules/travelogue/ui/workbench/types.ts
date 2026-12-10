@@ -38,7 +38,12 @@ export interface RecordingPanels {
     owner: boolean
     onClose: () => void
   }>
-  Planning?: ComponentType<{ journey: JourneySnapshot; onClose: () => void }>
+  Planning?: ComponentType<{
+    journey: JourneySnapshot
+    onClose: () => void
+    onOpen?: () => void
+    onViewItinerary?: () => void
+  }>
   RevisionReload: ComponentType
   UploadBanner?: ComponentType<{
     canEdit: boolean
@@ -73,7 +78,6 @@ export function isSubpageActive({
       )
     case "event-editor":
       return canEdit
-    case "planning":
     case "members":
       return Boolean(journey && canEdit)
     case "settings":

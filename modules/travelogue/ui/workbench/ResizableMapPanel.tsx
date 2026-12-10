@@ -32,13 +32,22 @@ export function resolveMobileSheetSnap(sheetRatio: number): MobileSheetSnap {
   return "partial"
 }
 
-export function mobileSheetHeight(viewportHeight: number, sheetRatio: number) {
+export function mobileSheetHeight(
+  viewportHeight: number,
+  sheetRatio: number,
+  planningSheet = false
+) {
   const snap = resolveMobileSheetSnap(sheetRatio)
-  if (snap === "collapsed") return MOBILE_COLLAPSED_SHEET_HEIGHT
-  if (snap === "full") return viewportHeight
+  if (snap === "collapsed")
+    return planningSheet ? 68 : MOBILE_COLLAPSED_SHEET_HEIGHT
+  if (snap === "full")
+    return planningSheet ? Math.round(viewportHeight * 0.92) : viewportHeight
   return Math.max(
     MOBILE_COLLAPSED_SHEET_HEIGHT,
-    Math.min(viewportHeight, Math.round(viewportHeight * MOBILE_PARTIAL_SHEET_RATIO))
+    Math.min(
+      viewportHeight,
+      Math.round(viewportHeight * MOBILE_PARTIAL_SHEET_RATIO)
+    )
   )
 }
 
@@ -48,12 +57,14 @@ export function snapMobileSheetRatio({
   startRatio,
   deltaY,
   velocityY = 0,
+  planningSheet = false,
 }: {
   currentHeight: number
   viewportHeight: number
   startRatio: number
   deltaY: number
   velocityY?: number
+  planningSheet?: boolean
 }) {
   const startSnap = resolveMobileSheetSnap(startRatio)
   const startIndex = ORDERED_SNAPS.indexOf(startSnap)
@@ -66,7 +77,7 @@ export function snapMobileSheetRatio({
   }
 
   const stops = ORDERED_RATIOS.map((ratio) =>
-    mobileSheetHeight(viewportHeight, ratio)
+    mobileSheetHeight(viewportHeight, ratio, planningSheet)
   )
   let next = stops.reduce(
     (closest, stop, index) =>
@@ -95,11 +106,17 @@ export default function ResizableMapPanel({
   recording = false,
   picking = false,
   hideDragHandle = false,
+  planningSheet = false,
+  collapsedEntry,
+  desktopCollapsed = false,
 }: {
   children: ReactNode
   recording?: boolean
   picking?: boolean
   hideDragHandle?: boolean
+  planningSheet?: boolean
+  collapsedEntry?: ReactNode
+  desktopCollapsed?: boolean
   width?: number
   onWidth?: (width: number) => void
   sheetRatio?: number
@@ -131,22 +148,24 @@ export default function ResizableMapPanel({
   } | null>(null)
 
   const snap = resolveMobileSheetSnap(sheetRatio)
-  const settledHeight = mobileSheetHeight(height, sheetRatio)
+  const settledHeight = mobileSheetHeight(height, sheetRatio, planningSheet)
+  const minHeight = mobileSheetHeight(height, 0, planningSheet)
+  const maxHeight = mobileSheetHeight(height, 1, planningSheet)
   const currentHeight = liveHeight ?? settledHeight
   const collapsed =
-    liveHeight !== null
-      ? liveHeight <= MOBILE_COLLAPSED_SHEET_HEIGHT + 16
-      : snap === "collapsed"
+    liveHeight !== null ? liveHeight <= minHeight + 16 : snap === "collapsed"
   const isFull =
-    liveHeight !== null ? liveHeight >= height - 4 : snap === "full"
+    liveHeight !== null ? liveHeight >= maxHeight - 4 : snap === "full"
 
   const mobileHeightStyle =
     liveHeight !== null
       ? `${liveHeight}px`
       : snap === "collapsed"
-        ? `calc(${MOBILE_COLLAPSED_SHEET_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
+        ? `calc(${minHeight}px + env(safe-area-inset-bottom, 0px))`
         : snap === "full"
-          ? "100%"
+          ? planningSheet
+            ? "92%"
+            : "100%"
           : `${Math.round(MOBILE_PARTIAL_SHEET_RATIO * 100)}%`
 
   const clearDrag = () => {
@@ -167,16 +186,17 @@ export default function ResizableMapPanel({
       startRatio: origin.startRatio,
       deltaY,
       velocityY,
+      planningSheet,
     })
     onSheetRatio?.(nextRatio)
   }
 
   return (
     <>
-      {desktop && (
+      {desktop && !desktopCollapsed && (
         <Group
           orientation="horizontal"
-          className={`pointer-events-none absolute h-auto! max-md:invisible ${picking ? "invisible" : ""} ${recording ? "inset-y-6 right-5 left-5" : "inset-5"}`}
+          className={`max-md:invisible pointer-events-none absolute h-auto! ${picking ? "invisible" : ""} ${recording ? "inset-y-6 right-5 left-5" : "inset-5"}`}
           id="record-workbench"
         >
           <Panel
@@ -208,7 +228,8 @@ export default function ResizableMapPanel({
       )}
       <section
         aria-label="旅程面板"
-        inert={picking || undefined}
+        inert={picking || desktopCollapsed || undefined}
+        data-folded={desktopCollapsed || undefined}
         data-picking={picking || undefined}
         data-sheet-snap={snap}
         data-sheet-dragging={liveHeight !== null || undefined}
@@ -218,7 +239,7 @@ export default function ResizableMapPanel({
             "--journal-panel-width": `${measuredWidth}px`,
           } as CSSProperties
         }
-        className={`moments-map-panel journal-panel journal-sheet absolute inset-x-0 bottom-0 z-20 flex h-(--journal-sheet-height) flex-col overflow-hidden md:right-auto md:left-5 md:h-auto md:w-(--journal-panel-width) ${recording ? "md:inset-y-6" : "md:inset-y-5"} ${isFull ? "max-md:pt-[env(safe-area-inset-top)]" : ""}`}
+        className={`moments-map-panel journal-panel journal-sheet inset-x-0 bottom-0 md:right-auto md:left-5 md:h-auto md:w-(--journal-panel-width) absolute z-20 flex h-(--journal-sheet-height) flex-col overflow-hidden ${recording ? "md:inset-y-6" : "md:inset-y-5"} ${isFull ? "max-md:pt-[env(safe-area-inset-top)]" : ""}`}
       >
         <div
           role="separator"
@@ -228,9 +249,13 @@ export default function ResizableMapPanel({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={
-            collapsed ? 0 : isFull ? 100 : Math.round((currentHeight / height) * 100)
+            collapsed
+              ? 0
+              : isFull
+                ? 100
+                : Math.round((currentHeight / height) * 100)
           }
-          className={`${hideDragHandle ? "hidden" : "flex md:hidden"} h-9 w-full shrink-0 cursor-ns-resize touch-none items-center justify-center outline-none select-none focus-visible:bg-journal-canvas-recess`}
+          className={`${hideDragHandle ? "hidden" : "md:hidden flex"} h-9 w-full shrink-0 cursor-ns-resize touch-none items-center justify-center outline-none select-none focus-visible:bg-journal-canvas-recess`}
           onPointerDown={(event) => {
             if (event.button !== 0 || dragOrigin.current) return
             event.currentTarget.setPointerCapture(event.pointerId)
@@ -259,8 +284,8 @@ export default function ResizableMapPanel({
             }
             const deltaY = origin.startY - event.clientY
             const next = Math.max(
-              MOBILE_COLLAPSED_SHEET_HEIGHT,
-              Math.min(height, Math.round(origin.startHeight + deltaY))
+              minHeight,
+              Math.min(maxHeight, Math.round(origin.startHeight + deltaY))
             )
             liveHeightRef.current = next
             setLiveHeight(next)
@@ -299,9 +324,10 @@ export default function ResizableMapPanel({
         >
           <span className="h-1 w-9 rounded-full bg-ink-20" />
         </div>
+        {!desktop && collapsed && collapsedEntry}
         <div
           inert={(!desktop && collapsed) || undefined}
-          className={`flex min-h-0 flex-1 flex-col overflow-hidden transition-opacity duration-150 ${
+          className={`min-h-0 flex flex-1 flex-col overflow-hidden transition-opacity duration-150 ${
             !desktop && collapsed
               ? "pointer-events-none opacity-0"
               : "opacity-100"
