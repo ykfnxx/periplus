@@ -1,22 +1,14 @@
 import { z } from "zod"
+export type {
+  PlanningEvent,
+  PlanningMapCoordinate,
+  PlanningOptionGroup,
+  PlanningToolStep,
+} from "../../planning-contracts"
 
 export const planningMessageInput = z
   .object({ message: z.string().trim().min(1).max(4000) })
   .strict()
-export type PlanningEvent =
-  | { type: "status"; phase: "thinking" | "tooling" }
-  | { type: "tool_start"; toolName: string }
-  | { type: "tool_end"; toolName: string; isError: boolean; durationMs: number }
-  | { type: "text_delta"; delta: string }
-  | { type: "journey_updated"; revision: number; appliedRevision: number }
-  | {
-      type: "done"
-      messageId: string
-      content: string
-      appliedRevision: number | null
-      revision: number
-    }
-  | { type: "error"; code: string; message: string }
 
 export class PlanningError extends Error {
   constructor(

@@ -6,6 +6,10 @@ import type {
   JourneyEvent,
   EventLocation,
 } from "@/modules/domain/contracts"
+import type {
+  PlanningMapPreview,
+  PlanningMapPulse,
+} from "@/modules/agent/planning-contracts"
 import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
 import { Button } from "@/components/kumo/components/button/button"
 import { MapPin, Plus } from "lucide-react"
@@ -69,6 +73,9 @@ export default function RecordMap({
   onOpenPhotos,
   initialViewport,
   onViewport,
+  planningPreview = null,
+  planningPulse = null,
+  routeAnimateKey = 0,
 }: {
   initialViewport?: MapViewport | null
   onViewport?: (viewport: MapViewport) => void
@@ -88,7 +95,13 @@ export default function RecordMap({
   request?: RecordMapRequest | null
   focusId?: number
   focusMode?: MapFocusMode
+  planningPreview?: PlanningMapPreview | null
+  planningPulse?: PlanningMapPulse | null
+  routeAnimateKey?: number
 }) {
+  void planningPreview
+  void planningPulse
+  void routeAnimateKey
   const reducedMotion = usePrefersReducedMotion()
   const restoredViewport = useRef(initialViewport)
   const framed = useRef(false)
