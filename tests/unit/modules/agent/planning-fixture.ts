@@ -8,6 +8,7 @@ import {
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek"
 import type { StreamFn } from "@earendil-works/pi-agent-core"
 import type { PlanningDependencies } from "@/modules/agent/server/planning-runtime/runtime"
+import type { PlanningOptionGroup } from "@/modules/agent/planning-contracts"
 
 export const model = deepseekProvider()
   .getModels()
@@ -110,3 +111,58 @@ export const add = (clientRef: string, afterEventId: string | null = null) => ({
   afterEventId,
   content: { title: clientRef, date: "2026-12-15" },
 })
+
+export const optionGroups = [
+  {
+    kind: "route_bundle",
+    groupId: "routes",
+    options: [
+      {
+        id: "lake",
+        title: "Lake walk",
+        stops: ["Lake"],
+        adoptPrompt: "Plan the lake walk.",
+      },
+    ],
+  },
+  {
+    kind: "place_choice",
+    groupId: "places",
+    options: [
+      {
+        id: "museum",
+        title: "Museum",
+        adoptPrompt: "Replace the lake with the museum.",
+      },
+    ],
+  },
+  {
+    kind: "transit_option",
+    groupId: "trains",
+    options: [
+      {
+        id: "train",
+        line: "G123",
+        transportMode: "TRAIN",
+        departureTime: "10:00",
+        arrivalTime: "11:00",
+        fromStation: "Origin",
+        toStation: "Destination",
+        durationText: "60 min",
+        adoptPrompt: "Take train G123.",
+      },
+    ],
+  },
+  {
+    kind: "constraint_chips",
+    groupId: "preferences",
+    groups: [
+      { id: "pace", label: "Pace", chips: [{ id: "slow", label: "Relaxed" }] },
+    ],
+  },
+] satisfies [
+  PlanningOptionGroup,
+  PlanningOptionGroup,
+  PlanningOptionGroup,
+  PlanningOptionGroup,
+]

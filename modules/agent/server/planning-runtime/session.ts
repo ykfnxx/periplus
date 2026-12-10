@@ -1,6 +1,10 @@
 import { prisma } from "@/modules/data/db/prisma"
 import type { AuthContext } from "@/modules/auth/server/types"
 import { getRecordingJourney } from "@/modules/data/journeys/recording-service"
+import {
+  planningOptionGroupSchema,
+  planningToolStepSchema,
+} from "../../planning-contracts"
 import { PlanningError, type PlanningEvent } from "./contracts"
 import {
   runPlanningTurn,
@@ -44,7 +48,16 @@ export async function getPlanningSession(
       id: message.id,
       role: message.role,
       content: message.content,
-      toolCalls: message.toolCallsJson ? JSON.parse(message.toolCallsJson) : [],
+      toolCalls: message.toolCallsJson
+        ? planningToolStepSchema
+            .array()
+            .parse(JSON.parse(message.toolCallsJson))
+        : [],
+      optionGroups: message.uiOptionsJson
+        ? planningOptionGroupSchema
+            .array()
+            .parse(JSON.parse(message.uiOptionsJson))
+        : [],
       appliedRevision: message.appliedRevision,
       createdAt: message.createdAt.toISOString(),
     })),
@@ -118,13 +131,8 @@ export async function runPlanningSession(
         sessionId: session.id,
         role: "assistant",
         content: result.content,
-        toolCallsJson: JSON.stringify(
-          result.toolTraces.map((trace) => ({
-            toolName: trace.toolName,
-            isError: trace.isError,
-            durationMs: trace.durationMs,
-          }))
-        ),
+        toolCallsJson: JSON.stringify(result.toolCalls),
+        uiOptionsJson: JSON.stringify(result.optionGroups),
         appliedRevision: result.appliedRevision,
         createdAt: new Date(Math.max(Date.now(), createdAt.getTime() + 1)),
       },

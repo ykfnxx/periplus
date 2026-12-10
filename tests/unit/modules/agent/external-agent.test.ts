@@ -42,7 +42,15 @@ import { POST as upload } from "@/app/api/agent/v1/journeys/[journeyId]/photos/r
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 
 import { runPlanningTurn } from "@/modules/agent/server/planning-runtime/runtime"
-import { scripted, call, say, batch, add, lastTool } from "./planning-fixture"
+import {
+  scripted,
+  call,
+  say,
+  batch,
+  add,
+  lastTool,
+  optionGroups,
+} from "./planning-fixture"
 import * as travelTools from "@/modules/agent/server/travel-tools"
 
 const origin = new URL(agentResource).origin
@@ -1125,7 +1133,7 @@ describe("external Agent authorization and editing", () => {
       client = await connect(access.access_token)
     try {
       const tools = await client.listTools()
-      expect(tools.tools).toHaveLength(23)
+      expect(tools.tools).toHaveLength(24)
       let revision = target.revision,
         afterEventId: string | null = null
       for (const category of ["VISIT", "MEAL", "STAY", "TRANSIT"]) {
@@ -1209,6 +1217,7 @@ describe("external Agent authorization and editing", () => {
         "periplus_list_journeys",
         "periplus_get_journey",
         "periplus_get_event",
+        "periplus_present_options",
         "periplus_search_place",
         "periplus_plan_route",
         "periplus_plan_route_matrix",
@@ -1217,6 +1226,57 @@ describe("external Agent authorization and editing", () => {
         "periplus_extract_receipt",
         "periplus_get_photo",
       ])
+      expect(
+        tools.tools.find(({ name }) => name === "periplus_present_options")
+          ?.annotations
+      ).toMatchObject({
+        readOnlyHint: true,
+      })
+      const [routes] = optionGroups
+      const group = {
+        ...routes,
+        options: [
+          {
+            ...routes.options[0],
+            operations: [
+              {
+                name: "event.update",
+                eventId: "planned",
+                patch: { startAt: Date.UTC(2026, 11, 15, 10) },
+              },
+            ],
+          },
+        ],
+      }
+      const proposal = await client.callTool({
+        name: "periplus_present_options",
+        arguments: { journeyId: target.id, group },
+      })
+      expect(proposal.isError).not.toBe(true)
+      expect(proposal.structuredContent).toMatchObject({
+        presented: true,
+        groupId: routes.groupId,
+        kind: routes.kind,
+        optionCount: 1,
+        group: {
+          options: [
+            {
+              operations: [{ patch: { startAt: "2026-12-15T10:00:00.000Z" } }],
+            },
+          ],
+        },
+      })
+      const wrongJourney = await client.callTool({
+        name: "periplus_present_options",
+        arguments: { journeyId: randomUUID(), group },
+      })
+      expect(wrongJourney.isError).toBe(true)
+      expect(wrongJourney.structuredContent).toMatchObject({
+        code: "NOT_FOUND",
+      })
+      expect((await getRecordingJourney(owner, target.id)).revision).toBe(
+        target.revision
+      )
       await expect(
         client.callTool({
           name: "periplus_update_journey",

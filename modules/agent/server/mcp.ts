@@ -52,6 +52,10 @@ import {
   ReceiptOcrError,
 } from "@/modules/data/receipts/receipt-extraction"
 import { AgentAuthorizationError } from "../contracts"
+import {
+  presentOptionsInputSchema,
+  presentOptionsOutputSchema,
+} from "../planning-contracts"
 import { type AgentIdentity } from "./access"
 import { agentResource } from "./oauth"
 
@@ -257,6 +261,36 @@ export function createPlanningTools(
         journeyId,
         revision: journey.revision,
         event: eventProjection(event),
+      }
+    }
+  )
+  add(
+    "periplus_present_options",
+    "Present route, place, verified transit, or preference options for the current Journey without saving any events. Use distinct IDs within each group and wait for the user's choice.",
+    presentOptionsInputSchema,
+    presentOptionsOutputSchema,
+    async ({ journeyId: requestedJourneyId, group }) => {
+      if (requestedJourneyId !== journeyId) throw new RecordingNotFoundError()
+      const choices =
+        group.kind === "constraint_chips" ? group.groups : group.options
+      const choiceLists: { id: string }[][] = [choices]
+      if (group.kind === "constraint_chips")
+        choiceLists.push(...group.groups.map(({ chips }) => chips))
+      for (const list of choiceLists) {
+        if (new Set(list.map(({ id }) => id)).size !== list.length)
+          throw new JourneyInputError(
+            "Option IDs must be unique within a group."
+          )
+      }
+      return {
+        presented: true as const,
+        groupId: group.groupId,
+        kind: group.kind,
+        optionCount:
+          group.kind === "constraint_chips"
+            ? group.groups.reduce((count, { chips }) => count + chips.length, 0)
+            : group.options.length,
+        group,
       }
     }
   )
