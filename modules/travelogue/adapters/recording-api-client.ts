@@ -24,8 +24,13 @@ import type {
   JourneyInvitationPreview,
 } from "@/modules/domain/contracts/collaboration"
 
+import { journeyETag } from "@/modules/domain/journey-atlas"
 import type { UploadProgress } from "../contracts"
-import { RecordingApiError, type RecordingApi } from "../ports"
+import {
+  RecordingApiError,
+  type RecordingApi,
+  type WriteAccount,
+} from "../ports"
 export { RecordingApiError, type RecordingApi } from "../ports"
 
 const ALLOWED_PHOTO_TYPES = new Set([
@@ -73,7 +78,17 @@ function apiError(
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { cache: "no-store", ...init })
+  return readResponse<T>(await fetch(url, { cache: "no-store", ...init }))
+}
+
+function accountHeaders(account?: WriteAccount): Record<string, string> {
+  if (!account) return {}
+  return typeof account === "string"
+    ? { "X-Periplus-User": account }
+    : { "X-Draft-User": account.draftUserId }
+}
+
+async function readResponse<T>(response: Response): Promise<T> {
   if (response.ok) return response.json()
   const body = await response.json().catch(() => null)
   throw apiError(response.status, body)
@@ -82,13 +97,14 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 function uploadWithXhr(
   body: FormData,
   fileSize: number,
-  onProgress?: (progress: UploadProgress) => void,
-  expectedUserId?: string
+  onProgress: ((progress: UploadProgress) => void) | undefined,
+  headers: Record<string, string>
 ): Promise<PhotoDto> {
   return new Promise<PhotoDto>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open("POST", "/api/photos")
-    if (expectedUserId) xhr.setRequestHeader("X-Draft-User", expectedUserId)
+    for (const [name, value] of Object.entries(headers))
+      xhr.setRequestHeader(name, value)
     xhr.timeout = UPLOAD_TIMEOUT_MS
     xhr.upload.onprogress = (event) => {
       if (!onProgress) return
@@ -173,33 +189,63 @@ export const recordingApi: RecordingApi = {
     }),
 
   account: () => request<{ userId: string }>("/api/drafts/account"),
-  atlas: () => request<JourneyAtlas>("/api/journeys/map"),
-  list: () => request<JourneySummary[]>("/api/journeys"),
-  get: (id: string) =>
-    request<JourneySnapshot>(`/api/journeys/${encodeURIComponent(id)}`),
-  revision: (id: string, revision: number) =>
+  atlas: (userId) =>
+    request<JourneyAtlas>("/api/journeys/map", {
+      headers: accountHeaders(userId),
+    }),
+  list: (userId) =>
+    request<JourneySummary[]>("/api/journeys", {
+      headers: accountHeaders(userId),
+    }),
+  get: async (id, cached, userId) => {
+    const headers = accountHeaders(userId)
+    if (cached && userId)
+      headers["If-None-Match"] = journeyETag(
+        cached.revision,
+        cached.role,
+        userId
+      )
+    const response = await fetch(`/api/journeys/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+      headers,
+    })
+    if (response.status === 304 && cached) return cached
+    return readResponse<JourneySnapshot>(response)
+  },
+  revision: (id, revision, userId) =>
     request<JourneySnapshot>(
-      `/api/journeys/${encodeURIComponent(id)}/revisions/${revision}`
+      `/api/journeys/${encodeURIComponent(id)}/revisions/${revision}`,
+      { headers: accountHeaders(userId) }
     ),
-  weather: (id: string) =>
+  weather: (id, eventIds, userId) =>
     request<JourneyWeatherResult>(
       `/api/journeys/${encodeURIComponent(id)}/weather`,
-      { method: "POST" }
+      {
+        method: "POST",
+        headers: {
+          ...accountHeaders(userId),
+          ...(eventIds && { "Content-Type": "application/json" }),
+        },
+        body: eventIds ? JSON.stringify({ eventIds }) : undefined,
+      }
     ),
-  create: (input: JourneyCreate) =>
+  create: (input: JourneyCreate, userId?: string) =>
     request<JourneyMutationResult>("/api/journeys", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...accountHeaders(userId),
+      },
       body: JSON.stringify(input),
     }),
-  command: (id: string, mutation: JourneyMutation, expectedUserId?: string) =>
+  command: (id: string, mutation: JourneyMutation, account?: WriteAccount) =>
     request<JourneyMutationResult>(
       `/api/journeys/${encodeURIComponent(id)}/commands`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(expectedUserId && { "X-Draft-User": expectedUserId }),
+          ...accountHeaders(account),
         },
         body: JSON.stringify(mutation),
       }
@@ -208,7 +254,7 @@ export const recordingApi: RecordingApi = {
     file: File,
     uploadId: string,
     onProgress?: (progress: UploadProgress) => void,
-    expectedUserId?: string
+    account?: WriteAccount
   ) => {
     if (file.size > PHOTO_MAX_BYTES)
       throw new RecordingApiError(PHOTO_SIZE_ERROR, 413, "FILE_TOO_LARGE")
@@ -227,11 +273,12 @@ export const recordingApi: RecordingApi = {
     const body = new FormData()
     body.set("file", file)
     body.set("uploadId", uploadId)
+    const headers = accountHeaders(account)
     if (typeof XMLHttpRequest !== "undefined") {
-      return uploadWithXhr(body, file.size, onProgress, expectedUserId)
+      return uploadWithXhr(body, file.size, onProgress, headers)
     }
     const response = await fetch("/api/photos", {
-      headers: expectedUserId ? { "X-Draft-User": expectedUserId } : undefined,
+      headers,
       cache: "no-store",
       method: "POST",
       body,

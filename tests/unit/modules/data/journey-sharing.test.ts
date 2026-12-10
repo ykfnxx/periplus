@@ -26,10 +26,7 @@ import { GET as publicPhoto } from "@/app/api/shares/[token]/photos/[assetId]/ro
 import { GET as privatePhoto } from "@/app/api/assets/[id]/file/route"
 import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import { eventWeatherInput } from "@/modules/data/weather/weather-input"
-import type {
-  JourneySnapshot,
-  ShareStatus,
-} from "@/modules/domain/contracts"
+import type { JourneySnapshot, ShareStatus } from "@/modules/domain/contracts"
 
 const owner = { userId: `share-owner-${randomUUID()}`, role: "user" as const }
 const member = { userId: `share-member-${randomUUID()}`, role: "user" as const }
@@ -222,6 +219,16 @@ describe("Journey sharing with PostgreSQL and real object storage", () => {
         )
       ).status
     ).toBe(401)
+    setTestAuthContext(owner)
+    const privateResponse = await privatePhoto(
+      new NextRequest("http://localhost/image"),
+      params(photo.id)
+    )
+    expect(privateResponse.headers.get("cache-control")).toBe(
+      "private, max-age=300"
+    )
+    expect(privateResponse.headers.get("vary")).toBe("Cookie")
+    setTestAuthContext(null)
     const response = await photoRequest(token(published), photo.id)
     expect(response.status).toBe(200)
     expect(Buffer.from(await response.arrayBuffer())).toEqual(png)
@@ -232,7 +239,9 @@ describe("Journey sharing with PostgreSQL and real object storage", () => {
       new Request("http://localhost/image", {
         headers: { "if-none-match": etag! },
       }),
-      { params: Promise.resolve({ token: token(published), assetId: photo.id }) }
+      {
+        params: Promise.resolve({ token: token(published), assetId: photo.id }),
+      }
     )
     expect(cached.status).toBe(304)
     expect(cached.headers.get("etag")).toBe(etag)

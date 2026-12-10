@@ -443,34 +443,6 @@ async function writeRevision(
     await persistIndex(tx, journey, before)
   return journey
 }
-export async function listRawJourneys(
-  context: AuthContext,
-  options: { ownerId?: string } = {}
-) {
-  if (
-    options.ownerId &&
-    options.ownerId !== context.userId &&
-    !isAdmin(context)
-  )
-    throw new PermissionDeniedError("Cannot list another user's Journeys")
-  const rows = await prisma.journey.findMany({
-    where: {
-      deletedAt: null,
-      ...journeyReadScope(context),
-      ...(options.ownerId ? { ownerId: options.ownerId } : {}),
-    },
-    select: { snapshotJson: true },
-    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-  })
-  return rows.map((row) => {
-    const journey = parseStoredJourneySnapshot(row.snapshotJson)
-    journey.role =
-      isAdmin(context) || journey.ownerId === context.userId
-        ? "OWNER"
-        : "MEMBER"
-    return journey
-  })
-}
 export async function listJourneys(
   context: AuthContext,
   options: { ownerId?: string } = {}

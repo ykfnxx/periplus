@@ -1,5 +1,11 @@
 "use client"
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { useRouter } from "next/navigation"
 import type { JourneyAtlas } from "@/modules/domain/contracts"
 import { authApi, authClient } from "@/modules/auth/adapters/better-auth"
@@ -10,6 +16,11 @@ import {
   resolveClientFreshAtlas,
 } from "./client-freshness"
 import { createLibrarySession } from "../application/library"
+import {
+  clearReadCache,
+  onOtherTabSignOut,
+  createJourneyReadCache,
+} from "../adapters/cache-indexeddb"
 import { recordingApi } from "../adapters/recording-api-client"
 import JourneyLibrary from "../ui/library/JourneyLibrary"
 import DraftEntry from "./DraftEntry"
@@ -38,11 +49,15 @@ export default function JourneyLibraryPage({
   initialAccount?: LibraryAccount | null
 }) {
   const router = useRouter()
+  useEffect(() => onOtherTabSignOut(() => window.location.reload()), [])
   const [resolvedInitialAtlas] = useState(() =>
     resolveClientFreshAtlas(userId, initialAtlas)
   )
   const [session] = useState(() =>
     createLibrarySession(recordingApi, resolvedInitialAtlas, {
+      cache: createJourneyReadCache(userId),
+      onAccessLost: () => clearClientFreshnessCache(userId),
+      currentAtlas: () => resolveClientFreshAtlas(userId),
       onAtlasLoaded: (atlas) => rememberClientFreshAtlas(userId, atlas),
       onJourneyMutated: (journey) =>
         rememberClientMutatedJourney(userId, journey),
@@ -65,7 +80,7 @@ export default function JourneyLibraryPage({
       void session.load()
       return () => session.dispose()
     }
-    if (resolvedInitialAtlas) {
+    if (initialAtlas && resolvedInitialAtlas) {
       return () => session.dispose()
     }
     void session.load()
@@ -84,8 +99,9 @@ export default function JourneyLibraryPage({
         />
       }
       onSignOut={async () => {
-        clearClientFreshnessCache()
         await authApi.signOut()
+        clearClientFreshnessCache()
+        await clearReadCache()
         window.location.assign("/")
       }}
       onRetry={session.load}

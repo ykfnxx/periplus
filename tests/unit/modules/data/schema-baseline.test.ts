@@ -43,6 +43,69 @@ async function saved() {
   return journey
 }
 describe("fresh PostgreSQL single-event baseline", () => {
+  it("backfills the generated directory and map projection for existing snapshots", async () => {
+    const journey = await saved()
+    await client.query(
+      readFileSync(
+        "prisma/migrations/20261210000003_journey_summary/migration.sql",
+        "utf8"
+      )
+    )
+    const projection = async () =>
+      (
+        await client.query('SELECT "summaryJson" FROM "Journey" WHERE id=$1', [
+          journey.id,
+        ])
+      ).rows[0].summaryJson
+    expect(await projection()).toMatchObject({
+      summary: { id: journey.id, eventCount: 0, photoCount: 0 },
+      photos: [],
+      coverAssetId: null,
+    })
+    await client.query("BEGIN")
+    const location = {
+      name: "Harbour",
+      coordinates: { lng: 1, lat: 1, coordinateSystem: "WGS84" },
+    }
+    const snapshot = {
+      ...journey,
+      title: "Updated",
+      events: [
+        {
+          id: "one",
+          title: "",
+          date: "2026-12-10",
+          location,
+          photos: [
+            { assetId: "scene", location: null },
+            { assetId: "cover", isCover: true, location: null },
+          ],
+        },
+        { id: "undated", date: "", photos: [] },
+      ],
+    }
+    await client.query(
+      'UPDATE "Journey" SET title=$1,"snapshotJson"=$2 WHERE id=$3',
+      [snapshot.title, JSON.stringify(snapshot), journey.id]
+    )
+    expect(await projection()).toMatchObject({
+      summary: {
+        title: "Updated",
+        eventCount: 2,
+        photoCount: 2,
+        startDate: "2026-12-10",
+        endDate: "2026-12-10",
+      },
+      coverAssetId: "cover",
+      photos: [
+        { assetId: "scene", eventTitle: "Harbour", location },
+        { assetId: "cover", location },
+      ],
+    })
+    await client.query("ROLLBACK")
+    expect((await projection()).summary.title).toBe(journey.title)
+  })
+
   it("adds planning options without changing existing assistant messages", async () => {
     await saved()
     await client.query(

@@ -245,11 +245,21 @@ test("normal accounts save photos, reopen content and collaborate without sharin
     .fill("历史导航保留")
   await thirdForm.getByRole("button", { name: "加入游记", exact: true }).click()
   await expect(page.locator("[data-record-id]")).toHaveCount(3)
+  const atlasRequests: string[] = []
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname === "/api/journeys/map")
+      atlasRequests.push(req.url())
+  })
+  const validatedDirectory = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/journeys"
+  )
   await page.goBack()
+  await validatedDirectory
   await expect(page).toHaveURL(/\/journeys$/)
   await expect(page.getByRole("region", { name: "旅程面板" })).toContainText(
     "3 条记录"
   )
+  expect(atlasRequests).toHaveLength(0)
   await page.goForward()
   await expect(page).toHaveURL(`/journeys/${journeyId}`)
   await expect(page.locator("[data-record-id]")).toHaveCount(3)
@@ -295,5 +305,51 @@ test("normal accounts save photos, reopen content and collaborate without sharin
     .fill("回退后续写")
   await fifthForm.getByRole("button", { name: "加入游记", exact: true }).click()
   await expect(page.locator("[data-record-id]")).toHaveCount(5)
+  await page.getByRole("button", { name: "返回全部游记", exact: true }).click()
+  const cacheCounts = () =>
+    page.evaluate(async () => {
+      const counts = async (name: string, stores: string[]) => {
+        const open = indexedDB.open(name)
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          open.onsuccess = () => resolve(open.result)
+          open.onerror = () => reject(open.error)
+        })
+        try {
+          const tx = db.transaction(stores, "readonly")
+          return await Promise.all(
+            stores.map(
+              (store) =>
+                new Promise<number>((resolve, reject) => {
+                  const request = tx.objectStore(store).count()
+                  request.onsuccess = () => resolve(request.result)
+                  request.onerror = () => reject(request.error)
+                })
+            )
+          )
+        } finally {
+          db.close()
+        }
+      }
+      return {
+        read: await counts("periplus-cache", [
+          "journeys",
+          "atlas",
+          "weather",
+          "revisions",
+        ]),
+        draft: await counts("periplus-drafts", ["context"]),
+      }
+    })
+  const beforeSignOut = await cacheCounts()
+  expect(beforeSignOut.read[0]).toBeGreaterThan(0)
+  expect(beforeSignOut.read[1]).toBe(1)
+  expect(beforeSignOut.draft[0]).toBeGreaterThan(0)
+  await page.getByRole("button", { name: "账号设置", exact: true }).click()
+  await page.getByRole("button", { name: "退出登录", exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
+  expect(await cacheCounts()).toEqual({
+    read: [0, 0, 0, 0],
+    draft: beforeSignOut.draft,
+  })
   expect(errors).toEqual([])
 })

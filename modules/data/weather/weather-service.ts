@@ -25,7 +25,8 @@ function fetchOnce(journeyId: string, eventId: string, input: WeatherInput) {
 
 export async function getJourneyWeather(
   context: AuthContext,
-  journeyId: string
+  journeyId: string,
+  eventIds?: string[]
 ): Promise<JourneyWeatherResult> {
   const row = await prisma.journey.findFirst({
     where: { id: journeyId, deletedAt: null, ...journeyReadScope(context) },
@@ -33,15 +34,21 @@ export async function getJourneyWeather(
   })
   if (!row) throw new RecordingNotFoundError()
   const journey = parseStoredJourneySnapshot(row.snapshotJson)
+  const wanted = eventIds && new Set(eventIds)
+  const events = wanted
+    ? journey.events.filter((event) => wanted.has(event.id))
+    : journey.events
   const existingRows = await prisma.eventWeather.findMany({
-    where: { journeyId },
+    where: { journeyId, ...(eventIds && { eventId: { in: eventIds } }) },
   })
-  const existing = new Map(existingRows.map((record) => [record.eventId, record]))
+  const existing = new Map(
+    existingRows.map((record) => [record.eventId, record])
+  )
 
   const resolved = new Map<string, EventWeather | null>()
   const missing: Array<{ eventId: string; input: WeatherInput }> = []
 
-  for (const event of journey.events) {
+  for (const event of events) {
     const input = eventWeatherInput(event)
     if (!input) {
       resolved.set(event.id, null)
@@ -100,10 +107,7 @@ export async function getJourneyWeather(
       const accepted = new Set<string>()
       for (const { eventId, input, weather } of fetched) {
         const currentEvent = currentById.get(eventId)
-        if (
-          !currentEvent ||
-          eventWeatherInput(currentEvent)?.key !== input.key
-        )
+        if (!currentEvent || eventWeatherInput(currentEvent)?.key !== input.key)
           continue
         await tx.eventWeather.upsert({
           where: { journeyId_eventId: { journeyId, eventId } },
@@ -134,7 +138,7 @@ export async function getJourneyWeather(
   return {
     journeyId,
     revision: journey.revision,
-    events: journey.events.map((event) => ({
+    events: events.map((event) => ({
       eventId: event.id,
       weather: resolved.get(event.id) ?? null,
     })),

@@ -272,23 +272,51 @@ describe.sequential("independent event weather and PostgreSQL races", () => {
     ).toBe(1)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
+  it("resolves just the requested event IDs without touching another event's weather", async () => {
+    const initial = await recorded()
+    const journey = await write(initial, {
+      name: "event.add",
+      afterEventId: initial.events[0].id,
+      content: { date: "2025-06-03", timeZone: "Asia/Shanghai", location },
+    })
+    const id = journey.events[1].id
+    const fetch = vi.fn((url: URL) => Promise.resolve(archive(url)))
+    vi.stubGlobal("fetch", fetch)
+    setTestAuthContext(owner)
+    const response = await weatherRoute(
+      new NextRequest("http://localhost/weather", {
+        method: "POST",
+        body: JSON.stringify({ eventIds: [id] }),
+      }),
+      { params: Promise.resolve({ id: journey.id }) }
+    )
+    expect((await response.json()).events).toEqual([
+      { eventId: id, weather: expect.any(Object) },
+    ])
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(
+      await prisma.eventWeather.count({ where: { journeyId: journey.id } })
+    ).toBe(1)
+  })
+
   it("serves members, denies outsiders before external calls and ignores submitted coordinates", async () => {
     const journey = await recorded()
     const fetch = vi.fn((url: URL) => Promise.resolve(archive(url)))
     vi.stubGlobal("fetch", fetch)
     setTestAuthContext(outsider)
-    const request = new NextRequest("http://localhost/api/journeys/weather", {
-      method: "POST",
-      body: JSON.stringify({ latitude: 1 }),
-    })
+    const request = () =>
+      new NextRequest("http://localhost/api/journeys/weather", {
+        method: "POST",
+        body: JSON.stringify({ latitude: 1 }),
+      })
     const params = { params: Promise.resolve({ id: journey.id }) }
-    expect((await weatherRoute(request, params)).status).toBe(404)
+    expect((await weatherRoute(request(), params)).status).toBe(404)
     expect(fetch).not.toHaveBeenCalled()
     await prisma.journeyMember.create({
       data: { journeyId: journey.id, userId: member.userId },
     })
     setTestAuthContext(member)
-    const response = await weatherRoute(request, params)
+    const response = await weatherRoute(request(), params)
     expect(response.status).toBe(200)
     expect(
       journeyWeatherResultSchema.parse(await response.json()).events[0].weather

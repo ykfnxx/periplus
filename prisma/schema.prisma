@@ -155,6 +155,7 @@ model Journey {
   title                String
   description          String?
   snapshotJson         String
+  summaryJson          Json              @default(dbgenerated("periplus_journey_summary(\"snapshotJson\")"))
   planBaselineRevision Int?
   deletedAt            DateTime?
   createdAt            DateTime          @default(now())

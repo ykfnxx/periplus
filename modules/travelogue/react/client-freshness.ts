@@ -37,10 +37,7 @@ export function rememberClientMissingJourney(
   getClientCache()?.rememberMissingJourney(userId, journeyId)
 }
 
-export function rememberClientFreshAtlas(
-  userId: string,
-  atlas: JourneyAtlas
-) {
+export function rememberClientFreshAtlas(userId: string, atlas: JourneyAtlas) {
   getClientCache()?.rememberFreshAtlas(userId, atlas)
 }
 
@@ -69,6 +66,6 @@ export function resolveClientFreshAtlas(
   return cache.resolveFreshAtlas(userId, initialAtlas)
 }
 
-export function clearClientFreshnessCache() {
-  browserCache?.clear()
+export function clearClientFreshnessCache(userId?: string) {
+  browserCache?.clear(userId)
 }

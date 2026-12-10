@@ -8,8 +8,6 @@ import {
 import {
   createJourney,
   getJourney,
-  listJourneys,
-  listRawJourneys,
   mutateJourneyTransaction,
   presentJourney,
   getJourneyRevisionByIdempotencyKey,
@@ -18,7 +16,7 @@ import {
   type PlanningSelectionGuard,
 } from "./journey-repository"
 import { recordingId, reduceJourneyCommand } from "./recording-reducer"
-import { summarizeJourney } from "./journey-summary"
+import { readJourneyAtlas } from "./journey-projection"
 export class RecordingNotFoundError extends Error {
   constructor() {
     super("Journey not found")
@@ -43,25 +41,10 @@ async function replay(
   }
 }
 export async function listRecordingJourneys(context: AuthContext) {
-  return (await listRawJourneys(context)).map(summarizeJourney)
+  return (await readJourneyAtlas(context, false)).journeys
 }
 export async function getRecordingAtlas(context: AuthContext) {
-  const journeys = await listJourneys(context)
-  return {
-    journeys: journeys.map(summarizeJourney),
-    photos: journeys.flatMap((journey) =>
-      journey.events.flatMap((event) =>
-        event.photos.map((photo) => ({
-          ...photo,
-          location: photo.location ?? event.location,
-          journeyId: journey.id,
-          journeyTitle: journey.title,
-          eventId: event.id,
-          eventTitle: event.title || event.location?.name || "一段经历",
-        }))
-      )
-    ),
-  }
+  return readJourneyAtlas(context, true)
 }
 export async function getRecordingJourney(context: AuthContext, id: string) {
   const journey = await getJourney(context, id)

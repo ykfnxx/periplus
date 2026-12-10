@@ -1,17 +1,20 @@
 import { NextRequest } from "next/server"
-import { recordingResponse } from "@/modules/server/http"
+import { assertCacheAccount, recordingResponse } from "@/modules/server/http"
 import {
   createRecordingJourney,
   listRecordingJourneys,
 } from "@/modules/data/journeys/recording-service"
 
-export function GET() {
-  return recordingResponse(listRecordingJourneys)
+export function GET(request?: Request) {
+  return recordingResponse(async (context) => {
+    assertCacheAccount(request, context)
+    return listRecordingJourneys(context)
+  })
 }
 
 export function POST(request: NextRequest) {
-  return recordingResponse(
-    async (context) => createRecordingJourney(context, await request.json()),
-    201
-  )
+  return recordingResponse(async (context) => {
+    assertCacheAccount(request, context)
+    return createRecordingJourney(context, await request.json())
+  }, 201)
 }

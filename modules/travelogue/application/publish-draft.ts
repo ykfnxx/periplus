@@ -23,6 +23,7 @@ export async function publishDraft(
   const stored = await storage.get(id)
   if (!stored || stored.userId !== userId) throw new Error("草稿不存在。")
   const draft: LocalDraft = stored
+  const account = { draftUserId: userId }
   let savedJourney: JourneySnapshot | undefined
   if (draft.complete) {
     await storage.remove(draft.id)
@@ -38,7 +39,7 @@ export async function publishDraft(
   async function send(attempt: "fresh" | "replay", refreshOnConflict = false) {
     try {
       const request = draft.pending!
-      const result = await api.command(draft.journey.id, request, userId)
+      const result = await api.command(draft.journey.id, request, account)
       if (result.eventId) draft.eventId = result.eventId
       savedJourney = result.replayed ? undefined : result.journey
       delete draft.pending
@@ -101,7 +102,7 @@ export async function publishDraft(
             phase: "uploading",
           })
         },
-        userId
+        account
       )
       photo.assetId = uploaded.id
       onPhotoProgress?.({

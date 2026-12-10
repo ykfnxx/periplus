@@ -21,6 +21,15 @@ import {
 import { RecordingNotFoundError } from "@/modules/data/journeys/recording-service"
 import { ReceiptOcrError } from "@/modules/data/receipts/receipt-extraction"
 
+export function assertCacheAccount(
+  request: Request | undefined,
+  context: AuthContext
+) {
+  const expected = request?.headers.get("X-Periplus-User")
+  if (expected && expected !== context.userId)
+    throw new PermissionDeniedError("登录账号已变更，请重新打开页面。")
+}
+
 export function assertDraftAccount(request: Request, context: AuthContext) {
   const expected = request.headers.get("X-Draft-User")
   if (expected && expected !== context.userId)

@@ -59,8 +59,10 @@ describe("history navigation freshness watermark", () => {
     }
     cache.rememberMutatedJourney("u1", rev3)
 
-    // Browser Back serves cached rev-2 SSR atlas -> flagged stale so library fetches fresh atlas.
-    expect(cache.resolveFreshAtlas("u1", staleAtlas)).toBeUndefined()
+    // The return trip already has the locally patched summary.
+    expect(
+      cache.resolveFreshAtlas("u1", staleAtlas)?.journeys[0]
+    ).toMatchObject({ revision: 3, eventCount: 3 })
 
     // Library fetches fresh rev-3 atlas and caches it.
     const freshAtlas = makeAtlas(rev3)

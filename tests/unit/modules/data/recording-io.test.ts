@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto"
 import { afterAll, expect, it, vi } from "vitest"
+import { setTestAuthContext } from "@/modules/auth/server/context"
+import { GET as readJourney } from "@/app/api/journeys/[id]/route"
 import { GET as live } from "@/app/api/livez/route"
 import { prisma } from "@/modules/data/db/prisma"
 import {
@@ -24,6 +26,36 @@ it("keeps process liveness independent of PostgreSQL", async () => {
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ status: "alive" })
   expect(queries).toHaveLength(0)
+})
+
+it("validates a warm detail in one scoped read without fetching snapshots or author profiles", async () => {
+  const id = randomUUID(),
+    viewer = { userId: id, role: "user" as const }
+  await prisma.user.create({
+    data: { id, name: "Owner", email: id + "@example.test" },
+  })
+  const { journey } = await createRecordingJourney(viewer, {
+    idempotencyKey: randomUUID(),
+  })
+  setTestAuthContext(viewer)
+  try {
+    const params = { params: Promise.resolve({ id: journey.id }) }
+    const url = "http://localhost/journey"
+    const initial = await readJourney(new Request(url), params)
+    const tag = initial.headers.get("etag")!
+    queries.length = 0
+    const unchanged = await readJourney(
+      new Request(url, { headers: { "If-None-Match": tag } }),
+      params
+    )
+    expect(unchanged.status).toBe(304)
+    expect(queries).toHaveLength(1)
+    expect(queries[0]).toContain('"JourneyMember"')
+    expect(queries[0]).not.toMatch(/"snapshotJson"|"summaryJson"|"user"/)
+    expect(await unchanged.text()).toBe("")
+  } finally {
+    setTestAuthContext(undefined)
+  }
 })
 
 it.each([

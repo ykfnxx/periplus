@@ -1,4 +1,5 @@
 import type {
+  EventWeather,
   JourneyAtlas,
   JourneySnapshot,
   JourneySummary,
@@ -33,24 +34,57 @@ export class RecordingApiError extends Error {
   }
 }
 
+export interface JourneyReadCache {
+  userId: string
+  active(): boolean
+  journey(id: string): Promise<JourneySnapshot | undefined>
+  saveJourney(snapshot: JourneySnapshot): Promise<void>
+  removeJourney(id: string): Promise<void>
+  clearAccount(): Promise<void>
+  atlas(): Promise<JourneyAtlas | undefined>
+  saveAtlas(atlas: JourneyAtlas): Promise<void>
+  weather(keys: string[]): Promise<Map<string, EventWeather>>
+  saveWeather(entries: Array<[string, EventWeather]>): Promise<void>
+  revision(
+    id: string,
+    revision: number,
+    role: JourneySnapshot["role"]
+  ): Promise<JourneySnapshot | undefined>
+  saveRevision(snapshot: JourneySnapshot): Promise<void>
+}
+
+export type WriteAccount = string | { draftUserId: string }
+
 export interface RecordingApi {
   account(): Promise<{ userId: string }>
-  atlas(): Promise<JourneyAtlas>
-  list(): Promise<JourneySummary[]>
-  get(id: string): Promise<JourneySnapshot>
-  revision(id: string, revision: number): Promise<JourneySnapshot>
-  weather(id: string): Promise<JourneyWeatherResult>
-  create(input: JourneyCreate): Promise<JourneyMutationResult>
+  atlas(userId?: string): Promise<JourneyAtlas>
+  list(userId?: string): Promise<JourneySummary[]>
+  get(
+    id: string,
+    cached?: JourneySnapshot,
+    userId?: string
+  ): Promise<JourneySnapshot>
+  revision(
+    id: string,
+    revision: number,
+    userId?: string
+  ): Promise<JourneySnapshot>
+  weather(
+    id: string,
+    eventIds?: string[],
+    userId?: string
+  ): Promise<JourneyWeatherResult>
+  create(input: JourneyCreate, userId?: string): Promise<JourneyMutationResult>
   command(
     id: string,
     mutation: JourneyMutation,
-    expectedUserId?: string
+    account?: WriteAccount
   ): Promise<JourneyMutationResult>
   upload(
     file: File,
     uploadId: string,
     onProgress?: (progress: UploadProgress) => void,
-    expectedUserId?: string
+    account?: WriteAccount
   ): Promise<PhotoDto>
   extractReceipt(assetId: string): Promise<ReceiptExtraction>
   shareStatus(id: string): Promise<ShareStatus>
