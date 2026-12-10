@@ -41,7 +41,7 @@ interface RecordingState {
   activate: () => void
   pendingMutationKey: string | null
   confirmPending: () => Promise<JourneyMutationResult | null>
-  acceptPublished: (journey: JourneySnapshot) => void
+  acceptSavedJourney: (journey: JourneySnapshot) => void
   load: () => Promise<void>
   mutate: (
     command: CommandInput,
@@ -144,7 +144,7 @@ export function createRecordingStore(
       return asset.id
     },
     recognizeReceipt: (assetId) => api.extractReceipt(assetId),
-    acceptPublished: (journey) => {
+    acceptSavedJourney: (journey) => {
       if (
         disposed ||
         journey.id !== journeyId ||
@@ -228,11 +228,7 @@ export function createRecordingStore(
               unconfirmed = null
               set({ pendingMutationKey: null })
               if (disposed) throw new Error("旅程页面已关闭。")
-              acceptJourney(result.journey)
-              options.onJourneySaved?.(result.journey)
-              set((state) => ({
-                directory: { ...state.directory, loaded: false },
-              }))
+              get().acceptSavedJourney(result.journey)
               if (previous.idempotencyKey === idempotencyKey) return result
             }
           }
@@ -251,11 +247,7 @@ export function createRecordingStore(
           unconfirmed = null
           set({ pendingMutationKey: null })
           if (disposed) throw new Error("旅程页面已关闭。")
-          acceptJourney(result.journey)
-          options.onJourneySaved?.(result.journey)
-          set((state) => ({
-            directory: { ...state.directory, loaded: false },
-          }))
+          get().acceptSavedJourney(result.journey)
           return result
         } catch (cause) {
           const conflict =

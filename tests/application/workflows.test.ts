@@ -70,6 +70,33 @@ describe("business workflows without React or DOM", () => {
     await pending
     expect(store.getState().journey?.revision).toBe(2)
   })
+  it("keeps the published draft when an older save response arrives later", async () => {
+    const earlier = deferred<{ journey: JourneySnapshot; replayed: boolean }>()
+    const command = vi.fn().mockReturnValueOnce(earlier.promise)
+    const onJourneySaved = vi.fn()
+    const store = createRecordingStore(
+      journey.id,
+      apiWith({ command }),
+      journey,
+      { onJourneySaved }
+    )
+    const save = store
+      .getState()
+      .mutate({ name: "journey.update", patch: { title: "New title" } })
+    await vi.waitFor(() => expect(command).toHaveBeenCalledOnce())
+    const updated = { ...journey, revision: 2, title: "New title" }
+    const published = {
+      ...updated,
+      revision: 3,
+      events: [eventFixture("published")],
+    }
+    store.getState().acceptSavedJourney(published)
+    earlier.resolve({ journey: updated, replayed: false })
+    await save
+    expect(store.getState().journey).toEqual(published)
+    expect(onJourneySaved).toHaveBeenCalledOnce()
+    expect(onJourneySaved).toHaveBeenCalledWith(published)
+  })
   it("does not attach an upload after the journey instance is disposed", async () => {
     const upload = deferred<{ id: string }>()
     const command = vi.fn()

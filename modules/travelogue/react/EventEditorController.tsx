@@ -75,7 +75,7 @@ function NewEventEditor({
       }}
       onSaved={async (_, id, snapshot) => {
         if (!mounted.current) return
-        if (snapshot) store.getState().acceptPublished(snapshot)
+        if (snapshot) store.getState().acceptSavedJourney(snapshot)
         else await store.getState().load()
         if (!mounted.current) return
         window.dispatchEvent(new Event("drafts-changed"))
