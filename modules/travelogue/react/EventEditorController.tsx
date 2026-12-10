@@ -66,15 +66,17 @@ function NewEventEditor({
     <DraftEditor
       inline
       initial={localDraft}
+      getJourney={() => store.getState().journey}
       journeys={[localDraft.journey]}
       onPickLocation={onPickLocation}
       onClose={() => {
         window.dispatchEvent(new Event("drafts-changed"))
         onClose()
       }}
-      onSaved={async (_, id) => {
+      onSaved={async (_, id, snapshot) => {
         if (!mounted.current) return
-        await store.getState().load()
+        if (snapshot) store.getState().acceptPublished(snapshot)
+        else await store.getState().load()
         if (!mounted.current) return
         window.dispatchEvent(new Event("drafts-changed"))
         onSaved(id)

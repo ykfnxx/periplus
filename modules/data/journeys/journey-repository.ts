@@ -1,6 +1,7 @@
+import { persistIndex } from "./journey-index"
 import { z } from "zod"
 import { checkAgentWrite } from "@/modules/agent/server/grants"
-import { createHash, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import {
   isAdmin,
@@ -23,7 +24,10 @@ import {
 import { weatherInput } from "@/modules/domain/weather-input"
 import { prisma } from "@/modules/data/db/prisma"
 import { invalidateEventWeather } from "@/modules/data/weather/weather-repository"
-import { lockAssetRows } from "@/modules/data/assets/asset-repository"
+import {
+  lockAssetRows,
+  type JourneyImage,
+} from "@/modules/data/assets/asset-repository"
 import {
   journeyReadScope,
   assertJourneyCommandAccess,
@@ -265,51 +269,13 @@ async function lookupReplayAndParentRevision(
       AND ("idempotencyKey" = ${idempotencyKey} OR "revision" = ${parentRevision})
   `
 }
-async function persistIndex(
-  tx: Tx,
-  journey: JourneySnapshot,
-  hasExistingRows = true
-) {
-  // These rows are read indexes for ownership and active asset access, rebuilt
-  // only here from the same canonical snapshot; they are never a graph API.
-  if (hasExistingRows)
-    await tx.journeyEvent.deleteMany({ where: { journeyId: journey.id } })
-  if (!journey.events.length) return
-  await tx.journeyEvent.createMany({
-    data: journey.events.map((event, rank) => ({
-      id: event.id,
-      journeyId: journey.id,
-      rank,
-      sourceUserId: event.source.userId,
-      stage: event.stage,
-    })),
-  })
-  const links = journey.events.flatMap((event) => [
-    ...event.photos.map((photo, rank) => ({
-      id: `photo-${createHash("sha256").update(`${event.id}:${photo.assetId}`).digest("hex")}`,
-      journeyId: journey.id,
-      eventId: event.id,
-      assetId: photo.assetId,
-      role: photo.isCover ? ("COVER" as const) : ("GALLERY" as const),
-      rank,
-    })),
-    ...event.receipts.map((receipt, rank) => ({
-      id: receipt.id,
-      journeyId: journey.id,
-      eventId: event.id,
-      assetId: receipt.assetId,
-      role: "RECEIPT" as const,
-      rank,
-    })),
-  ])
-  if (links.length) await tx.eventAssetLink.createMany({ data: links })
-}
 async function validateSourcesAndAssets(
   tx: Tx,
   context: AuthContext,
   before: JourneySnapshot | undefined,
   after: JourneySnapshot,
-  restoring = false
+  restoring = false,
+  lockedImages?: Map<string, JourneyImage>
 ): Promise<void> {
   const beforeOwnerByAsset = new Map<string, string>()
   if (before) {
@@ -336,8 +302,11 @@ async function validateSourcesAndAssets(
       )
     ),
   ]
-  const assets = await lockAssetRows(tx, idsToValidate)
-  const assetsById = new Map(assets.map((asset) => [asset.id, asset]))
+  const assetsById =
+    lockedImages ??
+    new Map(
+      (await lockAssetRows(tx, idsToValidate)).map((asset) => [asset.id, asset])
+    )
   const previousEvents = new Map(
     before?.events.map((item) => [item.id, item]) ?? []
   )
@@ -384,7 +353,8 @@ async function writeRevision(
   write: JourneyRevisionWrite,
   before?: JourneySnapshot,
   parentRevisionId?: string,
-  restoring = false
+  restoring = false,
+  lockedImages?: Map<string, JourneyImage>
 ) {
   const journey = canonicalJourney(write.journey)
   if (
@@ -396,7 +366,14 @@ async function writeRevision(
     throw new JourneyInputError("Journey identity and next revision must match")
   if (!before && journey.revision !== 1)
     throw new JourneyInputError("New Journey starts at revision 1")
-  await validateSourcesAndAssets(tx, context, before, journey, restoring)
+  await validateSourcesAndAssets(
+    tx,
+    context,
+    before,
+    journey,
+    restoring,
+    lockedImages
+  )
   const resolvedParentId = before
     ? (parentRevisionId ??
       (
@@ -462,8 +439,8 @@ async function writeRevision(
     })
   if (before && weatherInputsChanged(before, journey))
     await invalidateEventWeather(tx, journey)
-  if (!before) await persistIndex(tx, journey, false)
-  else if (indexChanged(before, journey)) await persistIndex(tx, journey, true)
+  if (!before || indexChanged(before, journey))
+    await persistIndex(tx, journey, before)
   return journey
 }
 export async function listRawJourneys(
@@ -778,7 +755,8 @@ export async function mutateJourneyTransaction(
     tx: Tx,
     next: JourneySnapshot,
     now: string,
-    command: JourneyCommand
+    command: JourneyCommand,
+    lockedImages?: Map<string, JourneyImage>
   ) => Promise<{ eventId?: string; refMap?: Record<string, string> }>,
   selectionGuard?: PlanningSelectionGuard
 ): Promise<{
@@ -864,7 +842,20 @@ export async function mutateJourneyTransaction(
     const now = new Date(
       Math.max(Date.now(), Date.parse(before.updatedAt) + 1)
     ).toISOString()
-    const details = await reduce(tx, next, now, effectiveCommand)
+    let lockedImages: Map<string, JourneyImage> | undefined
+    if (
+      effectiveCommand.name === "event.add" ||
+      effectiveCommand.name === "photos.set"
+    ) {
+      const ids = effectiveCommand.photos?.map((photo) => photo.assetId) ?? []
+      if (effectiveCommand.name === "event.add" && effectiveCommand.receipt)
+        ids.push(effectiveCommand.receipt.assetId)
+      if (ids.length) {
+        const rows = await lockAssetRows(tx, ids, "journey-image")
+        lockedImages = new Map(rows.map((row) => [row.id, row]))
+      }
+    }
+    const details = await reduce(tx, next, now, effectiveCommand, lockedImages)
     const hadPlan = before.events.some((event) => event.stage === "PLANNED")
     const hasPlan = next.events.some((event) => event.stage === "PLANNED")
     const priorStages = new Map(
@@ -896,7 +887,8 @@ export async function mutateJourneyTransaction(
       parentId,
       effectiveCommand.name === "journey.revert" ||
         (effectiveCommand.name === "journey.batch" &&
-          effectiveCommand.revertToRevision !== undefined)
+          effectiveCommand.revertToRevision !== undefined),
+      lockedImages
     )
     if (request.planningSelection) {
       await commitPlanningSelectionInTx(

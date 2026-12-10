@@ -41,11 +41,16 @@ export interface RecordingApi {
   revision(id: string, revision: number): Promise<JourneySnapshot>
   weather(id: string): Promise<JourneyWeatherResult>
   create(input: JourneyCreate): Promise<JourneyMutationResult>
-  command(id: string, mutation: JourneyMutation): Promise<JourneyMutationResult>
+  command(
+    id: string,
+    mutation: JourneyMutation,
+    expectedUserId?: string
+  ): Promise<JourneyMutationResult>
   upload(
     file: File,
     uploadId: string,
-    onProgress?: (progress: UploadProgress) => void
+    onProgress?: (progress: UploadProgress) => void,
+    expectedUserId?: string
   ): Promise<PhotoDto>
   extractReceipt(assetId: string): Promise<ReceiptExtraction>
   shareStatus(id: string): Promise<ShareStatus>

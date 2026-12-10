@@ -1,3 +1,4 @@
+import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { createStore } from "zustand/vanilla"
 import type { DraftPhotoProgress } from "../contracts"
 import type { LocalDraft } from "../model/local-draft"
@@ -76,7 +77,7 @@ export function createDraftSession(
         return false
       }
     },
-    async publish() {
+    async publish(currentJourney?: JourneySnapshot) {
       if (state.getState().busy) return
       const { draft } = state.getState()
       const invalid = draftInputError(draft)
@@ -112,7 +113,8 @@ export function createDraftSession(
               return
             }
             state.setState({ uploadProgress: progress })
-          }
+          },
+          currentJourney
         )
       } catch (cause) {
         const stored =

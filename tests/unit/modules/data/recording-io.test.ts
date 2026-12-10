@@ -85,3 +85,111 @@ it.each([
     expect(dataStatements.length).toBeLessThanOrEqual(10)
   }
 )
+
+it("saves three photos within eight statements and preserves indexes when appending or reordering", async () => {
+  const owner = { userId: randomUUID(), role: "user" as const }
+  await prisma.user.create({
+    data: {
+      id: owner.userId,
+      name: "Owner",
+      email: owner.userId + "@example.test",
+    },
+  })
+  const ids = Array.from({ length: 4 }, () => randomUUID())
+  await prisma.asset.createMany({
+    data: ids.map((id) => ({
+      id,
+      ownerId: owner.userId,
+      kind: "IMAGE",
+      visibility: "PRIVATE",
+      storageKey: id,
+      mimeType: "image/png",
+      checksum: id,
+      sizeBytes: 1,
+      lat: 1.3,
+      lng: 103.8,
+    })),
+  })
+  const { journey } = await createRecordingJourney(owner, {
+    idempotencyKey: randomUUID(),
+  })
+  const write = (expectedRevision: number, command: unknown) =>
+    mutateRecordingJourney(owner, journey.id, {
+      expectedRevision,
+      idempotencyKey: randomUUID(),
+      command,
+    })
+  const photos = ids.slice(0, 3).map((assetId) => ({ assetId, caption: "" }))
+  queries.length = 0
+  const created = await write(1, {
+    name: "event.add",
+    content: { title: "Photos", date: "2026-12-10" },
+    afterEventId: null,
+    photos,
+  })
+  expect(created.journey.revision).toBe(2)
+  expect(created.journey.events[0].photos.map((p) => p.assetId)).toEqual(
+    ids.slice(0, 3)
+  )
+  expect(
+    queries.filter((sql) => /^\s*(SELECT|INSERT|DELETE|UPDATE)\b/i.test(sql))
+      .length
+  ).toBeLessThanOrEqual(8)
+  expect(created.journey.events[0]).toMatchObject({
+    stage: "RECORDED",
+    photos: [true, false, false].map((isCover) => ({
+      isCover,
+      location: {
+        coordinates: { lat: 1.3, lng: 103.8, coordinateSystem: "WGS84" },
+      },
+    })),
+  })
+  await write(2, {
+    name: "journey.batch",
+    operations: Array.from({ length: 99 }, () => ({
+      name: "event.add",
+      afterEventId: null,
+      content: { date: "2026-12-10" },
+    })),
+  })
+  queries.length = 0
+  const saved = await write(3, {
+    name: "photos.set",
+    eventId: created.eventId,
+    coverAssetId: ids[0],
+    photos: [...photos, { assetId: ids[3], caption: "" }],
+  })
+  expect(saved.journey.events).toHaveLength(100)
+  const indexWrites = queries.filter(
+    (sql) =>
+      /^\s*(INSERT|DELETE|UPDATE)\b/i.test(sql) &&
+      /"(JourneyEvent|EventAssetLink)"/.test(sql)
+  )
+  expect(indexWrites).toHaveLength(1)
+  expect(indexWrites[0]).toMatch(/INSERT INTO .*"EventAssetLink"/)
+  expect(
+    await prisma.eventAssetLink.count({ where: { journeyId: journey.id } })
+  ).toBe(4)
+  queries.length = 0
+  const moved = await write(4, {
+    name: "event.move",
+    eventId: created.eventId,
+    afterEventId: null,
+  })
+  expect(moved.journey.events[0].id).toBe(created.eventId)
+  expect(
+    queries.filter(
+      (sql) =>
+        /^\s*(INSERT|DELETE|UPDATE)\b/i.test(sql) &&
+        sql.includes('"EventAssetLink"')
+    )
+  ).toHaveLength(0)
+  const indexed = await prisma.journeyEvent.findMany({
+    where: { journeyId: journey.id },
+    orderBy: { rank: "asc" },
+    select: { id: true },
+  })
+  expect(indexed.map((event) => event.id)).toEqual(
+    moved.journey.events.map((event) => event.id)
+  )
+})

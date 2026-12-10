@@ -10,7 +10,8 @@ const { uploadResource } = vi.hoisted(() => ({ uploadResource: vi.fn() }))
 vi.mock("@/modules/data/assets/asset-service", () => ({ uploadResource }))
 vi.mock("@/modules/data/assets/asset-repository", () => ({}))
 vi.mock("@/modules/auth/server/context", () => ({ isAdmin: () => false }))
-vi.mock("@/modules/server/http", () => ({
+vi.mock("@/modules/server/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/server/http")>()),
   resourceResponse: (
     action: (context: { userId: string; role: "user" }) => unknown
   ) => action({ userId: "test", role: "user" }),
