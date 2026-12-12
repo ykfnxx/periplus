@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { RecordingStore } from "./recording-session"
 import { eventContentPatch, type EventDraft } from "../model/event-draft"
 
@@ -15,21 +16,21 @@ export async function saveEvent(
   const normalized: EventDraft =
     draft.category === "TRANSIT" ? { ...draft, title: "" } : draft
   if (!normalized.date) {
-    throw new Error("请选择事件日期。")
+    throw new Error(zh.chooseAnEntryDate)
   }
   if (
     normalized.category === "TRANSIT" &&
     (!normalized.transit?.fromName?.trim() ||
       !normalized.transit?.toName?.trim())
   ) {
-    throw new Error("请填写出发地和目的地。")
+    throw new Error(zh.enterBothOriginAndDestination)
   }
   if (
     normalized.startAt &&
     normalized.endAt &&
     Date.parse(normalized.endAt) < Date.parse(normalized.startAt)
   ) {
-    throw new Error("结束时间不能早于开始时间，请确认到达日期。")
+    throw new Error(zh.checkArrivalDate)
   }
   const changes = eventContentPatch(normalized, saved)
   if (Object.keys(changes).length > 0)

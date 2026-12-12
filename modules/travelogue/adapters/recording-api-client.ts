@@ -1,3 +1,6 @@
+import { browserRequest } from "@/lib/i18n/browser"
+import { errorMessage } from "@/lib/i18n/errors"
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type {
   JourneyAtlas,
   JourneySnapshot,
@@ -47,29 +50,23 @@ function apiError(
   body: { error?: string; code?: string } | null,
   context: "default" | "upload" = "default"
 ) {
-  const codeMessages: Record<string, string> = {
-    OCR_UNAVAILABLE: "账单识别暂时不可用，请稍后重试。",
-    OCR_FAILED: "未能识别这张账单，可重试或换一张清晰图片。",
-    STORAGE_UNAVAILABLE: "图片暂时无法保存，请重试。",
-    INVALID_MULTIPART: "图片传输中断，请重试。",
-  }
-  const byCode = body?.code ? codeMessages[body.code] : undefined
+  const byCode = errorMessage(body?.code)
   const fallback =
     status === 401
-      ? "登录已失效，请重新登录。"
+      ? zh.sessionExpired
       : status === 403
-        ? "没有操作权限。"
+        ? zh.forbidden
         : status === 413
-          ? "上传内容过大，请减少文件大小后重试。"
+          ? zh.payloadTooLarge
           : status === 429
-            ? "请求过于频繁，请稍后重试。"
+            ? zh.tooManyRequests
             : status === 502
-              ? "服务连接中断（HTTP 502），请稍后重试。"
+              ? zh.badGateway
               : context === "upload" && (status === 503 || status === 504)
-                ? "图片服务暂不可用，请稍后重试。"
+                ? zh.photoServiceUnavailable
                 : context === "upload" && status >= 500
-                  ? "服务器异常，请重试。"
-                  : "请求失败，请重试。"
+                  ? zh.serverError
+                  : zh.requestFailed
   return new RecordingApiError(
     byCode || body?.error || fallback,
     status,
@@ -78,7 +75,9 @@ function apiError(
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  return readResponse<T>(await fetch(url, { cache: "no-store", ...init }))
+  return readResponse<T>(
+    await browserRequest(url, { cache: "no-store", ...init })
+  )
 }
 
 function accountHeaders(account?: WriteAccount): Record<string, string> {
@@ -151,17 +150,17 @@ function uploadWithXhr(
         typeof navigator !== "undefined" && navigator.onLine === false
       reject(
         new RecordingApiError(
-          offline ? "当前无网络，请联网后重试。" : "网络中断，请重试。",
+          offline ? zh.offlineRetry : zh.connectionLostTryAgain,
           0,
           offline ? "OFFLINE" : "NETWORK_ERROR"
         )
       )
     }
     xhr.ontimeout = () => {
-      reject(new RecordingApiError("上传超时，请重试。", 0, "TIMEOUT"))
+      reject(new RecordingApiError(zh.uploadTimedOutTryAgain, 0, "TIMEOUT"))
     }
     xhr.onabort = () => {
-      reject(new RecordingApiError("上传已取消。", 0, "ABORTED"))
+      reject(new RecordingApiError(zh.uploadCancelled, 0, "ABORTED"))
     }
     xhr.send(body)
   })
@@ -205,10 +204,13 @@ export const recordingApi: RecordingApi = {
         cached.role,
         userId
       )
-    const response = await fetch(`/api/journeys/${encodeURIComponent(id)}`, {
-      cache: "no-store",
-      headers,
-    })
+    const response = await browserRequest(
+      `/api/journeys/${encodeURIComponent(id)}`,
+      {
+        cache: "no-store",
+        headers,
+      }
+    )
     if (response.status === 304 && cached) return cached
     return readResponse<JourneySnapshot>(response)
   },
@@ -259,14 +261,10 @@ export const recordingApi: RecordingApi = {
     if (file.size > PHOTO_MAX_BYTES)
       throw new RecordingApiError(PHOTO_SIZE_ERROR, 413, "FILE_TOO_LARGE")
     if (file.size === 0)
-      throw new RecordingApiError(
-        "图片文件为空，请重新选择。",
-        400,
-        "INVALID_INPUT"
-      )
+      throw new RecordingApiError(zh.emptyPhoto, 400, "INVALID_INPUT")
     if (file.type && !ALLOWED_PHOTO_TYPES.has(file.type.toLowerCase()))
       throw new RecordingApiError(
-        "格式不支持（仅支持 JPG/PNG/WebP/GIF）。",
+        zh.useJpgPngWebpOrGif,
         400,
         "UNSUPPORTED_MEDIA_TYPE"
       )
@@ -277,7 +275,7 @@ export const recordingApi: RecordingApi = {
     if (typeof XMLHttpRequest !== "undefined") {
       return uploadWithXhr(body, file.size, onProgress, headers)
     }
-    const response = await fetch("/api/photos", {
+    const response = await browserRequest("/api/photos", {
       headers,
       cache: "no-store",
       method: "POST",

@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createStore } from "zustand/vanilla"
 import { operationId } from "./operation-id"
 import type {
@@ -67,7 +68,9 @@ export function createSharingSession(
       return true
     } catch (cause) {
       if (!controller.signal.aborted)
-        setError(cause instanceof Error ? cause.message : "无法刷新，请重试。")
+        setError(
+          cause instanceof Error ? cause.message : zh.cannotRefreshTryAgain
+        )
       return false
     } finally {
       if (!controller.signal.aborted) setLoading(false)
@@ -85,9 +88,7 @@ export function createSharingSession(
       setStatus(await send(mutation))
       setPending(null)
       setNotice(
-        mutation.kind === "publish"
-          ? "分享内容已发布。"
-          : "已停止分享，原链接已失效。"
+        mutation.kind === "publish" ? zh.journalPublished : zh.sharingStopped
       )
     } catch (cause) {
       if (
@@ -97,12 +98,12 @@ export function createSharingSession(
         setPending(null)
         setError(cause.message)
         if (cause.status === 409 && (await refresh()))
-          setNotice("旅程或分享已更新，请核对最新预览后再提交。")
+          setNotice(zh.reviewLatestPreview)
       } else {
         // A failed response can hide a committed publication. Retain this exact
         // request until the server confirms it; never mint a replacement key.
         setPending(mutation)
-        setError("操作结果尚未确认，请联网后确认上次操作。")
+        setError(zh.confirmWhenOnline)
       }
     } finally {
       setBusy(false)
@@ -121,16 +122,16 @@ export function createSharingSession(
         (pending.kind === "revoke" && !current.url)
       ) {
         setPending(null)
-        setNotice(current.url ? "已确认分享发布成功。" : "已确认分享已停止。")
+        setNotice(current.url ? zh.publicationConfirmed : zh.stopConfirmed)
       } else if (current.version === pending.input.expectedShareVersion) {
         await perform(pending)
       } else {
         setPending(null)
-        setNotice("分享状态已有变化，已载入当前状态，请检查预览后继续。")
+        setNotice(zh.shareChanged)
         await refresh()
       }
     } catch {
-      setError("暂时无法确认，请联网后再试。")
+      setError(zh.retryConfirmation)
     } finally {
       setBusy(false)
     }

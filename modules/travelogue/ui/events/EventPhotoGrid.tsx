@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState } from "react"
 import { Plus, X } from "lucide-react"
@@ -30,12 +31,14 @@ function UploadProgress({
   percent: number
   label: string
 }) {
+  const { t } = useI18n()
+
   return (
     <div className="moments-photo-progress">
       {label}
       <div
         role="progressbar"
-        aria-label={`上传 ${name}`}
+        aria-label={t("upload", name)}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
@@ -61,6 +64,8 @@ export default function EventPhotoGrid({
   onDiscardUpload,
   onManagePhotos,
 }: EventPhotoGridProps) {
+  const { t, locale, localizeMessage } = useI18n()
+
   const input = useRef<HTMLInputElement>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const failed = uploads.filter((upload) => upload.status === "failed")
@@ -81,23 +86,25 @@ export default function EventPhotoGrid({
           <button
             key={photo.assetId}
             type="button"
-            aria-label={`整理照片 ${index + 1}`}
+            aria-label={t("editPhoto", index + 1)}
             disabled={busy || !onManagePhotos}
             onClick={onManagePhotos}
             className="moments-photo-tile"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo.url} alt={photo.caption || `照片 ${index + 1}`} />
-            {photo.isCover && <span className="moments-photo-cover">封面</span>}
+            <img src={photo.url} alt={photo.caption || t("photo", index + 1)} />
+            {photo.isCover && (
+              <span className="moments-photo-cover">{t("cover")}</span>
+            )}
           </button>
         ))}
         {uploads.map((upload) => {
           const percent = Math.max(0, Math.min(100, upload.progress ?? 0))
           const status =
             upload.phase === "queued"
-              ? "等待中"
+              ? t("waiting")
               : upload.phase === "saving"
-                ? "保存中"
+                ? t("saving")
                 : `${percent}%`
           return (
             <div key={upload.id} className="moments-photo-tile" data-pending>
@@ -109,7 +116,7 @@ export default function EventPhotoGrid({
                   disabled={!retry}
                   onClick={() => retry?.(upload.id)}
                 >
-                  上传失败
+                  {t("uploadFailed")}
                 </button>
               ) : (
                 <UploadProgress
@@ -143,23 +150,27 @@ export default function EventPhotoGrid({
             >
               <FilePreview file={file} />
               {!photos.length && index === 0 && !active && !error && (
-                <span className="moments-photo-cover">封面</span>
+                <span className="moments-photo-cover">{t("cover")}</span>
               )}
               {active && (
                 <UploadProgress
                   name={file.name}
                   percent={active.percent}
                   label={
-                    active.phase === "saving" ? "保存中" : `${active.percent}%`
+                    active.phase === "saving"
+                      ? t("saving")
+                      : `${active.percent}%`
                   }
                 />
               )}
               {!active && error && (
-                <span className="moments-photo-failed">上传失败</span>
+                <span className="moments-photo-failed">
+                  {t("uploadFailed")}
+                </span>
               )}
               <button
                 type="button"
-                aria-label={`移除待上传照片 ${file.name}`}
+                aria-label={t("removePendingPhoto", file.name)}
                 className="moments-photo-remove"
                 disabled={filesBusy}
                 onClick={() => onFiles(files.filter((_, i) => i !== index))}
@@ -172,7 +183,7 @@ export default function EventPhotoGrid({
         <button
           type="button"
           className="moments-photo-add"
-          aria-label="添加照片"
+          aria-label={t("addPhotos")}
           disabled={filesBusy}
           onClick={() => input.current?.click()}
         >
@@ -184,11 +195,13 @@ export default function EventPhotoGrid({
           {failed.map((upload) => (
             <li key={upload.id} className="moments-photo-error">
               <span>
-                {upload.name}：{upload.error || "上传失败，请重试"}
+                {upload.name}
+                {locale === "en" ? ": " : "："}
+                {localizeMessage(upload.error) || t("uploadFailedRetry")}
               </span>
               {retry && (
                 <button type="button" onClick={() => retry(upload.id)}>
-                  重试
+                  {t("retry")}
                 </button>
               )}
               {onDiscardUpload && (
@@ -196,7 +209,7 @@ export default function EventPhotoGrid({
                   type="button"
                   onClick={() => onDiscardUpload(upload.id)}
                 >
-                  移除
+                  {t("remove")}
                 </button>
               )}
             </li>
@@ -215,7 +228,9 @@ export default function EventPhotoGrid({
                 className="moments-photo-error"
               >
                 <span>
-                  {file.name}：{error}
+                  {file.name}
+                  {locale === "en" ? ": " : "："}
+                  {localizeMessage(error)}
                 </span>
                 {onRetryUpload && (
                   <button
@@ -223,7 +238,7 @@ export default function EventPhotoGrid({
                     disabled={filesBusy}
                     onClick={() => onRetryUpload(fileIds[index])}
                   >
-                    重试
+                    {t("retry")}
                   </button>
                 )}
                 <button
@@ -231,7 +246,7 @@ export default function EventPhotoGrid({
                   disabled={filesBusy}
                   onClick={() => onFiles(files.filter((_, i) => i !== index))}
                 >
-                  移除
+                  {t("remove")}
                 </button>
               </p>
             )

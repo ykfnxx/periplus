@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { Check } from "lucide-react"
 import { useId } from "react"
@@ -17,6 +18,8 @@ export default function ComposerChoiceSheet({
   onSelect: (value: string) => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
+
   const groupId = useId()
   return (
     <MomentPanelSheet label={title} onCancel={onClose}>
@@ -26,7 +29,7 @@ export default function ComposerChoiceSheet({
           type="button"
           onClick={onClose}
         >
-          取消
+          {t("cancel")}
         </button>
         <strong>{title}</strong>
         <span />

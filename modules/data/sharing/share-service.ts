@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/i18n/errors"
 import { createHash, randomBytes } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import {
@@ -173,7 +174,8 @@ async function project(
           const asset = byAsset.get(photo.assetId)
           if (!asset || asset.deletedAt || asset.kind !== "IMAGE")
             throw new JourneyInputError(
-              "照片已不可用，请重新打开旅程后再分享。"
+              errorMessage("SHARE_PHOTO_UNAVAILABLE")!,
+              "SHARE_PHOTO_UNAVAILABLE"
             )
           return {
             assetId: photo.assetId,
@@ -185,7 +187,7 @@ async function project(
         costs: includeCosts
           ? event.receipts
               .filter((receipt) => receipt.total !== null)
-              .map(receiptCardTotal)
+              .map((receipt) => receiptCardTotal(receipt))
           : [],
         weather:
           savedWeather && input?.key === savedWeather.inputKey
@@ -203,6 +205,18 @@ async function project(
                 .filter(Boolean)
                 .join(" "),
               mode: display.mode,
+              transportMode: event.transit.transportMode,
+              ...(event.startAt && event.endAt
+                ? {
+                    durationSeconds:
+                      (Date.parse(event.endAt) - Date.parse(event.startAt)) /
+                      1000,
+                  }
+                : {}),
+              ...(event.transit.distanceMeters !== undefined
+                ? { distanceMeters: event.transit.distanceMeters }
+                : {}),
+              arrivalDays: times.arrivalDays,
               duration: display.duration,
               distance: display.distance,
               line: display.line,
@@ -245,13 +259,17 @@ function replay(row: ShareMeta | null, key: string, signature: string) {
   if (row?.lastMutationId !== key) return false
   if (row.lastMutationSignature !== signature)
     throw new JourneyIdempotencyConflictError(
-      "同一请求标识不能用于不同的分享操作。"
+      errorMessage("SHARE_REQUEST_REUSED")!,
+      "SHARE_REQUEST_REUSED"
     )
   return true
 }
 function checkVersion(row: ShareMeta | null, expected: number) {
   if ((row?.version ?? 0) !== expected)
-    throw new JourneyRevisionConflictError("分享状态已变化，请刷新预览后重试。")
+    throw new JourneyRevisionConflictError(
+      errorMessage("SHARE_VERSION_CONFLICT")!,
+      "SHARE_VERSION_CONFLICT"
+    )
 }
 export async function publishShare(
   context: AuthContext,
@@ -268,13 +286,17 @@ export async function publishShare(
     return status(previous, prepared.revision)
   if (prepared.revision !== input.expectedRevision)
     throw new JourneyRevisionConflictError(
-      "旅程已有新保存内容，请刷新预览后再发布。"
+      errorMessage("SHARE_JOURNEY_CHANGED")!,
+      "SHARE_JOURNEY_CHANGED"
     )
   const journey = shareableJourney(
     parseStoredJourneySnapshot(prepared.snapshotJson)
   )
   if (!journey.events.length)
-    throw new JourneyInputError("请先保存至少一条记录。")
+    throw new JourneyInputError(
+      errorMessage("SHARE_NO_ENTRIES")!,
+      "SHARE_NO_ENTRIES"
+    )
   const ids = photoIds(journey)
   const assets = await prisma.asset.findMany({ where: { id: { in: ids } } })
   // Storage I/O stays outside the Journey lock. The transaction rechecks the
@@ -287,7 +309,10 @@ export async function publishShare(
           await assetOperator().stat(asset.storageKey)
         } catch (error) {
           if (isObjectNotFound(error))
-            throw new JourneyInputError("照片文件不可用，分享未更新。")
+            throw new JourneyInputError(
+              errorMessage("SHARE_FILE_MISSING")!,
+              "SHARE_FILE_MISSING"
+            )
           throw new AssetStorageError()
         }
       })
@@ -305,7 +330,8 @@ export async function publishShare(
     checkVersion(share, input.expectedShareVersion)
     if (current.revision !== input.expectedRevision)
       throw new JourneyRevisionConflictError(
-        "旅程已有新保存内容，请刷新预览后再发布。"
+        errorMessage("SHARE_JOURNEY_CHANGED")!,
+        "SHARE_JOURNEY_CHANGED"
       )
     await lockAssetRows(tx, ids)
     const document = await project(tx, journey, input.includeCosts)

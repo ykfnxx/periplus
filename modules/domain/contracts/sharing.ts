@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { targetIdSchema, targetDateTimeSchema } from "./common"
+import { TARGET_TRANSPORT_MODES } from "./enums"
 import { EVENT_CATEGORIES, eventDateSchema } from "./event"
 import { eventWeatherSchema } from "./weather"
 
@@ -39,6 +40,10 @@ export const sharedJourneySchema = z
               departure: z.string().nullable(),
               arrival: z.string(),
               mode: z.string(),
+              transportMode: z.enum(TARGET_TRANSPORT_MODES).optional(),
+              durationSeconds: z.number().optional(),
+              distanceMeters: z.number().optional(),
+              arrivalDays: z.number().optional(),
               duration: z.string().nullable(),
               distance: z.string().nullable(),
               line: z.string().nullable(),

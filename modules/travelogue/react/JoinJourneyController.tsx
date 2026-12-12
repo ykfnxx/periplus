@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -6,7 +7,10 @@ import { Button } from "@/components/kumo/components/button/button"
 import type { JourneyInvitationPreview } from "@/modules/domain/contracts/collaboration"
 import LoginForm from "@/modules/auth/react/LoginFormController"
 import RegisterForm from "@/modules/auth/react/RegisterFormController"
-import { recordingApi, type RecordingApi } from "../adapters/recording-api-client"
+import {
+  recordingApi,
+  type RecordingApi,
+} from "../adapters/recording-api-client"
 import InvitationView from "../ui/collaboration/InvitationView"
 import { createInvitationActions } from "../application/invitation"
 
@@ -19,6 +23,8 @@ export default function JoinJourney({
   authenticated: boolean
   api?: Pick<RecordingApi, "invitation" | "acceptInvitation">
 }) {
+  const { t, path } = useI18n()
+
   const router = useRouter()
   const actions = useMemo(
     () => createInvitationActions(token, api),
@@ -67,13 +73,15 @@ export default function JoinJourney({
       if (result.kind === "login") {
         setAuthenticated(false)
         setMode("login")
-        setError("请重新登录后加入。")
+        setError(t("signInAgainToJoin"))
         return
       }
-      router.replace(`/journeys/${encodeURIComponent(result.journeyId)}`)
+      router.replace(path(`/journeys/${encodeURIComponent(result.journeyId)}`))
       router.refresh()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "加入失败，请重试。")
+      setError(
+        cause instanceof Error ? cause.message : t("couldNotJoinTryAgain")
+      )
     } finally {
       setBusy(false)
     }
@@ -116,7 +124,7 @@ export default function JoinJourney({
             className="mt-4 w-full"
             onClick={() => setMode("invitation")}
           >
-            返回邀请
+            {t("backToInvitation")}
           </Button>
         </div>
       ) : undefined}

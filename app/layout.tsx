@@ -1,3 +1,5 @@
+import { pageLocale } from "@/lib/i18n/server"
+import { translations } from "@/lib/i18n/translate"
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import "./globals.css"
@@ -25,9 +27,9 @@ const noto = localFont({
   adjustFontFallback: false,
 })
 
-export const metadata: Metadata = {
-  title: "我的旅程",
-  description: "用文字和照片，记下走过的旅程",
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = translations[await pageLocale()]
+  return { title: t("myJourneys"), description: t("descriptionMeta") }
 }
 
 export const viewport: Viewport = {
@@ -36,14 +38,14 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
   return (
     <html
-      lang="zh-CN"
+      lang={await pageLocale()}
       className={`${inter.variable} ${uiChinese.variable} ${noto.variable}`}
     >
       <body className="font-sans antialiased">{children}</body>

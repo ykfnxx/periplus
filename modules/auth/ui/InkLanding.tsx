@@ -1,3 +1,7 @@
+"use client"
+import { useI18n } from "@/lib/i18n/react"
+import LanguageSwitch from "@/lib/i18n/LanguageSwitch"
+
 import BrandMark from "./BrandMark"
 import Image from "next/image"
 import Link from "next/link"
@@ -7,6 +11,8 @@ import HeroScroll from "./landing/HeroScroll"
 import JourneyShowcase from "./landing/JourneyShowcase"
 import FeatureLedger from "./landing/FeatureLedger"
 export default function InkLanding() {
+  const { t, path } = useI18n()
+
   return (
     <div className="ink-entry">
       <header className="ink-header">
@@ -15,12 +21,13 @@ export default function InkLanding() {
             <BrandMark />
           </a>
 
-          <nav className="ink-nav" aria-label="主入口">
-            <Link className="btn-link" href="/login">
-              登录
+          <nav className="ink-nav" aria-label={t("mainNavigation")}>
+            <LanguageSwitch />
+            <Link className="btn-link" href={path("/login")}>
+              {t("signIn")}
             </Link>
-            <Link className="btn-ink" href="/register">
-              受邀注册
+            <Link className="btn-ink" href={path("/register")}>
+              {t("joinNav")}
             </Link>
           </nav>
         </div>
@@ -29,7 +36,10 @@ export default function InkLanding() {
         <HeroScroll />
         <JourneyShowcase />
         <FeatureLedger />
-        <section className="colophon-section" aria-label="受邀开启旅程">
+        <section
+          className="colophon-section"
+          aria-label={t("startWithAnInvitation")}
+        >
           <div className="colophon-art-wrap" aria-hidden="true">
             <Image
               unoptimized
@@ -42,15 +52,15 @@ export default function InkLanding() {
           </div>
 
           <div className="colophon-content">
-            <h2 className="colophon-heading">下一段路，从落笔开始。</h2>
+            <h2 className="colophon-heading">{t("landingInvitation")}</h2>
 
             <form
-              action="/register"
+              action={path("/register")}
               method="get"
               className="colophon-invite-form"
             >
               <label htmlFor="landing-invite-input" className="sr-only">
-                输入邀请码
+                {t("enterInviteCode")}
               </label>
               <input
                 id="landing-invite-input"
@@ -59,19 +69,19 @@ export default function InkLanding() {
                 pattern={".*\\S.*"}
                 type="text"
                 className="colophon-input tabular"
-                placeholder="输入邀请码，例如 PERI-7K4M-9Q2X"
+                placeholder={t("inviteExample")}
                 autoComplete="off"
                 spellCheck={false}
               />
               <button type="submit" className="btn-ink btn-lg">
-                前往注册
+                {t("join")}
               </button>
             </form>
 
             <p className="colophon-login-line">
-              已有账号？
-              <Link className="btn-inline-link" href="/login">
-                直接登录
+              {t("alreadyRegistered")}{" "}
+              <Link className="btn-inline-link" href={path("/login")}>
+                {t("directSignIn")}
               </Link>
             </p>
           </div>

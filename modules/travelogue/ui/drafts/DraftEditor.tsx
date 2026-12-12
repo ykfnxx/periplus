@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import type { ReactNode } from "react"
 import { useState } from "react"
 import ComposerChoiceSheet from "../events/ComposerChoiceSheet"
@@ -48,15 +50,22 @@ export default function DraftEditor({
   pick: () => Promise<void>
   pickEndpoint: (which: "from" | "to") => Promise<void>
 }) {
+  const { t, path, localizeMessage } = useI18n()
+
   const { ask, confirmation } = useConfirmation()
   const [choosingJourney, setChoosingJourney] = useState(false)
   const committed = Boolean(draft.eventId || draft.pending)
   const needsLoginLink = Boolean(error && /登录|账号/.test(error))
   const busyStatus = uploadProgress
     ? uploadProgress.phase === "saving"
-      ? "正在保存照片…"
-      : `上传照片 ${uploadProgress.index}/${uploadProgress.total} · ${uploadProgress.percent}%`
-    : "正在提交…"
+      ? t("savingPhotos")
+      : t(
+          "uploading",
+          uploadProgress.index,
+          uploadProgress.total,
+          uploadProgress.percent
+        )
+    : t("submitting")
   const choices = journeys.some((item) => item.id === draft.journey.id)
     ? journeys
     : [draft.journey, ...journeys]
@@ -66,10 +75,10 @@ export default function DraftEditor({
     const journey = choices.find((item) => item.id === id)!
     if (
       committed &&
-      !(await ask("原游记可能已保存这条记录。改选后会在另一篇游记新建记录。", {
-        title: "改存到其他游记？",
-        cancelLabel: "保留原目标",
-        confirmLabel: "改存",
+      !(await ask(t("switchJourneyWarning"), {
+        title: t("saveToAnotherJourney"),
+        cancelLabel: t("keepOriginal"),
+        confirmLabel: t("switch"),
       }))
     )
       return
@@ -83,7 +92,7 @@ export default function DraftEditor({
   }
   const content = (
     <EditorShell
-      label="添加记录"
+      label={t("addEntry")}
       header={
         <>
           <Button
@@ -94,7 +103,7 @@ export default function DraftEditor({
             onClick={() => void closeInline()}
           >
             <ChevronLeft size={16} />
-            返回
+            {t("back")}
           </Button>
           <div className="flex items-center gap-2">
             {busy && (
@@ -113,10 +122,10 @@ export default function DraftEditor({
               onClick={() => void publish()}
             >
               {draft.pending
-                ? "确认提交结果"
+                ? t("confirmSubmission")
                 : draft.eventId
-                  ? "继续上传照片"
-                  : "加入游记"}
+                  ? t("resumeUpload")
+                  : t("addToJournal")}
             </Button>
           </div>
         </>
@@ -124,13 +133,12 @@ export default function DraftEditor({
     >
       {error && (
         <p role="alert" className="px-4 pt-2 text-sm text-coral">
-          {error}
+          {localizeMessage(error)}
           {needsLoginLink && (
             <>
               {" "}
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Full navigation rechecks authentication outside the offline shell. */}
-              <a href="/" className="underline">
-                登录
+              <a href={path("/")} className="underline">
+                {t("signIn")}
               </a>
             </>
           )}
@@ -142,7 +150,7 @@ export default function DraftEditor({
           (!inline || choices.length > 1) && (
             <button
               type="button"
-              aria-label={`所属游记：${draft.journey.title}`}
+              aria-label={t("journey", draft.journey.title)}
               className="moments-meta-pill is-set"
               disabled={busy}
               onClick={() => setChoosingJourney(true)}
@@ -175,7 +183,7 @@ export default function DraftEditor({
       />
       {choosingJourney && (
         <ComposerChoiceSheet
-          title="所属游记"
+          title={t("draftJourney")}
           value={draft.journey.id}
           options={choices.map((item) => ({
             value: item.id,
@@ -199,7 +207,7 @@ export default function DraftEditor({
   return (
     <>
       <Modal
-        title="本机草稿"
+        title={t("localDraft")}
         hideTitle
         hideClose
         onClose={onClose}

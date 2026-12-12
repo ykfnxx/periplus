@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import {
   useId,
@@ -15,6 +16,12 @@ import {
 import MomentPanelSheet from "./MomentPanelSheet"
 
 const rowHeight = 44
+const months = Array.from({ length: 12 }, (_, i) =>
+  new Date(Date.UTC(2000, i)).toLocaleDateString("en", {
+    month: "short",
+    timeZone: "UTC",
+  })
+)
 const pad = (n: number) => String(n).padStart(2, "0")
 const range = (first: number, last: number) =>
   Array.from({ length: last - first + 1 }, (_, i) => first + i)
@@ -63,6 +70,8 @@ function WheelColumn({
   dim?: boolean
   onChange: (next: number) => void
 }) {
+  const { t, locale } = useI18n()
+
   const list = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; y: number; top: number } | null>(null)
   const dragged = useRef(false)
@@ -181,15 +190,31 @@ function WheelColumn({
           key={n}
           id={`${id}-${n}`}
           role="option"
-          aria-label={n < 0 ? "不设时刻" : unit ? `${n}${unit}` : pad(n)}
+          aria-label={
+            n < 0
+              ? t("noTime")
+              : locale === "en"
+                ? `${label} ${n}`
+                : unit
+                  ? `${n}${unit}`
+                  : pad(n)
+          }
           aria-selected={value === n}
           data-near={Math.abs(n - value) === 1 || undefined}
           onClick={() => {
             if (!dragged.current) choose(n, true)
           }}
         >
-          {n < 0 ? "—" : unit ? n : pad(n)}
-          {unit && <small>{unit}</small>}
+          {n < 0
+            ? "—"
+            : locale === "en"
+              ? unit === t("monthUnit")
+                ? months[n - 1]
+                : pad(n)
+              : unit
+                ? n
+                : pad(n)}
+          {locale !== "en" && unit && <small>{unit}</small>}
         </div>
       ))}
     </div>
@@ -207,6 +232,8 @@ export default function TimeWheelSheet({
   onCancel: () => void
   onConfirm: (next: EventDraft, explicit: boolean) => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const zone =
     draft.timeZone ||
     (draft.startAt || draft.endAt
@@ -234,8 +261,8 @@ export default function TimeWheelSheet({
   const [error, setError] = useState("")
   const selected = editingEnd ? end! : start
   const transit = draft.category === "TRANSIT"
-  const startLabel = transit ? "出发" : "开始"
-  const endLabel = transit ? "到达" : "结束"
+  const startLabel = transit ? t("departure") : t("start")
+  const endLabel = transit ? t("arrival") : t("end")
   const yearNow = new Date().getFullYear()
 
   function setPart(key: keyof Calendar, n: number) {
@@ -289,11 +316,11 @@ export default function TimeWheelSheet({
         eventLocalDateTime(startAt, zone) !== startLocal) ||
       (endAt && eventLocalDateTime(endAt, zone) !== endLocal)
     ) {
-      setError("所选时刻在当日时区不存在，请调整时间。")
+      setError(t("invalidLocalTime"))
       return
     }
     if (startAt && endAt && Date.parse(endAt) < Date.parse(startAt)) {
-      setError(`${endLabel}时间不能早于${startLabel}时间。`)
+      setError(t("invalidTimeRange", endLabel, startLabel))
       return
     }
     onConfirm(
@@ -316,18 +343,18 @@ export default function TimeWheelSheet({
   }
 
   return (
-    <MomentPanelSheet label="选择时间" onCancel={onCancel}>
+    <MomentPanelSheet label={t("chooseTime")} onCancel={onCancel}>
       <header className="moments-wheel-header">
         <button
           type="button"
           className="moments-wheel-cancel"
           onClick={onCancel}
         >
-          取消
+          {t("cancel")}
         </button>
         <div
           role="tablist"
-          aria-label={`${startLabel}或${endLabel}时间`}
+          aria-label={t("orTime", startLabel, endLabel)}
           className="moments-wheel-tabs"
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -360,12 +387,12 @@ export default function TimeWheelSheet({
           </button>
         </div>
         <button type="button" className="moments-wheel-done" onClick={confirm}>
-          完成
+          {t("done")}
         </button>
       </header>
       <div className="moments-wheel-stage" data-transit={transit}>
         <WheelColumn
-          label="年份"
+          label={t("year")}
           min={Math.min(2020, yearNow - 5, initialYear, initialEndYear)}
           max={Math.max(
             2030,
@@ -375,28 +402,28 @@ export default function TimeWheelSheet({
             end?.year ?? start.year
           )}
           value={selected.year}
-          unit="年"
+          unit={t("yearUnit")}
           onChange={(n) => setPart("year", n)}
         />
         <WheelColumn
-          label="月份"
+          label={t("month")}
           min={1}
           max={12}
           value={selected.month}
-          unit="月"
+          unit={t("monthUnit")}
           onChange={(n) => setPart("month", n)}
         />
         <WheelColumn
-          label="日期"
+          label={t("calendarDay")}
           min={1}
           max={lastDay(selected.year, selected.month)}
           value={selected.day}
-          unit="日"
+          unit={t("dayUnit")}
           onChange={(n) => setPart("day", n)}
         />
         <span aria-hidden="true" />
         <WheelColumn
-          label="小时"
+          label={t("hour")}
           min={editingEnd ? 0 : -1}
           max={23}
           value={selected.hour}
@@ -410,7 +437,7 @@ export default function TimeWheelSheet({
           :
         </span>
         <WheelColumn
-          label="分钟"
+          label={t("minute")}
           min={0}
           max={59}
           value={selected.minute}
@@ -420,7 +447,7 @@ export default function TimeWheelSheet({
       </div>
       {error && (
         <p role="alert" className="moments-wheel-error">
-          {error}
+          {localizeMessage(error)}
         </p>
       )}
       <footer className="moments-wheel-footer">
@@ -434,11 +461,11 @@ export default function TimeWheelSheet({
             setError("")
           }}
         >
-          此刻
+          {t("now")}
         </button>
         {(timeExplicit || editingEnd) && (
           <button type="button" onClick={clear}>
-            {editingEnd ? `清除${endLabel}时间` : "清除时间"}
+            {editingEnd ? t("clearTime", endLabel) : t("clearSelection")}
           </button>
         )}
       </footer>

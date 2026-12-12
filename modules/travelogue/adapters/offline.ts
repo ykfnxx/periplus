@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 export async function prepareOfflineDrafts() {
   if (!window.isSecureContext || !("serviceWorker" in navigator)) return false
   const existing = await navigator.serviceWorker.getRegistration("/")
@@ -12,7 +13,7 @@ export async function prepareOfflineDrafts() {
       const changed = () => {
         if (worker.state === "activated") resolve()
         if (worker.state === "redundant")
-          reject(new Error("离线资源未能保存。"))
+          reject(new Error(zh.offlineCacheFailed))
       }
       worker.addEventListener("statechange", changed)
       changed()

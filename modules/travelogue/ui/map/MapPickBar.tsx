@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useRef } from "react"
 import { ChevronLeft, MapPin } from "lucide-react"
@@ -9,6 +10,8 @@ export default function MapPickBar({
 }: {
   picker: ReturnType<typeof useMapPicker>
 }) {
+  const { t } = useI18n()
+
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     back.current?.focus({ preventScroll: true })
@@ -27,40 +30,43 @@ export default function MapPickBar({
   const { location, target, canRemove } = picking
   return (
     <>
-      <section aria-label="地图选点" className="moments-pick-top">
+      <section aria-label={t("mapPicker")} className="moments-pick-top">
         <button ref={back} type="button" onClick={() => finish(undefined)}>
           <ChevronLeft size={15} />
-          返回
+          {t("back")}
         </button>
         {target !== "location" && (
-          <span>{target === "from" ? "出发地" : "目的地"}</span>
+          <span>{target === "from" ? t("origin") : t("destination")}</span>
         )}
       </section>
       {location && (
         <form
-          aria-label="确认所选地点"
+          aria-label={t("confirmPlace")}
           className="moments-pick-confirm"
           onSubmit={(event) => {
             event.preventDefault()
             if (location.coordinates)
-              finish({ ...location, name: location.name.trim() || "所选位置" })
+              finish({
+                ...location,
+                name: location.name.trim() || t("selectedPlace"),
+              })
           }}
         >
           <MapPin size={17} className="shrink-0 text-journal-accent" />
           <input
-            aria-label="地点名称"
-            placeholder="地点名称"
+            aria-label={t("placeName")}
+            placeholder={t("placeName")}
             maxLength={300}
             value={location.name}
             onChange={(event) => rename(event.target.value)}
           />
           {canRemove && (
             <button type="button" onClick={() => finish(null)}>
-              移除
+              {t("remove")}
             </button>
           )}
           <button type="submit" disabled={!location.coordinates}>
-            确认
+            {t("confirm")}
           </button>
         </form>
       )}

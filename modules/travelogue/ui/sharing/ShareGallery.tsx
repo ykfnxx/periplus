@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import {
   createContext,
   useCallback,
@@ -33,12 +35,14 @@ export function SharePhoto({
   index: number
   priority?: boolean
 }) {
+  const { t } = useI18n()
+
   const open = useContext(OpenPhoto)
   return (
     <button
       type="button"
       className="share-photo"
-      aria-label={`放大照片：${photo.alt}`}
+      aria-label={t("enlargePhoto", photo.alt)}
       onClick={(event) => open(index, event.currentTarget)}
     >
       {/* Share-authorized URLs must not enter a public image-optimization cache. */}
@@ -60,6 +64,8 @@ export default function ShareGallery({
   photos: ShareGalleryPhoto[]
   children: ReactNode
 }) {
+  const { t } = useI18n()
+
   const [index, setIndex] = useState<number | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const current = index === null ? null : photos[index]
@@ -72,7 +78,7 @@ export default function ShareGallery({
       {children}
       {index !== null && current && (
         <Modal
-          title="旅程照片"
+          title={t("journeyPhotos")}
           hideTitle
           onClose={() => {
             setIndex(null)
@@ -99,7 +105,7 @@ export default function ShareGallery({
                 <Button
                   variant="ghost"
                   shape="square"
-                  aria-label="上一张照片"
+                  aria-label={t("previousPhoto")}
                   disabled={index === 0}
                   onClick={() => setIndex(index - 1)}
                   className="absolute top-1/2 left-2 bg-photo-overlay! text-white!"
@@ -109,7 +115,7 @@ export default function ShareGallery({
                 <Button
                   variant="ghost"
                   shape="square"
-                  aria-label="下一张照片"
+                  aria-label={t("nextPhoto")}
                   disabled={index === photos.length - 1}
                   onClick={() => setIndex(index + 1)}
                   className="absolute top-1/2 right-2 bg-photo-overlay! text-white!"
@@ -119,7 +125,8 @@ export default function ShareGallery({
               </div>
               <div className="px-6 py-4 text-center text-sm leading-6 whitespace-pre-wrap">
                 {current.caption}
-                {current.caption && <br />}照片 · {current.author}
+                {current.caption && <br />}
+                {t("photoCredit")} {current.author}
               </div>
             </div>
           )}

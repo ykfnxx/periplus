@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { useEffect, useRef, useState } from "react"
 import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 
@@ -26,6 +28,8 @@ export default function MediaGallery({
   fit?: "contain" | "cover"
   globalKeys?: boolean
 }) {
+  const { t } = useI18n()
+
   const reduced = usePrefersReducedMotion()
   const swiped = useRef(false)
   const lastWheel = useRef(0)
@@ -83,7 +87,7 @@ export default function MediaGallery({
     <img
       key={photo.id}
       src={photo.url}
-      alt={`旅行照片 ${index + 1}`}
+      alt={t("travelPhoto", index + 1)}
       draggable={false}
       className={`h-full w-full ${fit === "cover" ? "object-cover" : "object-contain"}`}
     />
@@ -103,7 +107,11 @@ export default function MediaGallery({
     if (!commit || !active || active.axis !== "x") return
     const deltaX = active.lastX - active.startX
     if (Math.abs(deltaX) > 45 || Math.abs(active.velocityX) > 0.5) {
-      const { index: currentIndex, count, onIndex: changeIndex } = latest.current
+      const {
+        index: currentIndex,
+        count,
+        onIndex: changeIndex,
+      } = latest.current
       const next = currentIndex + (deltaX < 0 ? 1 : -1)
       if (next >= 0 && next < count) changeIndex(next)
     }
@@ -138,7 +146,7 @@ export default function MediaGallery({
       ref={container}
       className="relative h-full min-h-0 overflow-hidden bg-photo-stage text-white"
       role="region"
-      aria-label="照片轮播"
+      aria-label={t("gallery")}
       tabIndex={0}
       onWheel={(event) => {
         if (
@@ -156,7 +164,9 @@ export default function MediaGallery({
       <div
         data-gallery-media=""
         className={`h-full w-full touch-pan-y select-none ${
-          dragging || reduced ? "" : "transition-transform duration-150 ease-out"
+          dragging || reduced
+            ? ""
+            : "transition-transform duration-150 ease-out"
         }`}
         style={
           dragX !== 0
@@ -233,7 +243,7 @@ export default function MediaGallery({
         {onImageClick ? (
           <button
             type="button"
-            aria-label="打开照片大图"
+            aria-label={t("openFullPhoto")}
             className="h-full w-full cursor-zoom-in"
             onClick={() => {
               if (!swiped.current) onImageClick()
@@ -246,7 +256,7 @@ export default function MediaGallery({
         )}
       </div>
       <span aria-live="polite" className="sr-only">
-        {`第 ${index + 1} 张照片，共 ${photos.length} 张`}
+        {t("photoOf", index + 1, photos.length)}
       </span>
     </div>
   )

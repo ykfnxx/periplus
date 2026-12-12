@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import type {
   SharePreview,
@@ -21,6 +23,8 @@ export default function ShareManager({
   initialPreview: SharePreview
   returnHref: string
 }) {
+  const { t } = useI18n()
+
   const [session] = useState(() =>
     createSharingSession(journeyId, initialStatus, initialPreview, recordingApi)
   )
@@ -46,10 +50,10 @@ export default function ShareManager({
   }, [session])
   async function stop() {
     if (
-      await ask("原链接将无法打开，旅程和照片会保留。", {
-        title: "停止分享这篇游记？",
-        cancelLabel: "继续分享",
-        confirmLabel: "停止分享",
+      await ask(t("theLinkWillStopWorkingThe"), {
+        title: t("stopSharingThisJourney"),
+        cancelLabel: t("keepSharing"),
+        confirmLabel: t("stopSharing"),
       })
     )
       await session.stop()
@@ -57,11 +61,11 @@ export default function ShareManager({
   async function copy() {
     try {
       await navigator.clipboard.writeText(status.url!)
-      session.setNotice("分享链接已复制。")
+      session.setNotice(t("linkCopied"))
     } catch {
       link.current?.focus()
       link.current?.select()
-      session.setNotice("请手动复制已选中的分享链接。")
+      session.setNotice(t("copyTheSelectedLinkManually"))
     }
   }
   return (

@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { UploadProgress } from "../contracts"
 import type { RecordingStore } from "./recording-session"
 import type { ReceiptFormValues } from "../model/receipt-draft"
@@ -5,7 +6,10 @@ import {
   confirmedReceiptFields,
   receiptFormValues,
 } from "../model/receipt-draft"
-export function createReceiptActions(store: RecordingStore) {
+export function createReceiptActions(
+  store: RecordingStore,
+  receiptTitle: string = zh.receipt
+) {
   return {
     upload: (
       file: File,
@@ -17,14 +21,12 @@ export function createReceiptActions(store: RecordingStore) {
         (await store.getState().recognizeReceipt(assetId)).fields
       ),
     update: (eventId: string, receiptId: string, values: ReceiptFormValues) =>
-      store
-        .getState()
-        .mutate({
-          name: "receipt.update",
-          eventId,
-          receiptId,
-          fields: confirmedReceiptFields(values),
-        }),
+      store.getState().mutate({
+        name: "receipt.update",
+        eventId,
+        receiptId,
+        fields: confirmedReceiptFields(values),
+      }),
     remove: (eventId: string, receiptId: string) =>
       store.getState().mutate({ name: "receipt.remove", eventId, receiptId }),
     async save(
@@ -41,7 +43,7 @@ export function createReceiptActions(store: RecordingStore) {
               name: "event.add",
               afterEventId: store.getState().journey!.events.at(-1)?.id || null,
               content: {
-                title: fields.merchant || "账单",
+                title: fields.merchant || receiptTitle,
                 date: fields.date || new Date().toLocaleDateString("en-CA"),
               },
               receipt,
@@ -55,7 +57,7 @@ export function createReceiptActions(store: RecordingStore) {
         (item) => item.assetId === review.assetId
       )
       if (!persistedEvent || !persisted)
-        throw new Error("尚未确认账单保存结果，请重试。")
+        throw new Error(zh.receiptSaveUnconfirmedRetry)
       if (
         Object.entries(fields).some(
           ([key, value]) =>

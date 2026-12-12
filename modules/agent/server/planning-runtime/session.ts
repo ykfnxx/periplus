@@ -1,3 +1,5 @@
+import { translations } from "@/lib/i18n/translate"
+import type { Locale } from "@/lib/i18n/locale"
 import {
   canReplaceSelection,
   preferenceSelection,
@@ -224,8 +226,10 @@ export async function runPlanningSession(
   signal: AbortSignal,
   onEvent: (event: PlanningEvent) => void | Promise<void>,
   dependencies: PlanningDependencies,
-  optionAdoption?: PlanningOptionAdoption
+  optionAdoption?: PlanningOptionAdoption,
+  locale: Locale = "zh-CN"
 ) {
+  const { t } = translations[locale]
   const journey =
     typeof inputJourney === "string"
       ? await getRecordingJourney(context, inputJourney)
@@ -294,7 +298,7 @@ export async function runPlanningSession(
           }
           return {
             messageId: existingReply?.id ?? proposal.id,
-            content: existingReply?.content ?? "已采纳该方案。",
+            content: existingReply?.content ?? t("optionApplied"),
             toolTraces: [] as PlanningToolTrace[],
             appliedRevision: persisted.appliedRevision,
             revision: journey.revision,
@@ -323,8 +327,8 @@ export async function runPlanningSession(
             persisted.baseRevision !== optionAdoption.revertToRevision
           ) {
             throw new PlanningError(
-              "REVISION_CONFLICT",
-              "行程已有其他修改，请重新规划。",
+              "PLANNING_CONFLICT",
+              t("planningConflict"),
               409
             )
           }
@@ -351,8 +355,8 @@ export async function runPlanningSession(
           }
         } else if (persisted && persisted.appliedRevision !== null) {
           throw new PlanningError(
-            "REVISION_CONFLICT",
-            "行程已有其他修改，请重新规划。",
+            "PLANNING_CONFLICT",
+            t("planningConflict"),
             409
           )
         } else {
@@ -371,11 +375,7 @@ export async function runPlanningSession(
         optionAdoption.replaceFromRevision !== undefined ||
         optionAdoption.revertToRevision !== undefined
       ) {
-        throw new PlanningError(
-          "REVISION_CONFLICT",
-          "行程已有其他修改，请重新规划。",
-          409
-        )
+        throw new PlanningError("PLANNING_CONFLICT", t("planningConflict"), 409)
       }
     }
     const createdAt = new Date()

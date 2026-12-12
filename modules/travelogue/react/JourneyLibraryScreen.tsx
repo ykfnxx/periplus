@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 import {
   useEffect,
   useRef,
@@ -48,6 +49,7 @@ export default function JourneyLibraryPage({
   initialAtlas?: JourneyAtlas
   initialAccount?: LibraryAccount | null
 }) {
+  const { path } = useI18n()
   const router = useRouter()
   useEffect(() => onOtherTabSignOut(() => window.location.reload()), [])
   const [resolvedInitialAtlas] = useState(() =>
@@ -102,12 +104,12 @@ export default function JourneyLibraryPage({
         await authApi.signOut()
         clearClientFreshnessCache()
         await clearReadCache()
-        window.location.assign("/")
+        window.location.assign(path("/"))
       }}
       onRetry={session.load}
-      onOpen={(id, request) => router.push(journeyHref(id, request))}
+      onOpen={(id, request) => router.push(path(journeyHref(id, request)))}
       onCreate={async (title, request) =>
-        router.push(journeyHref(await session.create(title), request))
+        router.push(path(journeyHref(await session.create(title), request)))
       }
       onRename={session.rename}
     />

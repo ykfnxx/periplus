@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import type { MutableRefObject } from "react"
 import { useStore } from "zustand"
@@ -17,12 +18,14 @@ export default function DateNavBar({
   dateNavRef: MutableRefObject<HTMLElement | null>
   onSelectDay: (day: { key: string; first: string }) => void
 }) {
+  const { t, locale } = useI18n()
+
   const activeDay = useStore(ui, (state) => state.activeDay)
   if (!days.length) return null
   return (
     <nav
       ref={dateNavRef}
-      aria-label="记录日期"
+      aria-label={t("entryDate")}
       className="mt-2.5 gap-1.5 py-0.5 flex overflow-x-auto"
     >
       {days.map((day) => {
@@ -37,7 +40,7 @@ export default function DateNavBar({
             aria-pressed={isActive}
             onClick={() => onSelectDay(day)}
           >
-            {day.key ? dateLabel(day.key) : "待定"}
+            {day.key ? dateLabel(day.key, locale) : t("tbd")}
           </Button>
         )
       })}

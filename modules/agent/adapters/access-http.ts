@@ -1,9 +1,10 @@
+import { errorMessage } from "@/lib/i18n/errors"
 import type { AgentAccessApi } from "../ports"
 
 async function request(path: string, init: RequestInit) {
   const response = await fetch("/api/agent/keys" + path, init)
   const result = await response.json()
-  if (!response.ok) throw new Error(result.error)
+  if (!response.ok) throw new Error(errorMessage(result.code) || result.error)
   return result
 }
 

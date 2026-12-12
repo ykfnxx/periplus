@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n/react"
 import ContextInfo from "./ContextInfo"
 
 export default function UserSource({
@@ -11,6 +12,8 @@ export default function UserSource({
   size?: "sm" | "md"
   compact?: boolean
 }) {
+  const { t } = useI18n()
+
   if (compact) {
     const avatar = user.image ? (
       // eslint-disable-next-line @next/next/no-img-element
@@ -20,7 +23,7 @@ export default function UserSource({
     )
     return (
       <ContextInfo
-        label={`作者：${user.name}`}
+        label={t("authorName", user.name)}
         className="cards-author-trigger"
         content={
           <div className="cards-author-card">

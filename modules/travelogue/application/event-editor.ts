@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createStore } from "zustand/vanilla"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import {
@@ -43,16 +44,13 @@ export function createEventEditor(
         saved: result.draft,
         files: [],
         pending: false,
-        status: "已保存",
+        status: zh.saved,
       })
       return result.id
     } catch (cause) {
       state.setState({
         pending: store.getState().pendingMutationKey === saveKey,
-        error:
-          cause instanceof Error
-            ? cause.message
-            : "保存失败，内容保留，请重试。",
+        error: cause instanceof Error ? cause.message : zh.saveFailedEditsKept,
       })
     } finally {
       state.setState({ busy: false })
@@ -65,7 +63,7 @@ export function createEventEditor(
       const result = await store.getState().confirmPending()
       const journey = result?.journey ?? store.getState().journey!
       const entry = journey.events.find((event) => event.id === eventId)
-      if (!entry) throw new Error("这段记录已移除。")
+      if (!entry) throw new Error(zh.thisEntryWasRemoved)
       // Confirmation only settles the original intent; later edits require another save.
       const files = state.getState().files
       if (files.length) store.getState().addFiles(eventId, files)
@@ -74,13 +72,14 @@ export function createEventEditor(
         saved: eventContent(entry),
         files: [],
         pending: false,
-        status: "已确认保存",
+        status: zh.saveConfirmed,
       })
       return eventId
     } catch (cause) {
       state.setState({
         pending: store.getState().pendingMutationKey === saveKey,
-        error: cause instanceof Error ? cause.message : "确认失败，请重试。",
+        error:
+          cause instanceof Error ? cause.message : zh.couldNotConfirmTryAgain,
       })
     } finally {
       state.setState({ busy: false })
@@ -100,7 +99,7 @@ export function createEventEditor(
     reload(journey: JourneySnapshot) {
       const entry = journey.events.find((event) => event.id === eventId)
       if (!entry) {
-        state.setState({ error: "这段记录已移除。" })
+        state.setState({ error: zh.thisEntryWasRemoved })
         return
       }
       const fresh = eventContent(entry)

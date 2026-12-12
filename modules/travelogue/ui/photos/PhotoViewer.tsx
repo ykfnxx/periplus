@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useState } from "react"
 import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin } from "lucide-react"
@@ -19,13 +20,15 @@ export default function PhotoViewer({
   onOpenEvent?: (photo: PhotoItem) => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
+
   const [index, setIndex] = useState(initialIndex)
   const current = Math.min(index, Math.max(0, photos.length - 1))
   const photo = photos[current]
   if (!photo) return null
   return (
     <Modal
-      title="照片"
+      title={t("photoViewer")}
       hideTitle
       onClose={onClose}
       closeClassName="right-5! rounded-full! bg-photo-overlay! text-white!"
@@ -45,7 +48,7 @@ export default function PhotoViewer({
               <Button
                 variant="ghost"
                 shape="circle"
-                aria-label="上一张照片"
+                aria-label={t("previousPhoto")}
                 disabled={current === 0}
                 onClick={() => setIndex(current - 1)}
                 className="journal-photo-nav left-4 bg-white/70! text-journal-ink! hover:bg-white/90!"
@@ -55,7 +58,7 @@ export default function PhotoViewer({
               <Button
                 variant="ghost"
                 shape="circle"
-                aria-label="下一张照片"
+                aria-label={t("nextPhoto")}
                 disabled={current === photos.length - 1}
                 onClick={() => setIndex(current + 1)}
                 className="journal-photo-nav right-4 bg-white/70! text-journal-ink! hover:bg-white/90!"

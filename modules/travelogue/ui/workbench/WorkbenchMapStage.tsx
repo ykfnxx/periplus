@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
@@ -130,13 +131,15 @@ export function WorkbenchViewSwitch({
   timeline: boolean
   onChangeView: (next: "list" | "timeline") => void
 }) {
+  const { t } = useI18n()
+
   return (
     <div
       inert={hidden || undefined}
       data-hidden={hidden || undefined}
       className="journal-view-switch"
       role="group"
-      aria-label="游记展示方式"
+      aria-label={t("journalView")}
     >
       <Button
         variant={timeline ? "ghost" : "primary"}
@@ -144,7 +147,7 @@ export function WorkbenchViewSwitch({
         onClick={() => onChangeView("list")}
       >
         <List size={17} />
-        列表
+        {t("list")}
       </Button>
       <Button
         variant={timeline ? "primary" : "ghost"}
@@ -152,7 +155,7 @@ export function WorkbenchViewSwitch({
         onClick={() => onChangeView("timeline")}
       >
         <ChartNoAxesColumn size={17} />
-        时间轴
+        {t("timelineView")}
       </Button>
     </div>
   )

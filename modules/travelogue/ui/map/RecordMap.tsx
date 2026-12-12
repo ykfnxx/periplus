@@ -1,11 +1,9 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import "maplibre-gl/dist/maplibre-gl.css"
 import { useEffect, useRef, useState } from "react"
-import type {
-  JourneyEvent,
-  EventLocation,
-} from "@/modules/domain/contracts"
+import type { JourneyEvent, EventLocation } from "@/modules/domain/contracts"
 import type {
   PlanningMapPreview,
   PlanningMapPulse,
@@ -100,6 +98,8 @@ export default function RecordMap({
   planningPulse?: PlanningMapPulse | null
   routeAnimateKey?: number
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const reducedMotion = usePrefersReducedMotion()
   const restoredViewport = useRef(initialViewport)
   const framed = useRef(false)
@@ -229,9 +229,7 @@ export default function RecordMap({
         "bottom-left"
       )
       current.addControl(new ScaleControl(), "bottom-left")
-      current.on("error", () =>
-        setError("地图暂时无法显示，文字和照片仍可正常保存。")
-      )
+      current.on("error", () => setError(t("mapUnavailable")))
       current.on("idle", () => setError(null))
       current.on("contextmenu", (event) => {
         if (!latest.current.onAddAtLocation) return
@@ -262,10 +260,12 @@ export default function RecordMap({
       current.on("click", (event) => {
         setContext(null)
         if (latest.current.onPick) {
-          const label = current.queryRenderedFeatures(event.point).find(
-            (feature) =>
-              feature.layer.type === "symbol" && feature.properties.name
-          )
+          const label = current
+            .queryRenderedFeatures(event.point)
+            .find(
+              (feature) =>
+                feature.layer.type === "symbol" && feature.properties.name
+            )
           latest.current.onPick(
             { lat: event.lngLat.lat, lng: event.lngLat.wrap().lng },
             label?.properties.name
@@ -289,7 +289,7 @@ export default function RecordMap({
     } catch {
       // WebGL initialization can fail before MapLibre emits an error event.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setError("地图暂时无法显示，文字和照片仍可正常保存。")
+      setError(t("mapUnavailable"))
     }
     return () => {
       cancelPendingFocus()
@@ -297,7 +297,7 @@ export default function RecordMap({
       resize.disconnect()
       instance?.remove()
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     const coordinate =
@@ -314,8 +314,8 @@ export default function RecordMap({
     const label = document.createElement("span")
     label.className = "journal-picked-pin-label"
     label.textContent = picking
-      ? pickedLocation?.name || "所选位置"
-      : "所选位置"
+      ? pickedLocation?.name || t("selectedPlace")
+      : t("selectedPlace")
     content.append(label, dot)
     content.style.zIndex = "200"
     const marker = new Marker({ element: content, anchor: "bottom" })
@@ -324,7 +324,7 @@ export default function RecordMap({
     return () => {
       marker.remove()
     }
-  }, [map, picking, pickedLocation, context])
+  }, [map, picking, pickedLocation, context, t])
 
   useEffect(() => {
     if (!map) return
@@ -474,7 +474,11 @@ export default function RecordMap({
 
     // Immediate response on first click/load; 120ms trailing debounce during rapid timeline scrubbing.
     const now = performance.now()
-    if (framed.current && isFocusChange && now - lastFocusAtRef.current < RAPID_FOCUS_WINDOW_MS) {
+    if (
+      framed.current &&
+      isFocusChange &&
+      now - lastFocusAtRef.current < RAPID_FOCUS_WINDOW_MS
+    ) {
       lastFocusAtRef.current = now
       if (typeof map.stop === "function") map.stop()
       focusTimerRef.current = setTimeout(() => {
@@ -612,7 +616,7 @@ export default function RecordMap({
       <div
         ref={container}
         tabIndex={0}
-        aria-label="旅程地图"
+        aria-label={t("journeyMap")}
         onContextMenu={(event) => {
           if (onAddAtLocation || picking) event.preventDefault()
         }}
@@ -624,7 +628,7 @@ export default function RecordMap({
           className="absolute right-4 bottom-5 left-4 mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-ink-10 bg-soft-white p-4 text-sm leading-6 text-walnut shadow-periplus-soft"
         >
           <MapPin size={21} className="shrink-0" />
-          {error}
+          {localizeMessage(error)}
         </div>
       ) : null}
       {context && onAddAtLocation && !picking && (
@@ -641,7 +645,7 @@ export default function RecordMap({
             className="min-h-12 rounded-xl! bg-white! px-5! shadow-periplus"
             onClick={() => {
               onAddAtLocation({
-                name: "所选位置",
+                name: t("selectedPlace"),
                 address: null,
                 coordinates: {
                   lat: context.lat,
@@ -653,7 +657,7 @@ export default function RecordMap({
             }}
           >
             <Plus size={16} />
-            在此添加记录
+            {t("addEntryHere")}
           </Button>
         </div>
       )}

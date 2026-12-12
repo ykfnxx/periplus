@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useState } from "react"
 import DraftEntryView from "../ui/drafts/DraftEntry"
@@ -14,6 +15,7 @@ export default function DraftEntry({
   userId: string
   journeys?: DraftJourney[]
 }) {
+  const { path } = useI18n()
   const [library] = useState(() =>
     createDraftLibrary(draftStorage, recordingApi)
   )
@@ -70,7 +72,7 @@ export default function DraftEntry({
     <DraftEntryView
       count={count}
       error={error}
-      onOpen={() => window.location.assign("/drafts")}
+      onOpen={() => window.location.assign(path("/drafts"))}
     />
   )
 }

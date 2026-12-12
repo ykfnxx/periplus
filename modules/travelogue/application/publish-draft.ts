@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { uploadPhotos } from "./upload-photos"
 import type { DraftPhotoProgress } from "../contracts"
@@ -19,9 +20,9 @@ export async function publishDraft(
   currentJourney?: JourneySnapshot
 ) {
   if (!currentJourney && (await api.account()).userId !== userId)
-    throw new Error("请登录保存这份草稿的账号后再提交。")
+    throw new Error(zh.draftAccountChanged)
   const stored = await storage.get(id)
-  if (!stored || stored.userId !== userId) throw new Error("草稿不存在。")
+  if (!stored || stored.userId !== userId) throw new Error(zh.draftNotFound)
   const draft: LocalDraft = stored
   const account = { draftUserId: userId }
   let savedJourney: JourneySnapshot | undefined
@@ -63,7 +64,7 @@ export async function publishDraft(
         if (cause.code === "REVISION_CONFLICT" && refreshOnConflict)
           return "conflict"
         if (cause.code === "REVISION_CONFLICT")
-          throw new Error("游记已更新。请检查草稿后，再次确认加入最新游记。")
+          throw new Error(zh.draftJourneyChanged)
       }
       throw cause
     }
@@ -170,7 +171,7 @@ export async function publishDraft(
   } else if (draft.photos.length) {
     const journey = await api.get(draft.journey.id)
     const event = journey.events.find((event) => event.id === draft.eventId)
-    if (!event) throw new Error("记录已删除，请为草稿选择其他游记。")
+    if (!event) throw new Error(zh.draftEntryDeleted)
     const assets = new Set(event.photos.map((photo) => photo.assetId))
     draft.pending = {
       expectedRevision: journey.revision,
@@ -206,7 +207,7 @@ export async function publishDraft(
 export function draftError(cause: unknown) {
   return cause instanceof Error
     ? formatShortUploadError(cause)
-    : "草稿操作失败，请重试。"
+    : zh.draftActionFailedTryAgain
 }
 
 export function draftInputError(draft: LocalDraft) {
@@ -219,18 +220,18 @@ export function draftInputError(draft: LocalDraft) {
     !content.location &&
     content.category !== "TRANSIT"
   )
-    return "写下一句话，选几张照片，或添加地点。"
-  if (!content.date) return "请选择事件日期。"
+    return zh.emptyDraft
+  if (!content.date) return zh.chooseAnEntryDate
   if (
     content.category === "TRANSIT" &&
     (!content.transit?.fromName?.trim() || !content.transit.toName?.trim())
   )
-    return "请填写出发地和目的地。"
+    return zh.enterBothOriginAndDestination
   if (
     content.startAt &&
     content.endAt &&
     Date.parse(content.endAt) < Date.parse(content.startAt)
   )
-    return "结束时间不能早于开始时间。"
+    return zh.endTimeCannotPrecedeStartTime
   return null
 }

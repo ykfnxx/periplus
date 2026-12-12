@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useState, type ReactNode } from "react"
 import { ChevronLeft } from "lucide-react"
@@ -58,6 +59,8 @@ export default function EventEditor({
   onPickLocation: () => Promise<void>
   onPickTransitLocation: (which: "from" | "to") => Promise<void>
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const [view, setView] = useState<"edit" | "photos">("edit")
   const [viewDirty, setViewDirty] = useState(false)
   const { ask, confirmation } = useConfirmation()
@@ -75,19 +78,17 @@ export default function EventEditor({
     if (
       (unsaved || saving || pending.length) &&
       !(await ask(
-        pending.length
-          ? "这段记录还有照片尚未保存完成。关闭会放弃未保存输入；已开始的上传会继续，失败后可返回重试。仍然关闭？"
-          : "未保存的文字和照片输入将被放弃。",
+        pending.length ? t("closeWhileUploading") : t("discardEditsWarning"),
         unsaved
           ? {
-              title: "放弃本次修改？",
-              cancelLabel: "继续编辑",
-              confirmLabel: "放弃修改",
+              title: t("discardChanges"),
+              cancelLabel: t("keepEditing"),
+              confirmLabel: t("discard"),
             }
           : {
-              title: "关闭记录？",
-              cancelLabel: "返回记录",
-              confirmLabel: "关闭并继续上传",
+              title: t("closeEntry"),
+              cancelLabel: t("backToEntry"),
+              confirmLabel: t("closeAndKeepUploading"),
             }
       ))
     )
@@ -98,10 +99,10 @@ export default function EventEditor({
   async function switchView(next: typeof view) {
     if (
       viewDirty &&
-      !(await ask("照片的未保存输入将被放弃。", {
-        title: "放弃本次修改？",
-        cancelLabel: "继续编辑",
-        confirmLabel: "放弃修改",
+      !(await ask(t("unsavedPhotoEditsWillBeLost"), {
+        title: t("discardChanges"),
+        cancelLabel: t("keepEditing"),
+        confirmLabel: t("discard"),
       }))
     )
       return
@@ -111,7 +112,7 @@ export default function EventEditor({
 
   return (
     <EditorShell
-      label={entry ? "编辑记录" : "添加记录"}
+      label={entry ? t("editEntry") : t("addEntry")}
       onEscape={() => void attemptClose()}
       confirmation={confirmation}
       header={
@@ -128,7 +129,7 @@ export default function EventEditor({
             }
           >
             {view !== "edit" && <ChevronLeft size={16} />}
-            {view === "edit" ? "取消" : "返回"}
+            {view === "edit" ? t("cancel") : t("back")}
           </Button>
           <div className="flex items-center gap-2">
             {view === "edit" && (
@@ -139,7 +140,7 @@ export default function EventEditor({
                 loading={busy}
                 onClick={() => void onSave()}
               >
-                {pendingSave ? "确认上次保存" : "保存"}
+                {pendingSave ? t("confirmLastSave") : t("save")}
               </Button>
             )}
           </div>
@@ -150,7 +151,7 @@ export default function EventEditor({
         {revisionNotice}
         {error && (
           <p role="alert" className="mb-2 text-sm text-coral">
-            {error}
+            {localizeMessage(error)}
           </p>
         )}
       </div>
@@ -178,11 +179,21 @@ export default function EventEditor({
                 const failed = pending.filter((u) => u.status === "failed")
                 if (uploading)
                   return uploading.phase === "saving"
-                    ? `正在保存照片（共 ${pending.length} 张）…`
-                    : `正在上传照片 ${uploading.progress ?? 0}%${pending.length > 1 ? ` · 共 ${pending.length} 张` : ""}`
+                    ? t("savingPhotoCount", pending.length)
+                    : t(
+                        "uploadingPhotos",
+                        uploading.progress ?? 0,
+                        pending.length > 1
+                          ? t("photosTotal", pending.length)
+                          : ""
+                      )
                 if (failed.length > 0)
-                  return `${failed.length} 张照片上传失败：${failed[0]?.error || "请重试"}`
-                return status
+                  return t(
+                    "photoUploadsFailed",
+                    failed.length,
+                    localizeMessage(failed[0]?.error) || t("tryAgain")
+                  )
+                return localizeMessage(status)
               })()}
             </p>
           )}
@@ -196,7 +207,9 @@ export default function EventEditor({
           })}
         </div>
       ) : (
-        <p className="px-4 pb-6 text-sm text-journal-muted">这段记录已移除。</p>
+        <p className="px-4 pb-6 text-sm text-journal-muted">
+          {t("thisEntryWasRemoved")}
+        </p>
       )}
     </EditorShell>
   )

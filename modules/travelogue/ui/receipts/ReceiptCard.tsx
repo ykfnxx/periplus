@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import type { JourneyEvent } from "@/modules/domain/contracts"
 import { dateLabel } from "@/modules/domain/formatting"
@@ -17,6 +18,8 @@ export function ExpensePills({
   onToggle: (assetId: string) => void
   variant?: "warm" | "transit"
 }) {
+  const { t, locale } = useI18n()
+
   if (!receipts.length) return null
   return (
     <div className="cards-expenses">
@@ -27,7 +30,11 @@ export function ExpensePills({
             key={receipt.assetId}
             type="button"
             aria-expanded={expanded}
-            aria-label={`${expanded ? "收起" : "展开"}${receipt.merchant || "账单"}开销明细`}
+            aria-label={t(
+              "expenseDetails",
+              expanded ? t("collapse") : t("expand"),
+              receipt.merchant || t("receipt")
+            )}
             className={`cards-expense-pill ${variant === "transit" ? "cards-expense-pill--transit" : ""}`}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
@@ -35,7 +42,7 @@ export function ExpensePills({
               onToggle(receipt.assetId)
             }}
           >
-            {receiptTotal(receipt)}
+            {receiptTotal(receipt, locale)}
           </button>
         )
       })}
@@ -52,6 +59,8 @@ export function InlineReceiptBreakdown({
   onOpenDetails: () => void
   variant?: "warm" | "transit"
 }) {
+  const { t, locale } = useI18n()
+
   const transit = variant === "transit"
   const currencyPrefix = receipt.currency ? `${receipt.currency} ` : ""
   return (
@@ -66,26 +75,28 @@ export function InlineReceiptBreakdown({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1 truncate">
-          <span className="font-semibold">{receipt.merchant || "账单"}</span>
+          <span className="font-semibold">
+            {receipt.merchant || t("receipt")}
+          </span>
           {receipt.date && (
             <span
               className={`ml-2 tabular-nums ${
                 transit ? "text-journal-transit-muted" : "text-journal-muted"
               }`}
             >
-              {dateLabel(receipt.date)}
+              {dateLabel(receipt.date, locale)}
             </span>
           )}
         </div>
         <button
           type="button"
-          aria-label={`查看${receipt.merchant || "这条记录"}的账单详情`}
+          aria-label={t("viewReceiptFor", receipt.merchant || t("thisEntry"))}
           className={`shrink-0 rounded-lg px-2 py-0.5 font-medium underline-offset-2 hover:underline ${
             transit ? "text-journal-transit-accent" : "text-journal-amber"
           }`}
           onClick={onOpenDetails}
         >
-          原单与编辑
+          {t("originalAndEdits")}
         </button>
       </div>
       {receipt.items.length > 0 && (
@@ -128,16 +139,18 @@ export default function ReceiptCard({
   total: string
   onOpen: () => void
 }) {
+  const { t } = useI18n()
+
   return (
     <button
       type="button"
-      aria-label={`查看${merchant || "账单"}的账单详情`}
+      aria-label={t("viewReceiptFor", merchant || t("receipt"))}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={onOpen}
       className="cards-expense-pill"
-      title={[merchant || "账单", date].filter(Boolean).join(" · ")}
+      title={[merchant || t("receipt"), date].filter(Boolean).join(" · ")}
     >
-      {total || "金额待补"}
+      {total || t("amountTbd")}
     </button>
   )
 }

@@ -1,3 +1,7 @@
+"use client"
+import { useI18n } from "@/lib/i18n/react"
+import LanguageSwitch from "@/lib/i18n/LanguageSwitch"
+
 import { Fragment } from "react"
 import { cn } from "@/components/kumo/utils/cn"
 import {
@@ -10,7 +14,8 @@ import {
   TrainFront,
 } from "lucide-react"
 import type { SharedJourney } from "@/modules/domain/contracts/sharing"
-import { eventCategoryLabels } from "@/modules/domain/formatting"
+import { sharedTransit, sharedTime } from "@/modules/domain/shared-formatting"
+import { categoryLabels } from "@/modules/domain/formatting"
 import { dateLabel } from "@/modules/domain/formatting"
 import EventWeather from "../events/EventWeather"
 import ShareGallery, {
@@ -29,6 +34,8 @@ export default function SharedJourneyDocument({
   photoUrls: Record<string, string>
   preview?: boolean
 }) {
+  const { t, locale } = useI18n()
+
   const photos: ShareGalleryPhoto[] = document.events.flatMap((event) =>
     event.photos.map((photo) => ({
       id: `${event.id}:${photo.assetId}`,
@@ -37,7 +44,7 @@ export default function SharedJourneyDocument({
       author: photo.author,
       alt:
         photo.caption ||
-        `${event.title || eventCategoryLabels[event.category]}的照片`,
+        t("eventPhoto", event.title || categoryLabels(locale)[event.category]),
     }))
   )
   const indices = new Map(photos.map((photo, index) => [photo.id, index]))
@@ -62,7 +69,8 @@ export default function SharedJourneyDocument({
           <figcaption className="share-photo-credit">
             {photo.caption && <span>{photo.caption}</span>}
             <span>
-              <ImageIcon size={14} aria-hidden="true" /> 照片 · {photo.author}
+              <ImageIcon size={14} aria-hidden="true" /> {t("photoCredit")}{" "}
+              {photo.author}
             </span>
           </figcaption>
         )}
@@ -73,13 +81,13 @@ export default function SharedJourneyDocument({
     <ShareGallery photos={photos}>
       <article
         className={cn("share-doc", preview && "share-preview")}
-        aria-label={`${document.title} 分享长页`}
+        aria-label={t("journal", document.title)}
       >
         <header className="share-brand-row">
           <span className="share-brand">Periplus</span>
           <span>
-            {document.authors.join("、")}
-            {document.authors.length ? "的游记" : ""}
+            {document.authors.join(locale === "en" ? ", " : "、")}
+            {document.authors.length ? t("journalSuffix") : ""}
           </span>
         </header>
         <div className="share-opening" id="journey-heading">
@@ -101,7 +109,11 @@ export default function SharedJourneyDocument({
               {document.events[0] && (
                 <span>
                   <CalendarDays size={16} aria-hidden="true" />
-                  {document.events[0].date.slice(0, 7).replace("-", "年")}月
+                  {new Intl.DateTimeFormat(locale, {
+                    month: locale === "en" ? "long" : "2-digit",
+                    year: "numeric",
+                    timeZone: "UTC",
+                  }).format(new Date(document.events[0].date + "T00:00:00Z"))}
                 </span>
               )}
               {!!document.cities.length && (
@@ -110,34 +122,37 @@ export default function SharedJourneyDocument({
                   {document.cities.join(" · ")}
                 </span>
               )}
-              <span>记录 · {document.authors.join("、")}</span>
+              <span>
+                {t("by")} {document.authors.join(locale === "en" ? ", " : "、")}
+              </span>
             </div>
           </div>
         </div>
         {!!days.size && (
-          <nav className="share-days" aria-label="按日期跳转">
+          <nav className="share-days" aria-label={t("jumpToDate")}>
             <div>
               {[...days].map(([date, first]) => (
                 <a key={date} href={`#day-${first}`}>
-                  {dateLabel(date)}
+                  {dateLabel(date, locale)}
                 </a>
               ))}
             </div>
-            <a href="#journey-heading" aria-label="回到页首">
+            <a href="#journey-heading" aria-label={t("backToTop")}>
               <ChevronUp size={18} />
             </a>
           </nav>
         )}
         <div className="share-story">
           {document.events.map((event, position) => {
-            const transport = event.transit
+            const transport =
+              event.transit && sharedTransit(event.transit, locale)
             return (
               <Fragment key={event.id}>
                 {document.events[position - 1]?.date !== event.date && (
                   <h2 className="share-day-heading" id={`day-${event.id}`}>
-                    {dateLabel(event.date)}
+                    {dateLabel(event.date, locale)}
                     <span>
-                      {new Intl.DateTimeFormat("zh-CN", {
+                      {new Intl.DateTimeFormat(locale, {
                         weekday: "long",
                         timeZone: "UTC",
                       }).format(new Date(`${event.date}T00:00:00Z`))}
@@ -147,7 +162,12 @@ export default function SharedJourneyDocument({
                 {transport ? (
                   <article
                     className="share-event share-transit"
-                    aria-label={`${transport.mode}：${transport.fromName}到${transport.toName}`}
+                    aria-label={t(
+                      "transitRoute",
+                      transport.mode,
+                      transport.fromName,
+                      transport.toName
+                    )}
                   >
                     <div className="share-transit-main">
                       <div>
@@ -186,11 +206,13 @@ export default function SharedJourneyDocument({
                     {event.body && <p className="share-body">{event.body}</p>}
                     {!!event.costs.length && (
                       <div className="share-cost">
-                        <span>花费</span>
+                        <span>{t("expenses")}</span>
                         <strong>{event.costs.join(" · ")}</strong>
                       </div>
                     )}
-                    <p className="share-source">记录 · {event.author}</p>
+                    <p className="share-source">
+                      {t("by")} {event.author}
+                    </p>
                   </article>
                 ) : (
                   <article
@@ -213,7 +235,7 @@ export default function SharedJourneyDocument({
                     )}
                     <div className="share-event-reading">
                       <h3>
-                        {event.title || eventCategoryLabels[event.category]}
+                        {event.title || categoryLabels(locale)[event.category]}
                       </h3>
                       <div className="share-event-meta">
                         {event.location && (
@@ -225,7 +247,7 @@ export default function SharedJourneyDocument({
                         {event.timeLabel && (
                           <span>
                             <Clock3 size={15} aria-hidden="true" />
-                            {event.timeLabel}
+                            {sharedTime(event.timeLabel, locale)}
                           </span>
                         )}
                         <EventWeather weather={event.weather} />
@@ -233,11 +255,13 @@ export default function SharedJourneyDocument({
                       {event.body && <p className="share-body">{event.body}</p>}
                       {!!event.costs.length && (
                         <div className="share-cost">
-                          <span>花费</span>
+                          <span>{t("expenses")}</span>
                           <strong>{event.costs.join(" · ")}</strong>
                         </div>
                       )}
-                      <p className="share-source">记录 · {event.author}</p>
+                      <p className="share-source">
+                        {t("by")} {event.author}
+                      </p>
                     </div>
                   </article>
                 )}
@@ -247,10 +271,10 @@ export default function SharedJourneyDocument({
         </div>
         <footer className="share-footer">
           <div>
-            记录 · {document.authors.join("、")}
+            {t("by")} {document.authors.join(locale === "en" ? ", " : "、")}
             {weather && (
               <p>
-                天气数据：
+                {t("weatherBy")}{" "}
                 <a
                   href="https://open-meteo.com/"
                   target="_blank"
@@ -272,8 +296,9 @@ export default function SharedJourneyDocument({
           <div>
             Periplus
             <br />
-            旅程里的片刻
+            {t("momentsOnTheRoad")}
           </div>
+          {!preview && <LanguageSwitch />}
         </footer>
       </article>
     </ShareGallery>

@@ -14,8 +14,8 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   const password = `ci-${randomUUID()}`
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
-  // Keep sequential viewport runs outside the production sign-up rate window.
-  if (isMobile) await page.waitForTimeout(11_000)
+  // The preceding bilingual flows also register accounts in this rate window.
+  await page.waitForTimeout(11_000)
   const ready = await page.request.get("/api/health")
   expect(ready.status()).toBe(200)
   expect((await ready.json()).status).toBe("ready")
@@ -45,7 +45,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   await test.step("the signed-in layout matches the viewport before hydration", async () => {
     await page.getByRole("button", { name: "账号设置", exact: true }).click()
     await page.getByRole("button", { name: "退出登录", exact: true }).click()
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(/\/zh$/)
     await page.goto("/login")
     await page.getByLabel("邮箱", { exact: true }).fill(email)
     await page.getByLabel("密码", { exact: true }).fill(password)
@@ -55,6 +55,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
 
     const viewport = page.viewportSize()!
     const firstRender = await browser.newContext({
+      locale: "zh-CN",
       baseURL,
       viewport,
       isMobile,
@@ -136,7 +137,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
     photos: event.photos,
   })
 
-  const friend = await browser.newContext({ baseURL })
+  const friend = await browser.newContext({ baseURL, locale: "zh-CN" })
   try {
     const invite = await page.request.post(
       `/api/journeys/${journeyId}/invitations`,
@@ -236,7 +237,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
     "2 条记录"
   )
   await page.getByRole("button", { name: "CI 真实记录", exact: true }).click()
-  await expect(page).toHaveURL(`/journeys/${journeyId}`)
+  await expect(page).toHaveURL(`/zh/journeys/${journeyId}`)
   await expect(page.locator("[data-record-id]")).toHaveCount(2)
   await page.getByRole("button", { name: "添加记录", exact: true }).click()
   const thirdForm = page.locator(".journal-composer")
@@ -261,7 +262,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   )
   expect(atlasRequests).toHaveLength(0)
   await page.goForward()
-  await expect(page).toHaveURL(`/journeys/${journeyId}`)
+  await expect(page).toHaveURL(`/zh/journeys/${journeyId}`)
   await expect(page.locator("[data-record-id]")).toHaveCount(3)
   await expect(
     page.locator('[data-record-id][aria-label="历史导航保留"]')
@@ -293,7 +294,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
     "4 条记录"
   )
   await page.goBack()
-  await expect(page).toHaveURL(`/journeys/${journeyId}`)
+  await expect(page).toHaveURL(`/zh/journeys/${journeyId}`)
   await expect(page.locator("[data-record-id]")).toHaveCount(4)
   await expect(
     page.locator('[data-record-id][aria-label="独立写入同步"]')
@@ -346,7 +347,7 @@ test("normal accounts save photos, reopen content and collaborate without sharin
   expect(beforeSignOut.draft[0]).toBeGreaterThan(0)
   await page.getByRole("button", { name: "账号设置", exact: true }).click()
   await page.getByRole("button", { name: "退出登录", exact: true }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/zh$/)
   expect(await cacheCounts()).toEqual({
     read: [0, 0, 0, 0],
     draft: beforeSignOut.draft,

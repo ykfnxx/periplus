@@ -1,3 +1,4 @@
+import { requestLocale } from "@/lib/i18n/request"
 import {
   requireCurrentUser,
   type AuthContext,
@@ -68,7 +69,8 @@ export async function planningMessageResponse(
           abort.signal,
           emit,
           model,
-          optionAdoption
+          optionAdoption,
+          requestLocale(request)
         )
         if (result.error) emit({ type: "error", ...result.error })
         else

@@ -1,3 +1,4 @@
+import { requestLocale } from "@/lib/i18n/request"
 import { NextRequest } from "next/server"
 import { assertCacheAccount, recordingResponse } from "@/modules/server/http"
 import {
@@ -15,6 +16,10 @@ export function GET(request?: Request) {
 export function POST(request: NextRequest) {
   return recordingResponse(async (context) => {
     assertCacheAccount(request, context)
-    return createRecordingJourney(context, await request.json())
+    return createRecordingJourney(
+      context,
+      await request.json(),
+      requestLocale(request)
+    )
   }, 201)
 }

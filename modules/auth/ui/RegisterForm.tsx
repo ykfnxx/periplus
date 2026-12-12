@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import PasswordField from "./PasswordField"
 import type { FormEvent } from "react"
 import { Button } from "@/components/kumo/components/button/button"
@@ -32,15 +34,17 @@ export default function RegisterForm({
   name: string
   setName: (value: string) => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {cowrite ? (
         <p className="rounded-lg bg-journal-paper-soft p-3 text-sm">
-          凭此共写邀请可直接注册，注册后即可加入旅程。
+          {t("joinRegisterHint")}
         </p>
       ) : (
         <Input
-          label="邀请码"
+          label={t("inviteCode")}
           required
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value)}
@@ -51,14 +55,14 @@ export default function RegisterForm({
         />
       )}
       <Input
-        label="名称"
+        label={t("name")}
         value={name}
         onChange={(event) => setName(event.target.value)}
         required
         autoComplete="name"
       />
       <Input
-        label="邮箱"
+        label={t("email")}
         type="email"
         value={email}
         onChange={(event) => setEmail(event.target.value)}
@@ -72,7 +76,7 @@ export default function RegisterForm({
       />
       {error && (
         <p role="alert" className="text-sm text-coral">
-          {error}
+          {localizeMessage(error)}
         </p>
       )}
       <Button
@@ -81,12 +85,12 @@ export default function RegisterForm({
         type="submit"
         loading={isSubmitting}
       >
-        完成注册
+        {t("createAccount")}
       </Button>
       <p className="flex items-center justify-center text-sm text-walnut">
-        已有账号？
+        {t("alreadyRegistered")}{" "}
         <Button type="button" variant="ghost" onClick={onSwitchToLogin}>
-          登录
+          {t("signIn")}
         </Button>
       </p>
     </form>
