@@ -1,69 +1,10 @@
-"use client"
 import { useI18n } from "@/lib/i18n/react"
-
 import Image from "next/image"
-import { useState } from "react"
 import Link from "next/link"
 
 export default function HeroScroll() {
   const { t, path } = useI18n()
-  const HERO_STOPS = [
-    {
-      label: t("westLake"),
-      left: "15%",
-      top: "86.8%",
-      date: t("bridgeDate"),
-      coord: "30.251°N 120.145°E",
-      title: t("rainAtBrokenBridge"),
-      note: t("bridgeStory"),
-      width: 960,
-      height: 536,
-      img: "/ink/spot-westlake.webp",
-      alt: t("bridgeAlt"),
-    },
-    {
-      label: t("fuchunRiver"),
-      left: "53.8%",
-      top: "71.8%",
-      date: t("ferryDate"),
-      coord: "29.793°N 119.687°E",
-      title: t("fuchunFerry"),
-      note: t("ferryStory"),
-      width: 896,
-      height: 1200,
-      img: "/ink/ink-auth-vertical.webp",
-      alt: t("ferryAlt"),
-    },
-    {
-      label: t("longjing"),
-      left: "80.3%",
-      top: "46.8%",
-      date: t("teaDate"),
-      coord: "29.812°N 119.642°E",
-      title: t("teaInTheHills"),
-      note: t("teaStory"),
-      width: 720,
-      height: 538,
-      img: "/ink/spot-teahouse.webp",
-      alt: t("teaAlt"),
-    },
-    {
-      label: t("shixinPeak"),
-      left: "91.8%",
-      top: "29.1%",
-      date: t("pinesDate"),
-      coord: "30.135°N 118.174°E",
-      title: t("pinesOnShixinPeak"),
-      note: t("pinesStory"),
-      width: 1376,
-      height: 768,
-      img: "/ink/ink-hero-scroll.webp",
-      alt: t("pinesAlt"),
-    },
-  ]
 
-  const [selected, setSelected] = useState(0)
-  const stop = HERO_STOPS[selected]!
   return (
     <section className="hero-scroll" aria-label={t("travelJournal")}>
       <div className="hero-art-layer" aria-hidden="true">
@@ -73,8 +14,8 @@ export default function HeroScroll() {
           alt=""
           preload
           className="hero-ink-plate"
-          width="1376"
-          height="768"
+          width={1376}
+          height={768}
         />
       </div>
 
@@ -110,10 +51,7 @@ export default function HeroScroll() {
           </div>
         </div>
 
-        <div
-          className="hero-route-stage"
-          aria-label={t("interactiveInkRoutePreview")}
-        >
+        <div className="hero-route-stage" aria-label={t("inkRoutePreview")}>
           <svg
             className="hero-route-svg"
             viewBox="0 0 640 440"
@@ -151,74 +89,63 @@ export default function HeroScroll() {
               strokeDasharray="2 6"
               opacity="0.55"
             />
-
             <path
-              className="route-stroke-under"
-              d="M 96 382 C 192 366, 268 338, 344 316 C 418 294, 466 244, 514 206 C 546 180, 568 156, 588 128"
+              className="route-stroke-recorded"
+              d="M 96 382 C 192 366, 268 338, 344 316 C 418 294, 466 244, 514 206"
               stroke="var(--color-journal-accent)"
-              strokeWidth="1.75"
+              strokeWidth="1.85"
               strokeLinecap="round"
             />
             <path
-              className="route-stroke-dash"
-              d="M 96 382 C 192 366, 268 338, 344 316 C 418 294, 466 244, 514 206 C 546 180, 568 156, 588 128"
+              d="M 514 206 C 546 180, 568 156, 588 128"
               stroke="var(--color-journal-accent)"
               strokeWidth="1.75"
               strokeLinecap="round"
-              strokeDasharray="4 7"
-              opacity="0.35"
+              strokeDasharray="4 6"
+              opacity="0.55"
             />
           </svg>
 
-          <div className="hero-waypoint-list">
-            {HERO_STOPS.map((point, i) => (
-              <button
-                key={point.title}
-                type="button"
-                className={
-                  i === selected ? "hero-waypoint is-active" : "hero-waypoint"
-                }
-                style={{ left: point.left, top: point.top }}
-                aria-pressed={i === selected}
-                onClick={() => setSelected(i)}
-                onFocus={() => setSelected(i)}
-                onMouseEnter={() => setSelected(i)}
-              >
-                <span className="waypoint-dot" />
-                <span className="waypoint-name">{point.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <article
-            id="hero-vignette"
-            className="hero-vignette"
-            aria-live="polite"
+          <span
+            className="hero-mark is-origin"
+            style={{ left: "15%", top: "86.8%" }}
           >
+            <span className="hero-mark-dot" />
+            <span>{t("westLake")}</span>
+          </span>
+          <span className="hero-mark" style={{ left: "53.8%", top: "71.8%" }}>
+            <span className="hero-mark-dot" />
+            <span>{t("fuchunRiver")}</span>
+          </span>
+          <span className="hero-mark" style={{ left: "80.3%", top: "46.8%" }}>
+            <span className="hero-mark-dot" />
+            <span>{t("longjing")}</span>
+          </span>
+          <span
+            className="hero-mark is-planned"
+            style={{ left: "91.8%", top: "29.1%" }}
+          >
+            <span className="hero-mark-dot" />
+            <span>{t("shixinPeak")}</span>
+          </span>
+
+          <article className="hero-vignette">
             <div className="hero-vignette-media">
               <Image
                 unoptimized
-                width={stop.width}
-                height={stop.height}
-                src={stop.img}
-                alt={stop.alt}
+                src="/ink/spot-westlake.webp"
+                alt={t("bridgeAlt")}
+                width={960}
+                height={536}
               />
             </div>
             <div className="hero-vignette-body">
-              <div className="hero-vignette-meta">
-                <span id="hero-vignette-date" className="tabular">
-                  {stop.date}
-                </span>
-                <span id="hero-vignette-coord" className="tabular">
-                  {stop.coord}
-                </span>
+              <div className="hero-vignette-meta tabular">
+                <span>{t("bridgeDate")}</span>
+                <span>30.251°N 120.145°E</span>
               </div>
-              <h2 id="hero-vignette-title" className="hero-vignette-title">
-                {stop.title}
-              </h2>
-              <p id="hero-vignette-note" className="hero-vignette-note">
-                {stop.note}
-              </p>
+              <h2 className="hero-vignette-title">{t("rainAtBrokenBridge")}</h2>
+              <p className="hero-vignette-note">{t("bridgeStory")}</p>
             </div>
           </article>
         </div>
