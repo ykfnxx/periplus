@@ -30,7 +30,7 @@ const scenes = {
   首页: InkLanding,
   登录: LoginForm,
   注册: RegisterForm,
-  Agent密钥: AgentKeyManager,
+  外部Agent: AgentKeyManager,
 }
 export default function PreviewGallery() {
   const [scene, setScene] = useState<keyof typeof scenes>("事件编辑")

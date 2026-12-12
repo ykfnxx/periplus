@@ -376,10 +376,10 @@ export default function JourneyLibrary({
                       {!developerMode && (
                         <Link
                           href={path("/settings/agents")}
-                          className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-journal-chip focus-visible:outline-journal-accent"
+                          className="flex min-h-11 items-center gap-2.5 px-3 text-sm font-medium hover:text-journal-accent focus-visible:outline-journal-accent"
                         >
                           <KeyRound size={16} />
-                          {t("agentKeys")}
+                          {t("externalAgents")}
                         </Link>
                       )}
                       <Button

@@ -7,18 +7,13 @@ async function request(path: string, init: RequestInit) {
   return result
 }
 
-function post(path: string, body: object) {
-  return request(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  })
-}
-
 export const agentAccessApi: AgentAccessApi = {
   list: (signal) => request("", { signal, cache: "no-store" }),
-  create: (input) => post("", input),
-  rotate: (id, expiresInDays) =>
-    post(`/${encodeURIComponent(id)}/rotate`, { expiresInDays }),
+  create: (input) =>
+    request("", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    }),
   revoke: (id) => request(`/${encodeURIComponent(id)}`, { method: "DELETE" }),
 }

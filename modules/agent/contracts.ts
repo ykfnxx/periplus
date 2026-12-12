@@ -50,3 +50,5 @@ export interface IssuedAgentKey {
   key: AgentKey
   apiKey: string
 }
+
+export type AgentKeyDialog = "create" | { id: string; secret?: string } | null
