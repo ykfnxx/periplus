@@ -1,15 +1,17 @@
 "use client"
 import { useI18n } from "@/lib/i18n/react"
 import LanguageSwitch from "@/lib/i18n/LanguageSwitch"
-
-import BrandMark from "./BrandMark"
 import Image from "next/image"
 import Link from "next/link"
 import "@/styles/ink-base.css"
 import "@/styles/ink-landing.css"
+import BrandMark from "./BrandMark"
 import HeroScroll from "./landing/HeroScroll"
+import PlanningShowcase from "./landing/PlanningShowcase"
 import JourneyShowcase from "./landing/JourneyShowcase"
+import AgentSchematic from "./landing/AgentSchematic"
 import FeatureLedger from "./landing/FeatureLedger"
+
 export default function InkLanding() {
   const { t, locale, path } = useI18n()
 
@@ -34,7 +36,9 @@ export default function InkLanding() {
       </header>
       <main id="top">
         <HeroScroll />
+        <PlanningShowcase />
         <JourneyShowcase />
+        <AgentSchematic />
         <FeatureLedger />
         <section
           className="colophon-section"
@@ -46,8 +50,8 @@ export default function InkLanding() {
               src="/ink/ink-footer-boat.webp"
               alt=""
               className="colophon-ink-plate"
-              width="1376"
-              height="768"
+              width={1376}
+              height={768}
             />
           </div>
 
