@@ -93,7 +93,8 @@ it("confirms key revocation without fetching from the component", async () => {
       now={0}
       mcpUrl="https://example.test/api/mcp"
       dialog={null}
-      issued={null}
+      paused={false}
+      onResume={vi.fn()}
       busy={false}
       error=""
       onOpen={vi.fn()}
@@ -101,9 +102,9 @@ it("confirms key revocation without fetching from the component", async () => {
       onRevoke={revoke}
     />
   )
-  fireEvent.click(screen.getByRole("button", { name: "撤销" }))
+  fireEvent.click(screen.getByRole("button", { name: "删除" }))
   expect(revoke).not.toHaveBeenCalled()
-  fireEvent.click(await screen.findByRole("button", { name: "确认撤销" }))
+  fireEvent.click(await screen.findByRole("button", { name: "确认删除" }))
   await Promise.resolve()
   expect(revoke).toHaveBeenCalledWith("g1")
 })

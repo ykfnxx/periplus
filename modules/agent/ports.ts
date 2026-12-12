@@ -45,9 +45,5 @@ export interface PlanningApi {
 export interface AgentAccessApi {
   list(signal: AbortSignal): Promise<{ keys: AgentKey[]; mcpUrl: string }>
   create(input: AgentKeyInput): Promise<IssuedAgentKey>
-  rotate(
-    id: string,
-    expiresInDays: AgentKeyInput["expiresInDays"]
-  ): Promise<IssuedAgentKey>
   revoke(id: string): Promise<void>
 }

@@ -1,164 +1,44 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
-import type { MessageKey } from "@/lib/i18n/messages/zh-CN"
 
+import { useI18n } from "@/lib/i18n/react"
 import { useState } from "react"
-import { Check, Copy } from "lucide-react"
+import type { MessageKey } from "@/lib/i18n/messages/zh-CN"
+import { LockKeyhole } from "lucide-react"
 import { Modal } from "@/components/ui/Modal"
 import { Button } from "@/components/kumo/components/button/button"
 import { Input } from "@/components/kumo/components/input/input"
-import {
-  AGENT_SCOPES,
-  type AgentScope,
-  type AgentKey,
-  type AgentKeyInput,
-  type IssuedAgentKey,
-} from "../contracts"
+import { AGENT_SCOPES, type AgentScope, type AgentKeyInput } from "../contracts"
 
-export const scopeLabels: Record<AgentScope, MessageKey> = {
+export const modalLayout =
+  "flex flex-col overflow-hidden! max-w-none! sm:w-[540px]! top-auto! sm:top-1/2! bottom-0 sm:bottom-auto! translate-y-0 sm:-translate-y-1/2 max-h-[90dvh] sm:max-h-[calc(100dvh-32px)] max-sm:rounded-b-none! max-sm:before:absolute max-sm:before:top-2 max-sm:before:left-1/2 max-sm:before:h-1 max-sm:before:w-9 max-sm:before:-translate-x-1/2 max-sm:before:rounded-full max-sm:before:bg-journal-canvas-line max-sm:pb-[max(16px,env(safe-area-inset-bottom))]! [&>h2]:truncate [&>h2]:shrink-0 [&>h2]:border-b [&>h2]:border-journal-line [&>h2]:pb-4 [&>h2]:mb-0!"
+
+const scopeLabels: Record<AgentScope, MessageKey> = {
   "journey:read": "readPermission",
   "journey:write": "editEntries",
   "photos:upload": "uploadPhotos",
   "journey:create": "newJourney",
 }
-
-export function CopyButton({ label, value }: { label: string; value: string }) {
-  const { t } = useI18n()
-
-  const [notice, setNotice] = useState("")
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      className="min-h-10 text-sm! shrink-0"
-      aria-live="polite"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value)
-          setNotice(t("copied"))
-        } catch {
-          setNotice(t("copyManually"))
-        }
-        setTimeout(() => setNotice(""), 2000)
-      }}
-    >
-      {notice === t("copied") ? <Check size={15} /> : <Copy size={15} />}
-      {notice || label}
-    </Button>
-  )
-}
-
-function Connection({
-  issued,
-  current,
-  mcpUrl,
-  close,
-}: {
-  issued: IssuedAgentKey
-  current?: AgentKey
-  mcpUrl: string
-  close: () => void
-}) {
-  const { t } = useI18n()
-
-  const [cli, setCli] = useState(false)
-  const { apiKey } = issued
-  const origin = new URL(mcpUrl).origin
-  const snippet = cli
-    ? `export PERIPLUS_AGENT_KEY="${apiKey}"\nnode scripts/agent-client.mjs whoami --origin "${origin}"\nnode scripts/agent-client.mjs call --origin "${origin}" --name tools/list`
-    : JSON.stringify(
-        {
-          mcpServers: {
-            periplus: {
-              type: "http",
-              url: mcpUrl,
-              headers: { Authorization: "Bearer " + apiKey },
-            },
-          },
-        },
-        null,
-        2
-      )
-  return (
-    <>
-      <div className="gap-2 flex flex-wrap justify-between">
-        <strong className="text-journal-accent">{t("saveKeyNow")}</strong>
-        <span
-          role="status"
-          className={current?.lastUsedAt ? "text-olive" : "text-journal-muted"}
-        >
-          {!current || current.revokedAt
-            ? t("inactive")
-            : current.lastUsedAt
-              ? t("connected")
-              : t("waitingForFirstConnection")}
-        </span>
-      </div>
-      <div className="my-4 gap-1 rounded-lg p-3 flex items-center bg-journal-chip">
-        <code
-          aria-label={t("agentKeys")}
-          className="min-w-0 text-sm flex-1 break-all select-all"
-        >
-          {apiKey}
-        </code>
-        <CopyButton label={t("copyKey")} value={apiKey} />
-      </div>
-      <div className="gap-1 flex flex-wrap items-center">
-        {["MCP JSON", t("environmentCli")].map((label, index) => (
-          <Button
-            key={label}
-            type="button"
-            variant={cli === !!index ? "primary" : "ghost"}
-            aria-pressed={cli === !!index}
-            className="min-h-10 px-2! text-sm!"
-            onClick={() => setCli(!!index)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <pre className="my-3 rounded-lg p-3 text-xs leading-5 max-h-[min(15rem,32dvh)] overflow-y-auto border border-journal-line bg-journal-canvas break-all whitespace-pre-wrap select-all">
-        {snippet}
-      </pre>
-      <div className="flex items-center justify-between">
-        <CopyButton
-          key={String(cli)}
-          label={t("copySnippet")}
-          value={snippet}
-        />
-        <Button variant="primary" className="min-h-10" onClick={close}>
-          {t("done")}
-        </Button>
-      </div>
-    </>
-  )
-}
+const presets = [
+  ["fullAccess", AGENT_SCOPES],
+  ["readWrite", ["journey:read", "journey:write"]],
+  ["readOnly", ["journey:read"]],
+] as const
 
 export default function CreateAgentKeyModal({
-  original,
-  issued,
-  current,
-  mcpUrl,
   busy,
   error,
   onSubmit,
   onClose,
 }: {
-  original: AgentKey | null
-  issued: IssuedAgentKey | null
-  current?: AgentKey
-  mcpUrl: string
   busy: boolean
   error: string
   onSubmit: (input: AgentKeyInput) => void
   onClose: () => void
 }) {
-  const { t, localizeMessage } = useI18n()
-
-  const [name, setName] = useState(original?.name || "")
-  const [scopes, setScopes] = useState<AgentScope[]>(
-    original?.scopes ?? [...AGENT_SCOPES]
-  )
+  const { t } = useI18n()
+  const [name, setName] = useState("")
+  const [custom, setCustom] = useState(false)
+  const [scopes, setScopes] = useState<AgentScope[]>([...AGENT_SCOPES])
   const [expiresInDays, setExpiry] =
     useState<AgentKeyInput["expiresInDays"]>(90)
   const needsRead =
@@ -174,125 +54,145 @@ export default function CreateAgentKeyModal({
   }
   return (
     <Modal
-      title={
-        issued
-          ? issued.key.name
-          : original
-            ? t("rotateKey")
-            : t("createAgentKey")
-      }
-      className="w-[min(520px,calc(100vw-24px))] max-w-none! [overflow-wrap:anywhere]"
+      title={t("createKey")}
+      className={modalLayout}
       beforeClose={() => !busy}
       onClose={onClose}
     >
       {(close) => (
-        <>
+        <form
+          className="min-h-0 flex flex-col"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onSubmit({ name: name.trim(), scopes, expiresInDays })
+          }}
+        >
+          <div className="-mx-1 px-1 overflow-y-auto">
+            <label className="py-4 block border-b border-journal-line">
+              {t("name")}
+              <Input
+                aria-label={t("name")}
+                className="mt-2 w-full"
+                autoFocus
+                maxLength={100}
+                required
+                value={name}
+                placeholder={t("agentNameExample")}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <fieldset
+              className="py-2 border-b border-journal-line"
+              aria-label={t("keyPresets")}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[13px]">
+                  {t("permissions")}
+                </span>
+                <button
+                  type="button"
+                  aria-expanded={custom}
+                  className="min-h-10 text-[13px] text-journal-muted hover:text-journal-accent"
+                  onClick={() => setCustom(!custom)}
+                >
+                  {custom ? t("hideScopes") : t("customizeScopes")}
+                </button>
+              </div>
+              <div className="gap-x-4 sm:gap-x-6 flex flex-wrap">
+                {presets.map(([label, values]) => (
+                  <label
+                    key={t(label)}
+                    className="min-h-10 gap-1.5 flex items-center"
+                  >
+                    <input
+                      className="size-4 accent-action"
+                      type="radio"
+                      name="scopes"
+                      checked={
+                        values.length === scopes.length &&
+                        values.every((s) => scopes.includes(s))
+                      }
+                      onChange={() => setScopes([...values])}
+                    />
+                    {t(label)}
+                  </label>
+                ))}
+              </div>
+              {custom && (
+                <div className="pt-1 grid grid-cols-2 border-t border-journal-line">
+                  {AGENT_SCOPES.map((scope) => {
+                    const locked = scope === "journey:read" && needsRead
+                    return (
+                      <label
+                        key={scope}
+                        className="min-h-10 gap-2 flex items-center"
+                      >
+                        <input
+                          className="size-4 accent-action"
+                          type="checkbox"
+                          checked={scopes.includes(scope)}
+                          disabled={locked}
+                          onChange={() => toggle(scope)}
+                        />
+                        {t(scopeLabels[scope])}
+                        {locked && (
+                          <LockKeyhole
+                            size={13}
+                            className="text-journal-muted"
+                          />
+                        )}
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </fieldset>
+            <fieldset className="mt-4 mb-3">
+              <legend className="mb-1">{t("expiresIn")}</legend>
+              <div className="gap-x-5 sm:gap-x-6 flex flex-wrap">
+                {([30, 90, null] as const).map((days) => (
+                  <label
+                    key={String(days)}
+                    className="min-h-10 gap-1.5 flex items-center"
+                  >
+                    <input
+                      type="radio"
+                      className="size-4 accent-action"
+                      name="expiry"
+                      checked={expiresInDays === days}
+                      onChange={() => setExpiry(days)}
+                    />
+                    {days ? t("days", days) : t("never")}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
           {error && (
             <p role="alert" className="mb-3 text-coral">
-              {localizeMessage(error)}
+              {error}
             </p>
           )}
-          {issued ? (
-            <Connection
-              issued={issued}
-              current={current}
-              mcpUrl={mcpUrl}
-              close={close}
-            />
-          ) : (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                onSubmit({ name: name.trim(), scopes, expiresInDays })
-              }}
-              className="space-y-5"
+          <div className="gap-2 pt-4 flex shrink-0 justify-end border-t border-journal-line">
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-10"
+              disabled={busy}
+              onClick={close}
             >
-              {original ? (
-                <p className="break-all">{t("rotateWarning", original.name)}</p>
-              ) : (
-                <>
-                  <label className="block">
-                    {t("name")}{" "}
-                    <Input
-                      className="mt-2 w-full"
-                      autoFocus
-                      maxLength={100}
-                      required
-                      value={name}
-                      placeholder={t("agentNameExample")}
-                      onChange={(event) => setName(event.target.value)}
-                    />
-                  </label>
-                  <fieldset>
-                    <legend>{t("permissionsForAllJourneys")}</legend>
-                    <div className="mt-2 gap-x-2 sm:grid-cols-2 grid grid-cols-1">
-                      {AGENT_SCOPES.map((scope) => (
-                        <label
-                          key={scope}
-                          className="min-h-10 gap-2 flex items-center"
-                        >
-                          <input
-                            className="size-4 accent-journal-accent"
-                            type="checkbox"
-                            checked={scopes.includes(scope)}
-                            disabled={needsRead && scope === "journey:read"}
-                            onChange={() => toggle(scope)}
-                          />
-                          {t(scopeLabels[scope])}
-                        </label>
-                      ))}
-                    </div>
-                    {needsRead && (
-                      <p className="mt-1 text-xs text-journal-muted">
-                        {t("readRequired")}
-                      </p>
-                    )}
-                  </fieldset>
-                </>
-              )}
-              <fieldset>
-                <legend>{t("expiresIn")}</legend>
-                <div className="mt-2 gap-1.5 flex flex-wrap">
-                  {([30, 90, null] as const).map((days) => (
-                    <Button
-                      type="button"
-                      className="min-h-10 flex-1 justify-center! whitespace-nowrap max-sm:px-2!"
-                      key={String(days)}
-                      aria-pressed={expiresInDays === days}
-                      variant={expiresInDays === days ? "primary" : "secondary"}
-                      onClick={() => setExpiry(days)}
-                    >
-                      {days ? t("days", days) : t("never")}
-                    </Button>
-                  ))}
-                </div>
-              </fieldset>
-              <div className="gap-2 flex justify-end">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="min-h-10"
-                  disabled={busy}
-                  onClick={close}
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  className="min-h-10"
-                  disabled={busy || !name.trim() || !scopes.length}
-                >
-                  {busy
-                    ? t("generating")
-                    : original
-                      ? t("confirmRotation")
-                      : t("generateKey")}
-                </Button>
-              </div>
-            </form>
-          )}
-        </>
+              {t("cancel")}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              className="min-h-10"
+              disabled={busy || !name.trim() || !scopes.length}
+            >
+              {busy ? t("generating") : t("generateKey")}
+            </Button>
+          </div>
+        </form>
       )}
     </Modal>
   )
