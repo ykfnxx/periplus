@@ -1,3 +1,5 @@
+export const dateUnits = { year: "年", month: "月", day: "日" }
+
 export const zh = {
   close: "关闭",
   pleaseConfirm: "请确认",
@@ -46,10 +48,12 @@ export const zh = {
   revokedOn: "{0} 撤销",
   keyExpiresOn: "{0} 到期",
   neverExpires: "永不过期",
+  never: "永不过期",
   rotate: "轮换",
   revokeWarning: "「{0}」将立即失效，使用它的 Agent 会断开连接。",
   revokeKey: "撤销密钥",
   confirmRevocation: "确认撤销",
+  undo: "撤销",
   revoke: "撤销",
   readPermission: "读取旅程与规划工具",
   editEntries: "编辑行程记录",
@@ -238,8 +242,6 @@ export const zh = {
   demoNoon: "12:20 · 桐庐 · 餐饮 · ¥ 168",
   teaParagraph:
     "出高铁站绕进山路，窗外是连片春茶与湿润青瓦。把茶单拍照识入账目，一并留在中午这一刻里。",
-  photoLocationDefault: "拍摄地点",
-  newJourneyTitle: "新的旅程",
   emptyPhoto: "图片文件为空，请重新选择。",
   unsupportedPhoto: "不支持此图片格式，请选择 JPEG、PNG、WebP 或 GIF 图片。",
   shareOwnerOnly: "只有旅程所有者或管理员可以管理分享。",
@@ -398,7 +400,7 @@ export const zh = {
   availableOffline: "可离线打开",
   setUpOverHttpsToReopen: "离线重开需先通过 HTTPS 完成准备",
   loadingDrafts: "正在读取草稿…",
-  unfinishedEntries: "未完成的记录",
+  unfinishedEntry: "未完成的记录",
   dateNeeded: "日期待填写",
   photos: " · {0} 张照片",
   awaitingConfirmation: "提交结果待确认",
@@ -518,11 +520,8 @@ export const zh = {
   chooseTime: "选择时间",
   orTime: "{0}或{1}时间",
   year: "年份",
-  yearUnit: "年",
   month: "月份",
-  monthUnit: "月",
   calendarDay: "日期",
-  dayUnit: "日",
   hour: "小时",
   minute: "分钟",
   now: "此刻",

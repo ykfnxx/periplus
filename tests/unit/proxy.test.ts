@@ -15,23 +15,27 @@ function route(path: string, cookie?: string) {
 }
 
 it.each([
-  "/",
-  "/register?code=abc%2Fdef",
-  "/login",
-  "/drafts",
-  "/settings/agents",
-  "/join/example",
-  "/s/example",
-  "/journeys",
-  "/journeys/id",
-  "/journeys/id/share?event=a",
-])("redirects neutral %s exactly once", (path) => {
+  ["/", false],
+  ["/register?code=abc%2Fdef", false],
+  ["/login", false],
+  ["/drafts", false],
+  ["/settings/agents", false],
+  ["/join/example", true],
+  ["/s/example", true],
+  ["/journeys", false],
+  ["/journeys/id", false],
+  ["/journeys/id/share?event=a", true],
+] as const)("redirects neutral %s exactly once", (path, privateLink) => {
   const result = route(path)
   expect(result.status).toBe(307)
   const url = new URL(result.headers.get("location")!)
   expect(url.pathname + url.search).toBe("/en" + (path === "/" ? "" : path))
-  expect(result.headers.get("referrer-policy")).toBe("no-referrer")
-  expect(result.headers.get("x-robots-tag")).toContain("noindex")
+  expect(result.headers.get("referrer-policy")).toBe(
+    privateLink ? "no-referrer" : null
+  )
+  expect(result.headers.get("x-robots-tag")).toBe(
+    privateLink ? "noindex, nofollow" : null
+  )
   expect(result.headers.get("cache-control")).toContain("no-store")
   expect(
     new URL(route(path, "zh-CN").headers.get("location")!).pathname

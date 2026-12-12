@@ -103,11 +103,12 @@ export default function EventWeather({
 }
 
 export function WeatherAttribution({ weather }: { weather?: Weather | null }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   return weather ? (
     <span className="journal-weather-source">
-      {t("weatherBy")}{" "}
+      {t("weatherBy")}
+      {locale === "en" && " "}
       <a
         href="https://open-meteo.com/"
         target="_blank"

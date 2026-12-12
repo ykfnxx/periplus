@@ -274,7 +274,8 @@ export default function SharedJourneyDocument({
             {t("by")} {document.authors.join(locale === "en" ? ", " : "、")}
             {weather && (
               <p>
-                {t("weatherBy")}{" "}
+                {t("weatherBy")}
+                {locale === "en" && " "}
                 <a
                   href="https://open-meteo.com/"
                   target="_blank"

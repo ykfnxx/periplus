@@ -79,7 +79,7 @@ export default function Draftbox({
                   <span className="block truncate font-semibold">
                     {draft.content.title ||
                       draft.content.body ||
-                      t("unfinishedEntries")}
+                      t("unfinishedEntry")}
                   </span>
                   <span className="mt-1 block truncate text-sm text-walnut">
                     {draft.journey.title} ·{" "}

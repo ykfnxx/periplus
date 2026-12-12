@@ -1092,7 +1092,7 @@ describe("built-in planning", () => {
     expect(undone.journey.revision).toBe(4)
     expect(undone.journey.events.map((e) => e.title)).toEqual(["共写者的午餐"])
 
-    // A stale prompt-only replacement whose replaceFromRevision is behind live head must fail with PLANNING_CONFLICT.
+    // A stale prompt-only replacement whose replaceFromRevision is behind live head must fail with REVISION_CONFLICT.
     const staleReplaceRes = await planningMessageResponse(
       owner,
       journey.id,
@@ -1127,7 +1127,7 @@ describe("built-in planning", () => {
       })
     expect(staleReplaceEvents.at(-1)).toMatchObject({
       type: "error",
-      code: "PLANNING_CONFLICT",
+      code: "REVISION_CONFLICT",
       message: "The itinerary has changed. Please plan again.",
     })
     expect((await getRecordingJourney(owner, journey.id)).revision).toBe(4)
@@ -1387,7 +1387,7 @@ describe("built-in planning", () => {
     expect(afterDuplicate.revision).toBe(2)
     expect(afterDuplicate.events.map((e) => e.title)).toEqual(["岚山竹林"])
 
-    // A stale tab picking a different card without replaceFromRevision must fail with PLANNING_CONFLICT.
+    // A stale tab picking a different card without replaceFromRevision must fail with REVISION_CONFLICT.
     const staleOtherRes = await planningMessageResponse(
       owner,
       journey.id,
@@ -1419,7 +1419,7 @@ describe("built-in planning", () => {
       })
     expect(staleOtherEvents.at(-1)).toMatchObject({
       type: "error",
-      code: "PLANNING_CONFLICT",
+      code: "REVISION_CONFLICT",
     })
 
     // Hybrid multi-select strict superset ["bamboo", "west"] still continues cleanly from rev 2 -> rev 3 with baseRevision 1.

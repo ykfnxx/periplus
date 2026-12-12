@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/i18n/errors"
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createHash, randomBytes } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import {
@@ -173,10 +173,7 @@ async function project(
         photos: event.photos.map((photo) => {
           const asset = byAsset.get(photo.assetId)
           if (!asset || asset.deletedAt || asset.kind !== "IMAGE")
-            throw new JourneyInputError(
-              errorMessage("SHARE_PHOTO_UNAVAILABLE")!,
-              "SHARE_PHOTO_UNAVAILABLE"
-            )
+            throw new JourneyInputError(zh.sharePhotoUnavailable)
           return {
             assetId: photo.assetId,
             caption: photo.caption,
@@ -216,7 +213,6 @@ async function project(
               ...(event.transit.distanceMeters !== undefined
                 ? { distanceMeters: event.transit.distanceMeters }
                 : {}),
-              arrivalDays: times.arrivalDays,
               duration: display.duration,
               distance: display.distance,
               line: display.line,
@@ -258,18 +254,12 @@ function fingerprint(action: string, input: ShareWrite | ShareRevoke) {
 function replay(row: ShareMeta | null, key: string, signature: string) {
   if (row?.lastMutationId !== key) return false
   if (row.lastMutationSignature !== signature)
-    throw new JourneyIdempotencyConflictError(
-      errorMessage("SHARE_REQUEST_REUSED")!,
-      "SHARE_REQUEST_REUSED"
-    )
+    throw new JourneyIdempotencyConflictError(zh.shareRequestReused)
   return true
 }
 function checkVersion(row: ShareMeta | null, expected: number) {
   if ((row?.version ?? 0) !== expected)
-    throw new JourneyRevisionConflictError(
-      errorMessage("SHARE_VERSION_CONFLICT")!,
-      "SHARE_VERSION_CONFLICT"
-    )
+    throw new JourneyRevisionConflictError(zh.shareVersionConflict)
 }
 export async function publishShare(
   context: AuthContext,
@@ -285,18 +275,11 @@ export async function publishShare(
   if (replay(previous, input.idempotencyKey, signature))
     return status(previous, prepared.revision)
   if (prepared.revision !== input.expectedRevision)
-    throw new JourneyRevisionConflictError(
-      errorMessage("SHARE_JOURNEY_CHANGED")!,
-      "SHARE_JOURNEY_CHANGED"
-    )
+    throw new JourneyRevisionConflictError(zh.shareJourneyChanged)
   const journey = shareableJourney(
     parseStoredJourneySnapshot(prepared.snapshotJson)
   )
-  if (!journey.events.length)
-    throw new JourneyInputError(
-      errorMessage("SHARE_NO_ENTRIES")!,
-      "SHARE_NO_ENTRIES"
-    )
+  if (!journey.events.length) throw new JourneyInputError(zh.shareNoEntries)
   const ids = photoIds(journey)
   const assets = await prisma.asset.findMany({ where: { id: { in: ids } } })
   // Storage I/O stays outside the Journey lock. The transaction rechecks the
@@ -309,10 +292,7 @@ export async function publishShare(
           await assetOperator().stat(asset.storageKey)
         } catch (error) {
           if (isObjectNotFound(error))
-            throw new JourneyInputError(
-              errorMessage("SHARE_FILE_MISSING")!,
-              "SHARE_FILE_MISSING"
-            )
+            throw new JourneyInputError(zh.shareFileMissing)
           throw new AssetStorageError()
         }
       })
@@ -329,10 +309,7 @@ export async function publishShare(
       return status(share, current.revision)
     checkVersion(share, input.expectedShareVersion)
     if (current.revision !== input.expectedRevision)
-      throw new JourneyRevisionConflictError(
-        errorMessage("SHARE_JOURNEY_CHANGED")!,
-        "SHARE_JOURNEY_CHANGED"
-      )
+      throw new JourneyRevisionConflictError(zh.shareJourneyChanged)
     await lockAssetRows(tx, ids)
     const document = await project(tx, journey, input.includeCosts)
     const data = {

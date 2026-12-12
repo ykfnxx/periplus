@@ -24,7 +24,7 @@ export default function LoginForm({
   setPassword: (value: string) => void
   onSwitchToRegister: () => void
 }) {
-  const { t, localizeMessage } = useI18n()
+  const { t, locale, localizeMessage } = useI18n()
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -55,7 +55,8 @@ export default function LoginForm({
         {t("signIn")}
       </Button>
       <p className="flex items-center justify-center text-sm text-walnut">
-        {t("newHere")}{" "}
+        {t("newHere")}
+        {locale === "en" && " "}
         <Button type="button" variant="ghost" onClick={onSwitchToRegister}>
           {t("register")}
         </Button>

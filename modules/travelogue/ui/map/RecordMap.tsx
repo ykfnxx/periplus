@@ -98,7 +98,7 @@ export default function RecordMap({
   planningPulse?: PlanningMapPulse | null
   routeAnimateKey?: number
 }) {
-  const { t, localizeMessage } = useI18n()
+  const { t } = useI18n()
 
   const reducedMotion = usePrefersReducedMotion()
   const restoredViewport = useRef(initialViewport)
@@ -628,7 +628,7 @@ export default function RecordMap({
           className="absolute right-4 bottom-5 left-4 mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-ink-10 bg-soft-white p-4 text-sm leading-6 text-walnut shadow-periplus-soft"
         >
           <MapPin size={21} className="shrink-0" />
-          {localizeMessage(error)}
+          {error}
         </div>
       ) : null}
       {context && onAddAtLocation && !picking && (

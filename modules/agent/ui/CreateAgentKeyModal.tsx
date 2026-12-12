@@ -262,7 +262,7 @@ export default function CreateAgentKeyModal({
                       variant={expiresInDays === days ? "primary" : "secondary"}
                       onClick={() => setExpiry(days)}
                     >
-                      {days ? t("days", days) : t("neverExpires")}
+                      {days ? t("days", days) : t("never")}
                     </Button>
                   ))}
                 </div>

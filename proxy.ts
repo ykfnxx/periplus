@@ -8,7 +8,8 @@ import {
 } from "@/lib/i18n/locale"
 
 const page =
-  /^\/(?:login|register|drafts|settings\/agents|journeys(?:\/[^/]+(?:\/share)?)?|(?:join|s)\/[^/]+)?$/
+  /^\/(?:login|register|drafts|settings\/agents|journeys(?:\/[^/]+)?)?$/
+const privateLink = /^\/(?:(?:join|s)\/[^/]+|journeys\/[^/]+\/share)$/
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
@@ -18,7 +19,8 @@ export function proxy(request: NextRequest) {
     headers.set("x-periplus-locale", locale)
     return NextResponse.next({ request: { headers } })
   }
-  if (!page.test(pathname)) return NextResponse.next()
+  const isPrivate = privateLink.test(pathname)
+  if (!isPrivate && !page.test(pathname)) return NextResponse.next()
   const preferred = preferredLocale(
     request.cookies.get(localeCookie)?.value,
     request.headers.get("accept-language")
@@ -33,8 +35,10 @@ export function proxy(request: NextRequest) {
       status: 307,
       headers: {
         "Cache-Control": "private, no-store",
-        "Referrer-Policy": "no-referrer",
-        "X-Robots-Tag": "noindex, nofollow",
+        ...(isPrivate && {
+          "Referrer-Policy": "no-referrer",
+          "X-Robots-Tag": "noindex, nofollow",
+        }),
       },
     }
   )

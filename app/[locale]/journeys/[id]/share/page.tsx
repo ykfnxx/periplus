@@ -1,6 +1,5 @@
-import { pageLocale } from "@/lib/i18n/server"
+import { pageLocale, pagePath } from "@/lib/i18n/server"
 import { translations } from "@/lib/i18n/translate"
-import { pagePath } from "@/lib/i18n/server"
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 import {

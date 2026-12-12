@@ -1,4 +1,4 @@
-import { browserRequest } from "@/lib/i18n/browser"
+import { browserLocale } from "@/lib/i18n/browser"
 import { errorMessage } from "@/lib/i18n/errors"
 import { zh } from "@/lib/i18n/messages/zh-CN"
 import type {
@@ -75,9 +75,7 @@ function apiError(
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  return readResponse<T>(
-    await browserRequest(url, { cache: "no-store", ...init })
-  )
+  return readResponse<T>(await fetch(url, { cache: "no-store", ...init }))
 }
 
 function accountHeaders(account?: WriteAccount): Record<string, string> {
@@ -204,13 +202,10 @@ export const recordingApi: RecordingApi = {
         cached.role,
         userId
       )
-    const response = await browserRequest(
-      `/api/journeys/${encodeURIComponent(id)}`,
-      {
-        cache: "no-store",
-        headers,
-      }
-    )
+    const response = await fetch(`/api/journeys/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+      headers,
+    })
     if (response.status === 304 && cached) return cached
     return readResponse<JourneySnapshot>(response)
   },
@@ -236,6 +231,7 @@ export const recordingApi: RecordingApi = {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "X-Periplus-Locale": browserLocale(),
         ...accountHeaders(userId),
       },
       body: JSON.stringify(input),
@@ -247,6 +243,7 @@ export const recordingApi: RecordingApi = {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "X-Periplus-Locale": browserLocale(),
           ...accountHeaders(account),
         },
         body: JSON.stringify(mutation),
@@ -275,7 +272,7 @@ export const recordingApi: RecordingApi = {
     if (typeof XMLHttpRequest !== "undefined") {
       return uploadWithXhr(body, file.size, onProgress, headers)
     }
-    const response = await browserRequest("/api/photos", {
+    const response = await fetch("/api/photos", {
       headers,
       cache: "no-store",
       method: "POST",

@@ -29,7 +29,9 @@ it("ignores unsupported and excluded languages and honors stable weights", () =>
 it("formats calendar dates and journey facts for the reader, including old snapshots", () => {
   expect(dateLabel("2026-04-12", "en")).toBe("Apr 12")
   expect(formatTransitDuration(8100, "en")).toBe("2h 15m")
-  expect(formatTransitDistance(12400, "en")).toBe("12.4 km")
+  expect(formatTransitDistance(12001, "en")).toBe("12 km")
+  expect(formatTransitDistance(12400, "en")).toBe("12 km")
+  expect(formatTransitDistance(12400, "zh-CN")).toBe("12 公里")
   expect(sharedTime("至 4月12日 08:00", "en")).toBe("Until Apr 12 08:00")
   const legacy = {
     mode: "火车",
@@ -42,13 +44,13 @@ it("formats calendar dates and journey facts for the reader, including old snaps
     line: null,
     note: "保留",
   }
-  expect(sharedTransit(legacy, "en")).toMatchObject({
-    mode: "Train",
-    duration: "2h 15m",
-    distance: "19 km",
+  expect(sharedTransit(legacy, "en")).toEqual({
+    ...legacy,
     arrival: "00:30 +1d",
-    note: "保留",
   })
+  expect(sharedTransit({ ...legacy, durationSeconds: 0 }, "en").duration).toBe(
+    "0m"
+  )
   expect(
     sharedTransit(
       {

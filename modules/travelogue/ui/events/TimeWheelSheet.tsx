@@ -1,4 +1,5 @@
 "use client"
+import { dateUnits } from "@/lib/i18n/messages/zh-CN"
 import { useI18n } from "@/lib/i18n/react"
 
 import {
@@ -58,7 +59,7 @@ function WheelColumn({
   min,
   max,
   value,
-  unit,
+  datePart,
   dim,
   onChange,
 }: {
@@ -66,11 +67,12 @@ function WheelColumn({
   min: number
   max: number
   value: number
-  unit?: string
+  datePart?: keyof typeof dateUnits
   dim?: boolean
   onChange: (next: number) => void
 }) {
   const { t, locale } = useI18n()
+  const unit = locale === "zh-CN" && datePart ? dateUnits[datePart] : ""
 
   const list = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; y: number; top: number } | null>(null)
@@ -207,14 +209,12 @@ function WheelColumn({
         >
           {n < 0
             ? "—"
-            : locale === "en"
-              ? unit === t("monthUnit")
+            : unit
+              ? n
+              : datePart === "month"
                 ? months[n - 1]
-                : pad(n)
-              : unit
-                ? n
                 : pad(n)}
-          {locale !== "en" && unit && <small>{unit}</small>}
+          {unit && <small>{unit}</small>}
         </div>
       ))}
     </div>
@@ -232,7 +232,7 @@ export default function TimeWheelSheet({
   onCancel: () => void
   onConfirm: (next: EventDraft, explicit: boolean) => void
 }) {
-  const { t, localizeMessage } = useI18n()
+  const { t } = useI18n()
 
   const zone =
     draft.timeZone ||
@@ -402,7 +402,7 @@ export default function TimeWheelSheet({
             end?.year ?? start.year
           )}
           value={selected.year}
-          unit={t("yearUnit")}
+          datePart="year"
           onChange={(n) => setPart("year", n)}
         />
         <WheelColumn
@@ -410,7 +410,7 @@ export default function TimeWheelSheet({
           min={1}
           max={12}
           value={selected.month}
-          unit={t("monthUnit")}
+          datePart="month"
           onChange={(n) => setPart("month", n)}
         />
         <WheelColumn
@@ -418,7 +418,7 @@ export default function TimeWheelSheet({
           min={1}
           max={lastDay(selected.year, selected.month)}
           value={selected.day}
-          unit={t("dayUnit")}
+          datePart="day"
           onChange={(n) => setPart("day", n)}
         />
         <span aria-hidden="true" />
@@ -447,7 +447,7 @@ export default function TimeWheelSheet({
       </div>
       {error && (
         <p role="alert" className="moments-wheel-error">
-          {localizeMessage(error)}
+          {error}
         </p>
       )}
       <footer className="moments-wheel-footer">

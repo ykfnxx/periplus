@@ -43,7 +43,6 @@ export const sharedJourneySchema = z
               transportMode: z.enum(TARGET_TRANSPORT_MODES).optional(),
               durationSeconds: z.number().optional(),
               distanceMeters: z.number().optional(),
-              arrivalDays: z.number().optional(),
               duration: z.string().nullable(),
               distance: z.string().nullable(),
               line: z.string().nullable(),

@@ -16,24 +16,29 @@ async function fits(page: Page) {
 test("negotiates only known pages and preserves private links", async ({
   request,
 }) => {
-  for (const path of [
-    "/s/token",
-    "/join/token",
-    "/journeys/id/share?event=abc",
-    "/register?code=x%2By",
-  ]) {
+  for (const [path, privateLink] of [
+    ["/", false],
+    ["/register?code=x%2By", false],
+    ["/s/token", true],
+    ["/join/token", true],
+    ["/journeys/id/share?event=abc", true],
+  ] as const) {
     const response = await request.get(path, {
       maxRedirects: 0,
       headers: { "Accept-Language": "fr,zh;q=0.1,en;q=0.9" },
     })
     expect(response.status()).toBe(307)
     const headers = response.headers()
-    expect(headers.location).toMatch(
-      new RegExp("/en" + path.replace("?", "\\?") + "$")
+    expect(new URL(headers.location, response.url()).href).toBe(
+      new URL(path === "/" ? "/en" : "/en" + path, response.url()).href
     )
     expect(headers["cache-control"]).toContain("no-store")
-    expect(headers["referrer-policy"]).toBe("no-referrer")
-    expect(headers["x-robots-tag"]).toContain("noindex")
+    expect(headers["referrer-policy"]).toBe(
+      privateLink ? "no-referrer" : undefined
+    )
+    expect(headers["x-robots-tag"]).toBe(
+      privateLink ? "noindex, nofollow" : undefined
+    )
   }
   for (const path of [
     "/agent/authorize",
@@ -55,6 +60,14 @@ test("switches language in place, preserves explicit links and localizes errors"
   await page.goto("/")
   await expect(page).toHaveURL(/\/en$/)
   await expect(page.locator("html")).toHaveAttribute("lang", "en")
+  for (const [lang, path] of [
+    ["zh-CN", "/zh"],
+    ["en", "/en"],
+  ]) {
+    await expect(
+      page.locator(`link[rel="alternate"][hreflang="${lang}"]`)
+    ).toHaveAttribute("href", new URL(path, page.url()).href)
+  }
   for (const width of isMobile ? [390, 320] : [1366]) {
     await page.setViewportSize({ width, height: 840 })
     await fits(page)
@@ -107,6 +120,7 @@ test("keeps English across the library, workbench, wheel and offline drafts", as
   await page.getByRole("link", { name: "Agent Keys" }).click()
   await button("Create key").click()
   await expect(button("90 days")).toBeVisible()
+  await expect(button("Never")).toBeVisible()
   await fits(page)
   await button("Cancel").click()
   await page.goto("/journeys")

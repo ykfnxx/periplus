@@ -11,7 +11,7 @@ import HeroScroll from "./landing/HeroScroll"
 import JourneyShowcase from "./landing/JourneyShowcase"
 import FeatureLedger from "./landing/FeatureLedger"
 export default function InkLanding() {
-  const { t, path } = useI18n()
+  const { t, locale, path } = useI18n()
 
   return (
     <div className="ink-entry">
@@ -79,7 +79,8 @@ export default function InkLanding() {
             </form>
 
             <p className="colophon-login-line">
-              {t("alreadyRegistered")}{" "}
+              {t("alreadyRegistered")}
+              {locale === "en" && " "}
               <Link className="btn-inline-link" href={path("/login")}>
                 {t("directSignIn")}
               </Link>

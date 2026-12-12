@@ -121,7 +121,7 @@ export default function PlanningDrawer({
             }}
           >
             <Undo2 size={12} />
-            {t("revoke")}
+            {t("undo")}
           </button>
         )}
       </div>

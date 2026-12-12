@@ -1,6 +1,5 @@
 import { translations } from "@/lib/i18n/translate"
-import { browserLocale, browserRequest } from "@/lib/i18n/browser"
-import { errorMessage } from "@/lib/i18n/errors"
+import { browserLocale } from "@/lib/i18n/browser"
 import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { PlanningApi } from "../ports"
 import { z } from "zod"
@@ -13,7 +12,7 @@ import {
 } from "../planning-contracts"
 
 async function request(id: string, path: string, options: RequestInit) {
-  const response = await browserRequest(
+  const response = await fetch(
     `/api/journeys/${encodeURIComponent(id)}/plan/${path}`,
     options
   )
@@ -24,8 +23,7 @@ async function request(id: string, path: string, options: RequestInit) {
       ? await response.json()
       : null
     throw new Error(
-      errorMessage(detail?.code) ||
-        detail?.error ||
+      detail?.error ||
         detail?.message ||
         translations[browserLocale()].t(
           "planningRequestFailed",
@@ -106,6 +104,7 @@ export const planningApi: PlanningApi = {
       headers: {
         "Content-Type": "application/json",
         Accept: "text/event-stream",
+        "X-Periplus-Locale": browserLocale(),
       },
       body: JSON.stringify(
         optionAdoption ? { message, optionAdoption } : { message }

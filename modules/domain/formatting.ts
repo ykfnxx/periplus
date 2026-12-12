@@ -28,6 +28,7 @@ export function formatTransitDuration(
   seconds: number,
   locale: DomainLocale = "zh-CN"
 ) {
+  if (seconds === 0) return locale === "en" ? "0m" : "0 分钟"
   const minutes = Math.max(1, Math.round(seconds / 60))
   if (minutes < 60) return locale === "en" ? `${minutes}m` : `${minutes} 分钟`
   const hours = Math.floor(minutes / 60)
@@ -42,7 +43,7 @@ export function formatTransitDistance(
 ) {
   if (meters < 1_000)
     return `${Math.round(meters)} ${locale === "en" ? "m" : "米"}`
-  return `${(meters / 1_000).toFixed(meters < 10_000 || (locale === "en" && meters % 1000 !== 0) ? 1 : 0)} ${locale === "en" ? "km" : "公里"}`
+  return `${(meters / 1_000).toFixed(meters < 10_000 ? 1 : 0)} ${locale === "en" ? "km" : "公里"}`
 }
 
 export function dateLabel(date: string, locale: DomainLocale = "zh-CN") {
@@ -183,11 +184,7 @@ export function eventTransitDisplay(
       const end = event.endAt
       if (!start || !end) return event.transit?.durationText ?? null
       const seconds = (Date.parse(end) - Date.parse(start)) / 1000
-      return seconds === 0
-        ? locale === "en"
-          ? "0m"
-          : "0 分钟"
-        : formatTransitDuration(seconds, locale)
+      return formatTransitDuration(seconds, locale)
     })(),
     distance:
       event.transit?.distanceMeters !== undefined

@@ -1,4 +1,3 @@
-import { errorMessage } from "@/lib/i18n/errors"
 import { zh } from "@/lib/i18n/messages/zh-CN"
 import {
   canReplaceSelection,
@@ -336,8 +335,7 @@ export function createPlanningSession(
         request.signal,
         (event) => {
           if (active !== request) return
-          if (event.type === "error")
-            throw new Error(errorMessage(event.code) || event.message)
+          if (event.type === "error") throw new Error(event.message)
           if (event.type === "journey_updated") {
             latestRefresh = refreshJourney()
             state.setState(({ routeAnimateKey }) => ({

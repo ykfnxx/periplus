@@ -327,7 +327,7 @@ export async function runPlanningSession(
             persisted.baseRevision !== optionAdoption.revertToRevision
           ) {
             throw new PlanningError(
-              "PLANNING_CONFLICT",
+              "REVISION_CONFLICT",
               t("planningConflict"),
               409
             )
@@ -355,7 +355,7 @@ export async function runPlanningSession(
           }
         } else if (persisted && persisted.appliedRevision !== null) {
           throw new PlanningError(
-            "PLANNING_CONFLICT",
+            "REVISION_CONFLICT",
             t("planningConflict"),
             409
           )
@@ -375,7 +375,7 @@ export async function runPlanningSession(
         optionAdoption.replaceFromRevision !== undefined ||
         optionAdoption.revertToRevision !== undefined
       ) {
-        throw new PlanningError("PLANNING_CONFLICT", t("planningConflict"), 409)
+        throw new PlanningError("REVISION_CONFLICT", t("planningConflict"), 409)
       }
     }
     const createdAt = new Date()

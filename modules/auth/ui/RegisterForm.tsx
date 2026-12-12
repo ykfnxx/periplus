@@ -34,7 +34,7 @@ export default function RegisterForm({
   name: string
   setName: (value: string) => void
 }) {
-  const { t, localizeMessage } = useI18n()
+  const { t, locale, localizeMessage } = useI18n()
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -88,7 +88,8 @@ export default function RegisterForm({
         {t("createAccount")}
       </Button>
       <p className="flex items-center justify-center text-sm text-walnut">
-        {t("alreadyRegistered")}{" "}
+        {t("alreadyRegistered")}
+        {locale === "en" && " "}
         <Button type="button" variant="ghost" onClick={onSwitchToLogin}>
           {t("signIn")}
         </Button>
