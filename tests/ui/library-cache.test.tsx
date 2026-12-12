@@ -13,6 +13,7 @@ vi.mock("@/modules/auth/adapters/better-auth", () => ({
 }))
 vi.mock("@/modules/travelogue/adapters/recording-api-client", () => ({
   recordingApi: { atlas: list },
+  encounterApi: () => ({ saved: async () => [] }),
 }))
 vi.mock("@/modules/travelogue/adapters/offline", () => ({
   prepareOfflineDrafts: async () => {},

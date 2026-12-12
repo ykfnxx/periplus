@@ -19,6 +19,7 @@ const JourneySettings = dynamic(() => import("./JourneySettings"), {
 })
 
 export default function WorkbenchSubpageRouter({
+  canPublish,
   subpage,
   details,
   detailsIndex,
@@ -40,6 +41,7 @@ export default function WorkbenchSubpageRouter({
   onOpenPhotoPanel,
   onOpenReceiptImport,
 }: {
+  canPublish: boolean
   subpage: WorkbenchSubpage | null
   details?: JourneyEvent
   detailsIndex: number
@@ -147,6 +149,7 @@ export default function WorkbenchSubpageRouter({
           return (
             <JourneySettings
               journey={journey}
+              onVisibility={canPublish ? actions.setVisibility : undefined}
               onSave={actions.saveJourney}
               revisionNotice={<panels.RevisionReload />}
               onClose={onCloseSubpage}

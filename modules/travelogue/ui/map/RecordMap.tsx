@@ -1,4 +1,6 @@
 "use client"
+import type { EncounterPanel } from "../../contracts"
+import EncounterLayer from "../encounters/EncounterLayer"
 import { useI18n } from "@/lib/i18n/react"
 
 import "maplibre-gl/dist/maplibre-gl.css"
@@ -70,12 +72,14 @@ export default function RecordMap({
   focusMode = "event",
   photos = emptyPhotos,
   onOpenPhotos,
+  encounters,
   initialViewport,
   onViewport,
   planningPreview = null,
   planningPulse = null,
   routeAnimateKey = 0,
 }: {
+  encounters?: EncounterPanel
   initialViewport?: MapViewport | null
   onViewport?: (viewport: MapViewport) => void
   points: RecordMapPoint[]
@@ -145,7 +149,7 @@ export default function RecordMap({
     events,
     selectedEventId,
     onSelect,
-    !picking,
+    !picking && !encounters?.selected,
     routeAnimateKey,
     reducedMotion
   )
@@ -162,7 +166,7 @@ export default function RecordMap({
     insets,
     selectedEventId,
     onOpenPhotos,
-    !picking,
+    !picking && !encounters?.selected,
     {
       points,
       onSelect,
@@ -609,6 +613,7 @@ export default function RecordMap({
 
   return (
     <div
+      data-encounter-reading={!!encounters?.selected}
       data-map-picking={picking}
       data-photo-mode={photoMode}
       className="relative h-full min-h-72 w-full overflow-hidden bg-map-land"
@@ -622,6 +627,14 @@ export default function RecordMap({
         }}
         className={`h-full min-h-72 w-full ${onPick ? "cursor-crosshair" : ""}`}
       />
+      {map && encounters && (
+        <EncounterLayer
+          map={map}
+          panel={encounters}
+          insets={insets}
+          reduced={reducedMotion}
+        />
+      )}
       {error ? (
         <div
           role="status"

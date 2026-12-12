@@ -1,12 +1,15 @@
+import type { EncounterPanel } from "../../contracts"
 import { useI18n } from "@/lib/i18n/react"
-import { LocateFixed, Minus, Plus } from "lucide-react"
+import { LocateFixed, Minus, Plus, Radio, RadioOff } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import type { RecordMapRequest } from "./RecordMap"
 export default function MapControls({
+  encounters,
   onRequest,
   canFit = true,
   hidden = false,
 }: {
+  encounters?: EncounterPanel
   canFit?: boolean
   hidden?: boolean
   onRequest: (type: RecordMapRequest["type"]) => void
@@ -48,6 +51,23 @@ export default function MapControls({
         >
           <LocateFixed size={20} />
         </Button>
+      )}
+      {encounters && (
+        <button
+          type="button"
+          className="rounded-md grid size-[38px] place-items-center self-center hover:bg-journal-chip"
+          aria-label={t("mapEncounters")}
+          title={t("mapEncounters")}
+          aria-pressed={encounters.enabled}
+          onClick={encounters.toggle}
+        >
+          {encounters.enabled ? <Radio size={20} /> : <RadioOff size={20} />}
+          {encounters.enabled && encounters.mapFailed && (
+            <span className="sr-only" role="status">
+              {t("encounterError")}
+            </span>
+          )}
+        </button>
       )}
     </div>
   )

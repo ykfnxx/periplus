@@ -1,4 +1,5 @@
 "use client"
+import type { EncounterPanel } from "../../contracts"
 import { useI18n } from "@/lib/i18n/react"
 
 import type { ReactNode } from "react"
@@ -25,6 +26,7 @@ const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
 const fullMapInsets: RecordMapInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 
 export default function WorkbenchMapStage({
+  encounters,
   journey,
   baseline,
   planningPreview,
@@ -53,6 +55,7 @@ export default function WorkbenchMapStage({
   routeAnimateKey?: number
   onMapEdge?: () => void
   baseline?: JourneySnapshot
+  encounters?: EncounterPanel
   journey: JourneySnapshot | null
   points: RecordMapPoint[]
   mapPhotos: MapPhoto[]
@@ -91,6 +94,7 @@ export default function WorkbenchMapStage({
           ? mapPreview(picker)
           : mapPreview) || (
           <RecordMap
+            encounters={encounters}
             baseline={baseline?.events}
             planningPreview={planningPreview}
             planningPulse={planningPulse}
@@ -114,6 +118,7 @@ export default function WorkbenchMapStage({
       </div>
 
       <MapControls
+        encounters={encounters}
         canFit={points.length > 0 || mapPhotos.length > 0 || hasRoutes}
         hidden={hideMapControls}
         onRequest={onRequestControl}

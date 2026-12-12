@@ -1,5 +1,6 @@
 @import "./tailwind-app.css";
 @import "./planning-workbench.css";
+@import "./encounters.css";
 
 @media (prefers-reduced-motion: reduce) {
   .journal-workbench *,
@@ -1953,6 +1954,7 @@
     max-height: calc(100dvh - 340px);
     border-radius: 18px;
   }
+  .journal-library .journal-map-controls,
   .journal-map-controls {
     bottom: auto;
     top: 24px;

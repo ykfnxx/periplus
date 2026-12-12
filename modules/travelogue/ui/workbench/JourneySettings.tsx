@@ -12,11 +12,13 @@ import { Modal, useConfirmation } from "../../../../components/ui/Modal"
 
 export default function JourneySettings({
   journey,
+  onVisibility,
   onSave,
   revisionNotice,
   onClose,
 }: {
   journey: JourneySnapshot
+  onVisibility?: (value: "PUBLIC" | "PRIVATE") => Promise<unknown>
   onSave: (
     patch: Pick<JourneySnapshot, "title" | "description" | "status">,
     cleanupRevision?: number
@@ -149,6 +151,36 @@ export default function JourneySettings({
                   setDraft({ ...draft, status: value as typeof draft.status })
               }}
             />
+            {onVisibility && (
+              <div className="gap-2 pt-4 flex items-center justify-between border-t border-journal-canvas-line">
+                <span>{t("publicOnMap")}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label={t("publicOnMap")}
+                  aria-checked={journey.visibility === "PUBLIC"}
+                  disabled={saving}
+                  className="group h-6 rounded-md w-[42px] shrink-0 bg-ink-20 p-[3px] aria-checked:bg-bluegray"
+                  onClick={async () => {
+                    setSaving(true)
+                    setError(null)
+                    try {
+                      await onVisibility(
+                        journey.visibility === "PUBLIC" ? "PRIVATE" : "PUBLIC"
+                      )
+                    } catch (cause) {
+                      setError(
+                        cause instanceof Error ? cause.message : t("saveFailed")
+                      )
+                    } finally {
+                      setSaving(false)
+                    }
+                  }}
+                >
+                  <span className="rounded-sm block size-[18px] bg-white transition-transform group-aria-checked:translate-x-[18px]" />
+                </button>
+              </div>
+            )}
             {revisionNotice}
             {error && (
               <p role="alert" className="text-sm text-coral">
@@ -161,7 +193,7 @@ export default function JourneySettings({
               </p>
             )}
             <div className="flex justify-end pt-1">
-              <Button variant="primary" type="submit" loading={saving}>
+              <Button variant="primary" type="submit" disabled={saving}>
                 {t("saveDetails")}
               </Button>
             </div>

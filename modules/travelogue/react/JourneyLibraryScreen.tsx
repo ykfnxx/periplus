@@ -23,6 +23,7 @@ import {
   createJourneyReadCache,
 } from "../adapters/cache-indexeddb"
 import { recordingApi } from "../adapters/recording-api-client"
+import { useEncounters } from "./useEncounters"
 import JourneyLibrary from "../ui/library/JourneyLibrary"
 import DraftEntry from "./DraftEntry"
 import { journeyHref } from "./navigation"
@@ -50,6 +51,7 @@ export default function JourneyLibraryPage({
   initialAccount?: LibraryAccount | null
 }) {
   const { path } = useI18n()
+  const encounters = useEncounters(userId, true)
   const router = useRouter()
   useEffect(() => onOtherTabSignOut(() => window.location.reload()), [])
   const [resolvedInitialAtlas] = useState(() =>
@@ -92,6 +94,7 @@ export default function JourneyLibraryPage({
   const renderLibrary = (account?: LibraryAccount) => (
     <JourneyLibrary
       {...state}
+      encounters={encounters}
       developerMode={developerMode}
       account={account}
       draftEntry={

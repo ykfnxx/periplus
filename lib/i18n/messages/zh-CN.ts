@@ -1,6 +1,19 @@
 export const dateUnits = { year: "年", month: "月", day: "日" }
 
 export const zh = {
+  mineTab: "我的",
+  savedTab: "收藏",
+  mapEncounters: "切换地图偶遇足迹",
+  publicOnMap: "在他人地图中偶遇",
+  privateOnMap: "仅自己和共写者可见",
+  journeyLikes: "点赞",
+  journeyComments: "评论",
+  saveBookmark: "收藏游记",
+  notePrompt: "留下一句足迹…",
+  sendNote: "发送",
+  noBookmarks: "在地图上点开偶遇游记并收藏后会出现在这里",
+  encounterError: "暂时无法读取偶遇游记",
+  viewReactions: "查看互动 · {0}",
   close: "关闭",
   pleaseConfirm: "请确认",
   cancel: "取消",

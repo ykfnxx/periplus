@@ -89,6 +89,10 @@ export function createRecordingActions(
       }),
     moveEvent: (eventId: string, afterEventId: string | null) =>
       store.getState().mutate({ name: "event.move", eventId, afterEventId }),
+    setVisibility: (visibility) =>
+      store
+        .getState()
+        .mutate({ name: "journey.update", patch: { visibility } }),
     saveJourney: (
       patch: Pick<JourneySnapshot, "title" | "description" | "status">,
       cleanupRevision?: number

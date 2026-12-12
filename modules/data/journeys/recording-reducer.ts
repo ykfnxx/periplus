@@ -183,7 +183,9 @@ async function restoreJourneyToRevision(
   if (!target) throw new JourneyInputError("Target revision not found")
   const restored = parseStoredJourneySnapshot(target.snapshotJson)
   if (enforceMemberScope) assertMemberScopedRestore(context, journey, restored)
+  // Undo restores the content, never an earlier decision to publish.
   Object.assign(journey, restored, {
+    visibility: journey.visibility,
     revision: journey.revision,
     planBaselineRevision:
       journey.planBaselineRevision ?? restored.planBaselineRevision,

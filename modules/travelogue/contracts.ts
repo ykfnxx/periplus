@@ -1,4 +1,10 @@
 import type {
+  Encounter,
+  EncounterDetail,
+  EncounterViewport,
+  MapPosition,
+} from "@/modules/domain/encounters"
+import type {
   EventLocation,
   JourneySnapshot,
   EventWeather,
@@ -69,8 +75,33 @@ export interface RecordingActions {
   undo(revision: number): Promise<unknown>
   readRevision(revision: number): Promise<JourneySnapshot>
   moveEvent(eventId: string, afterEventId: string | null): Promise<unknown>
+  setVisibility?: (visibility: "PUBLIC" | "PRIVATE") => Promise<unknown>
   saveJourney(
     patch: Pick<JourneySnapshot, "title" | "description" | "status">,
     cleanupRevision?: number
   ): Promise<unknown>
+}
+
+export interface EncounterPanel {
+  userId: string
+  enabled: boolean
+  toggle: () => void
+  viewport: (view: EncounterViewport | null) => void
+  markers: Encounter[]
+  zoom: number
+  bookmarks: Encounter[]
+  selected: Pick<Encounter, "id" | "route"> | null
+  detail: EncounterDetail | null
+  busy: boolean
+  failed: boolean
+  mapFailed: boolean
+  bookmarksFailed: boolean
+  open: (story: Pick<Encounter, "id" | "route">) => void
+  close: () => void
+  focus: MapPosition | null
+  locate: (point: MapPosition) => void
+  like: () => void
+  bookmark: () => void
+  comment: (body: string) => Promise<boolean>
+  remove: (id: string) => void
 }

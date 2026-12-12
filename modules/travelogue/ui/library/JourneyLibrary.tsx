@@ -1,4 +1,8 @@
 "use client"
+import type { EncounterPanel } from "../../contracts"
+import { Globe, Lock } from "lucide-react"
+import EncounterReader from "../encounters/EncounterReader"
+import SavedJourneys from "../encounters/SavedJourneys"
 import { useI18n } from "@/lib/i18n/react"
 import LanguageSwitch from "@/lib/i18n/LanguageSwitch"
 
@@ -59,6 +63,7 @@ function journeyDateRange(
 }
 
 export default function JourneyLibrary({
+  encounters,
   account,
   draftEntry,
   onSignOut,
@@ -72,6 +77,7 @@ export default function JourneyLibrary({
   onRetry,
   developerMode = false,
 }: {
+  encounters?: EncounterPanel
   account?: { name?: string; email?: string }
   draftEntry: ReactNode
   onSignOut: () => Promise<void>
@@ -96,6 +102,7 @@ export default function JourneyLibrary({
     null
   )
   const [viewer, setViewer] = useState<string[] | null>(null)
+  const [savedTab, setSavedTab] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [form, setForm] = useState<{
@@ -164,6 +171,16 @@ export default function JourneyLibrary({
     setFormError(null)
   }
 
+  const panel =
+    encounters && !viewer && !form && !destination
+      ? {
+          ...encounters,
+          open: (story: Parameters<EncounterPanel["open"]>[0]) => {
+            setSheetRatio(MOBILE_PARTIAL_SHEET_RATIO)
+            encounters.open(story)
+          },
+        }
+      : undefined
   return (
     <main
       className="journal-workbench journal-library fixed inset-0 isolate overflow-hidden bg-map-land text-journal-ink"
@@ -176,6 +193,7 @@ export default function JourneyLibrary({
     >
       <div className="absolute inset-0">
         <RecordMap
+          encounters={panel}
           points={emptyPoints}
           initialViewport={initialViewport}
           onViewport={(viewport) => atlasViewStore.setState({ viewport })}
@@ -185,7 +203,7 @@ export default function JourneyLibrary({
           request={mapRequest}
           onOpenPhotos={setViewer}
           onAddAtLocation={
-            !loading && !error
+            !loading && !error && !panel?.selected
               ? (location) => {
                   const req: JourneyOpenRequest = { add: true, location }
                   if (!journeys.length) create(req)
@@ -205,6 +223,7 @@ export default function JourneyLibrary({
       </div>
 
       <MapControls
+        encounters={panel}
         canFit={mapPhotos.length > 0}
         hidden={
           !desktop &&
@@ -216,6 +235,11 @@ export default function JourneyLibrary({
       />
 
       <ResizableMapPanel
+        overlay={
+          panel?.selected && (
+            <EncounterReader key={panel.selected.id} panel={panel} />
+          )
+        }
         width={panelWidth}
         onWidth={setPanelWidth}
         sheetRatio={sheetRatio}
@@ -404,124 +428,171 @@ export default function JourneyLibrary({
               </Popover.Root>
             </header>
 
-            <div className="journal-list min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {error && (
-                <div
-                  role="alert"
-                  className="my-3 rounded-2xl border border-journal-line bg-journal-card p-4 text-sm text-coral"
-                >
-                  <p>{localizeMessage(error)}</p>
-                  <Button
-                    variant="secondary"
-                    className="mt-2"
-                    onClick={onRetry}
+            {panel && (
+              <div className="gap-6 px-5 flex shrink-0 border-b border-journal-canvas-line">
+                {[false, true].map((saved) => (
+                  <button
+                    key={String(saved)}
+                    aria-pressed={savedTab === saved}
+                    className="py-2 aria-pressed:font-semibold border-b-2 border-transparent text-journal-muted aria-pressed:border-journal-ink aria-pressed:text-journal-ink"
+                    onClick={() => setSavedTab(saved)}
                   >
-                    {t("retry")}
-                  </Button>
-                </div>
-              )}
+                    {saved ? t("savedTab") : t("mineTab")}{" "}
+                    <small className="ml-1 tabular-nums">
+                      {saved ? panel.bookmarks.length : journeys.length}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            )}
+            {savedTab && panel ? (
+              <SavedJourneys panel={panel} />
+            ) : (
+              <div className="journal-list min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {error && (
+                  <div
+                    role="alert"
+                    className="my-3 rounded-2xl border border-journal-line bg-journal-card p-4 text-sm text-coral"
+                  >
+                    <p>{localizeMessage(error)}</p>
+                    <Button
+                      variant="secondary"
+                      className="mt-2"
+                      onClick={onRetry}
+                    >
+                      {t("retry")}
+                    </Button>
+                  </div>
+                )}
 
-              {!loading && !error && journeys.length === 0 && (
-                <div className="mt-3 rounded-3xl border border-journal-line bg-journal-card px-5 py-8 text-center shadow-journal-card">
-                  <p className="font-editorial text-base font-bold text-journal-ink">
-                    {t("noJourneysYet")}
-                  </p>
-                </div>
-              )}
+                {!loading && !error && journeys.length === 0 && (
+                  <div className="mt-3 rounded-3xl border border-journal-line bg-journal-card px-5 py-8 text-center shadow-journal-card">
+                    <p className="font-editorial text-base font-bold text-journal-ink">
+                      {t("noJourneysYet")}
+                    </p>
+                  </div>
+                )}
 
-              <div className="mt-2 flex flex-col gap-3">
-                {journeys.map((item) => {
-                  const span = journeyDateRange(item, locale)
-                  return (
-                    <article
-                      key={item.id}
-                      className="journal-card group cursor-pointer"
-                      onPointerEnter={(event) => {
-                        if (event.pointerType === "mouse")
-                          setHoveredJourneyId(item.id)
-                      }}
-                      onPointerLeave={() =>
-                        setHoveredJourneyId((current) =>
-                          current === item.id ? null : current
-                        )
-                      }
-                      onFocus={() => setHoveredJourneyId(item.id)}
-                      onBlur={(event) => {
-                        if (
-                          !event.currentTarget.contains(
-                            event.relatedTarget as Node | null
-                          )
-                        ) {
+                <div className="mt-2 flex flex-col gap-3">
+                  {journeys.map((item) => {
+                    const span = journeyDateRange(item, locale)
+                    return (
+                      <article
+                        key={item.id}
+                        className="journal-card group cursor-pointer"
+                        onPointerEnter={(event) => {
+                          if (event.pointerType === "mouse")
+                            setHoveredJourneyId(item.id)
+                        }}
+                        onPointerLeave={() =>
                           setHoveredJourneyId((current) =>
                             current === item.id ? null : current
                           )
                         }
-                      }}
-                      onClick={() => onOpen(item.id, destination || undefined)}
-                    >
-                      {item.coverUrl && (
-                        <div className="journal-card-cover aspect-[16/9]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.coverUrl}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
+                        onFocus={() => setHoveredJourneyId(item.id)}
+                        onBlur={(event) => {
+                          if (
+                            !event.currentTarget.contains(
+                              event.relatedTarget as Node | null
+                            )
+                          ) {
+                            setHoveredJourneyId((current) =>
+                              current === item.id ? null : current
+                            )
+                          }
+                        }}
+                        onClick={() =>
+                          onOpen(item.id, destination || undefined)
+                        }
+                      >
+                        {item.coverUrl && (
+                          <div className="journal-card-cover aspect-[16/9]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={item.coverUrl}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          </div>
+                        )}
+                        <div className="journal-card-content">
+                          <div className="flex items-start justify-between gap-2">
+                            <h2 className="journal-event-title min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  onOpen(item.id, destination || undefined)
+                                }}
+                              >
+                                {item.title}
+                              </button>
+                            </h2>
+                            {item.role === "OWNER" && (
+                              <Button
+                                variant="ghost"
+                                shape="square"
+                                aria-label={t("rename", item.title)}
+                                title={t("renameAction")}
+                                className="size-7! shrink-0 text-journal-muted! opacity-70 group-hover:opacity-100"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  setFormError(null)
+                                  setForm({
+                                    id: item.id,
+                                    title: item.title,
+                                    initial: item.title,
+                                  })
+                                }}
+                              >
+                                <Pencil size={14} />
+                              </Button>
+                            )}
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-journal-muted tabular-nums">
+                            {panel &&
+                              (item.visibility === "PUBLIC" ? (
+                                <button
+                                  type="button"
+                                  aria-label={t("viewReactions", item.title)}
+                                  className="text-bluegray"
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    panel.open({
+                                      id: item.id,
+                                      route: mapPhotos
+                                        .filter((p) => p.journeyId === item.id)
+                                        .map((p) => p.coordinate),
+                                    })
+                                  }}
+                                >
+                                  <Globe size={14} />
+                                </button>
+                              ) : (
+                                <Lock
+                                  size={13}
+                                  aria-label={t("privateOnMap")}
+                                />
+                              ))}
+                            {span && <span>{span}</span>}
+                            <span>{t("entries", item.eventCount)}</span>
+                            {item.photoCount > 0 && (
+                              <span>{t("photoCount", item.photoCount)}</span>
+                            )}
+                            {item.role === "MEMBER" && (
+                              <span className="rounded-full bg-journal-chip px-2 py-0.5 text-journal-ink">
+                                {t("shared")}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      )}
-                      <div className="journal-card-content">
-                        <div className="flex items-start justify-between gap-2">
-                          <h2 className="journal-event-title min-w-0 flex-1">
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                onOpen(item.id, destination || undefined)
-                              }}
-                            >
-                              {item.title}
-                            </button>
-                          </h2>
-                          {item.role === "OWNER" && (
-                            <Button
-                              variant="ghost"
-                              shape="square"
-                              aria-label={t("rename", item.title)}
-                              title={t("renameAction")}
-                              className="size-7! shrink-0 text-journal-muted! opacity-70 group-hover:opacity-100"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                setFormError(null)
-                                setForm({
-                                  id: item.id,
-                                  title: item.title,
-                                  initial: item.title,
-                                })
-                              }}
-                            >
-                              <Pencil size={14} />
-                            </Button>
-                          )}
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-journal-muted tabular-nums">
-                          {span && <span>{span}</span>}
-                          <span>{t("entries", item.eventCount)}</span>
-                          {item.photoCount > 0 && (
-                            <span>{t("photoCount", item.photoCount)}</span>
-                          )}
-                          {item.role === "MEMBER" && (
-                            <span className="rounded-full bg-journal-chip px-2 py-0.5 text-journal-ink">
-                              {t("shared")}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })}
+                      </article>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </ResizableMapPanel>
