@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useStore } from "zustand"
 import type { PickLocation } from "../ui/map/useMapPicker"
@@ -93,6 +95,8 @@ function ExistingEventEditor({
   onSaved,
   onPickLocation,
 }: Props) {
+  const { t } = useI18n()
+
   const journey = useStore(store, (state) => state.journey)!
   const uploads = useStore(store, (state) => state.uploads)
   const saving = useStore(store, (state) => state.saving)
@@ -151,7 +155,7 @@ function ExistingEventEditor({
             ...draft.transit!,
             [which === "from" ? "fromLocation" : "toLocation"]: location,
             [nameKey]:
-              location && (!name?.trim() || name === "所选位置")
+              location && (!name?.trim() || name === t("selectedPlace"))
                 ? location.name
                 : name,
           },

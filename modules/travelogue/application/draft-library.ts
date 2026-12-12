@@ -23,8 +23,8 @@ export function createLocalDraft(
 }
 export function createDraftLibrary(storage: DraftStorage, api: RecordingApi) {
   return {
-    async load() {
-      const result = await loadDraftContext(api, storage)
+    async load(locale?: import("@/lib/i18n/locale").Locale) {
+      const result = await loadDraftContext(api, storage, locale)
       return { ...result, drafts: await storage.list(result.context.userId) }
     },
     list: (userId: string) => storage.list(userId),

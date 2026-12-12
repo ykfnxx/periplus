@@ -1,17 +1,8 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { ChevronRight } from "lucide-react"
 import type { PlanningToolStep } from "../planning-contracts"
-
-const verbs: Record<string, string> = {
-  periplus_get_journey: "读取行程",
-  periplus_search_place: "查找地点",
-  periplus_plan_route: "查询路线",
-  periplus_plan_route_matrix: "比较路线",
-  periplus_search_trains: "查询列车",
-  periplus_search_flights: "查询航班",
-  periplus_present_options: "整理备选",
-  periplus_batch_events: "更新行程",
-}
 
 export default function PlanningTrace({
   steps,
@@ -20,15 +11,27 @@ export default function PlanningTrace({
   steps: PlanningToolStep[]
   activity?: string
 }) {
+  const { t, localizeMessage } = useI18n()
+  const verbs: Record<string, string> = {
+    periplus_get_journey: t("readItinerary"),
+    periplus_search_place: t("findPlaces"),
+    periplus_plan_route: t("findRoutes"),
+    periplus_plan_route_matrix: t("compareRoutes"),
+    periplus_search_trains: t("checkTrains"),
+    periplus_search_flights: t("checkFlights"),
+    periplus_present_options: t("prepareOptions"),
+    periplus_batch_events: t("updateItinerary"),
+  }
+
   const list = (
     <ol className="planning-steps">
       {steps.map((step, index) => (
         <li key={step.callId ?? index}>
           {step.summary ||
-            [verbs[step.toolName] ?? "处理行程", step.target]
+            [verbs[step.toolName] ?? t("processItinerary"), step.target]
               .filter(Boolean)
               .join(" · ")}
-          {step.isError && " · 未完成"}
+          {step.isError && t("incomplete")}
         </li>
       ))}
     </ol>
@@ -37,7 +40,7 @@ export default function PlanningTrace({
     return (
       <div className="planning-trace" role="status">
         {steps.length > 0 && list}
-        <span className="planning-activity">{activity}</span>
+        <span className="planning-activity">{localizeMessage(activity)}</span>
       </div>
     )
   if (!steps.length) return null
@@ -45,7 +48,7 @@ export default function PlanningTrace({
     <details className="planning-trace">
       <summary>
         <ChevronRight size={12} />
-        执行了 {steps.length} 步
+        {t("steps", steps.length)}
       </summary>
       {list}
     </details>

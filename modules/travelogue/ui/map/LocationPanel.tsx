@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useMemo, useState } from "react"
 import dynamic from "next/dynamic"
@@ -16,8 +17,8 @@ export default function LocationPanel({
   onSave,
   onClose,
   onDirtyChange,
-  title = "记录地点",
-  removeLabel = "移除地点",
+  title,
+  removeLabel,
 }: {
   title?: string
   description?: string
@@ -27,6 +28,8 @@ export default function LocationPanel({
   onClose: () => void
   onDirtyChange?: (dirty: boolean) => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const coordinate = initialLocation?.coordinates
     ? recordingCoordinateToMap(initialLocation.coordinates)
     : null
@@ -56,21 +59,21 @@ export default function LocationPanel({
         ? [
             {
               eventId: "picked",
-              title: name || "所选位置",
+              title: name || t("selectedPlace"),
               lat: Number(lat),
               lng: Number(lng),
             },
           ]
         : [],
-    [validCoordinates, name, lat, lng]
+    [validCoordinates, name, lat, lng, t]
   )
   async function save(remove = false) {
     if (!remove && !name.trim()) {
-      setError("请填写地点名称。")
+      setError(t("enterAPlaceName"))
       return
     }
     if (!remove && (lat || lng) && !validCoordinates) {
-      setError("经纬度需要一起填写，并处于有效范围内。")
+      setError(t("invalidCoordinates"))
       return
     }
     setSaving(true)
@@ -94,7 +97,7 @@ export default function LocationPanel({
       onDirtyChange?.(false)
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "地点保存失败，请重试。"
+        cause instanceof Error ? cause.message : t("cannotSaveLocationTryAgain")
       )
       setSaving(false)
     }
@@ -107,12 +110,14 @@ export default function LocationPanel({
       }}
       className="space-y-3 rounded-2xl border border-journal-line bg-journal-paper-soft p-3.5"
     >
-      <h4 className="text-sm font-semibold text-journal-ink">{title}</h4>
+      <h4 className="text-sm font-semibold text-journal-ink">
+        {title ?? t("entryLocation")}
+      </h4>
       <Input
-        label="地点名称"
+        label={t("placeName")}
         value={name}
         onChange={(event) => setName(event.target.value)}
-        placeholder="例如：西湖边的一家茶馆"
+        placeholder={t("placeExample")}
       />
       <Button
         variant="secondary"
@@ -120,7 +125,7 @@ export default function LocationPanel({
         onClick={() => setShowMap(!showMap)}
       >
         <MapPin size={16} />
-        {showMap ? "收起地图" : "在地图上选点"}
+        {showMap ? t("hideMap") : t("pickLocation")}
       </Button>
       {showMap && (
         <div className="h-52 overflow-hidden rounded-xl border border-journal-line">
@@ -135,7 +140,7 @@ export default function LocationPanel({
       )}
       <div className="grid grid-cols-2 gap-2.5">
         <Input
-          label="纬度"
+          label={t("latitude")}
           type="number"
           min={-90}
           max={90}
@@ -144,7 +149,7 @@ export default function LocationPanel({
           onChange={(event) => setLat(event.target.value)}
         />
         <Input
-          label="经度"
+          label={t("longitude")}
           type="number"
           min={-180}
           max={180}
@@ -155,7 +160,7 @@ export default function LocationPanel({
       </div>
       {error && (
         <p role="alert" className="text-sm text-coral">
-          {error}
+          {localizeMessage(error)}
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
@@ -166,7 +171,7 @@ export default function LocationPanel({
             disabled={saving}
             onClick={() => void save(true)}
           >
-            {removeLabel}
+            {removeLabel ?? t("removePlace")}
           </Button>
         )}
         <Button
@@ -175,10 +180,10 @@ export default function LocationPanel({
           onClick={onClose}
           disabled={saving}
         >
-          取消
+          {t("cancel")}
         </Button>
         <Button variant="primary" size="sm" type="submit" loading={saving}>
-          保存地点
+          {t("savePlace")}
         </Button>
       </div>
     </form>

@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { Popover } from "@base-ui/react/popover"
 import {
@@ -24,14 +25,26 @@ export default function RecordingMenu({
   shareDisabled?: boolean
   onSettings?: () => void
 }) {
+  const { t } = useI18n()
+
   const [open, setOpen] = useState(false)
   const items = [
-    { label: "拍账单", icon: Camera, action: onReceipt, disabled: false },
-    { label: "同行者", icon: Users, action: onMembers, disabled: false },
+    {
+      label: t("scanReceipt"),
+      icon: Camera,
+      action: onReceipt,
+      disabled: false,
+    },
+    {
+      label: t("collaborators"),
+      icon: Users,
+      action: onMembers,
+      disabled: false,
+    },
     ...(onShare
       ? [
           {
-            label: "分享旅程",
+            label: t("shareJourney"),
             icon: Share2,
             action: onShare,
             disabled: shareDisabled,
@@ -41,7 +54,7 @@ export default function RecordingMenu({
     ...(onSettings
       ? [
           {
-            label: "旅程信息",
+            label: t("journeyDetails"),
             icon: NotebookPen,
             action: onSettings,
             disabled: false,
@@ -52,7 +65,13 @@ export default function RecordingMenu({
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
-        render={<Button variant="ghost" shape="square" aria-label="旅程操作" />}
+        render={
+          <Button
+            variant="ghost"
+            shape="square"
+            aria-label={t("journeyActions")}
+          />
+        }
       >
         <MoreHorizontal size={18} />
       </Popover.Trigger>

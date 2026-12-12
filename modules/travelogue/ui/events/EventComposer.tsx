@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState, type ReactNode } from "react"
 import { Clock3, MapPin, Tickets } from "lucide-react"
@@ -9,14 +10,10 @@ import EventPhotoGrid, { type EventPhotoGridProps } from "./EventPhotoGrid"
 import TimeWheelSheet from "./TimeWheelSheet"
 import TransitFields, { TransitDetailsSheet } from "./TransitFields"
 
-const CATEGORIES = [
-  ["VISIT", "游览"],
-  ["MEAL", "用餐"],
-  ["STAY", "住宿"],
-  ["TRANSIT", "交通"],
-] as const
-
-function timeSummary(draft: EventDraft) {
+function timeSummary(
+  draft: EventDraft,
+  { t, locale }: Pick<ReturnType<typeof useI18n>, "t" | "locale">
+) {
   const zone = draft.timeZone || "UTC"
   const local = eventLocalDateTime(draft.startAt, zone)
   const clock = draft.time || local.slice(11, 16)
@@ -27,8 +24,8 @@ function timeSummary(draft: EventDraft) {
   }).format(new Date())
   function date(value: string) {
     return (
-      (value.slice(0, 4) === year ? "" : `${value.slice(0, 4)}年`) +
-      dateLabel(value)
+      (value.slice(0, 4) === year ? "" : t("yearNumber", value.slice(0, 4))) +
+      dateLabel(value, locale)
     )
   }
   const start = [date(draft.date), clock].filter(Boolean).join(" ")
@@ -55,6 +52,14 @@ export default function EventComposer({
   journeyPicker?: ReactNode
   initialTimeExplicit?: boolean
 }) {
+  const { t, locale } = useI18n()
+  const CATEGORIES = [
+    ["VISIT", t("visit")],
+    ["MEAL", t("mealCategory")],
+    ["STAY", t("stay")],
+    ["TRANSIT", t("transit")],
+  ] as const
+
   const { busy } = photoProps
   const [sheet, setSheet] = useState<"time" | "transit" | null>(null)
   const [timeExplicit, setTimeExplicit] = useState(initialTimeExplicit)
@@ -97,7 +102,7 @@ export default function EventComposer({
   return (
     <div className="moments-form">
       <fieldset className="moments-categories" disabled={busy}>
-        <legend className="sr-only">事件类型</legend>
+        <legend className="sr-only">{t("entryType")}</legend>
         {CATEGORIES.map(([category, label]) => (
           <button
             key={category}
@@ -120,8 +125,8 @@ export default function EventComposer({
         ) : (
           <input
             className="moments-title"
-            aria-label="记录标题"
-            placeholder="标题"
+            aria-label={t("entryTitle")}
+            placeholder={t("title")}
             maxLength={200}
             disabled={busy}
             value={draft.title}
@@ -133,8 +138,8 @@ export default function EventComposer({
         <InputArea
           autoResize
           minRows={isTransit ? 2 : 3}
-          aria-label="记录正文"
-          placeholder="写下此刻…"
+          aria-label={t("entryText")}
+          placeholder={t("writeAboutThisMoment")}
           className="moments-body"
           value={draft.body}
           maxLength={100_000}
@@ -152,7 +157,7 @@ export default function EventComposer({
             onClick={onPickLocation}
           >
             <MapPin size={16} />
-            <span>{draft.location?.name || "位置"}</span>
+            <span>{draft.location?.name || t("location")}</span>
           </button>
         )}
         <button
@@ -164,7 +169,7 @@ export default function EventComposer({
           onClick={() => setSheet("time")}
         >
           <Clock3 size={16} />
-          <span>{hasTime ? timeSummary(draft) : "时间"}</span>
+          <span>{hasTime ? timeSummary(draft, { t, locale }) : t("time")}</span>
         </button>
         {isTransit && (
           <button
@@ -176,7 +181,7 @@ export default function EventComposer({
             onClick={() => setSheet("transit")}
           >
             <Tickets size={16} />
-            <span>{transitSummary || "班次与里程"}</span>
+            <span>{transitSummary || t("routeDetails")}</span>
           </button>
         )}
         {journeyPicker}

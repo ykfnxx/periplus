@@ -1,3 +1,5 @@
+import { errorMessage } from "@/lib/i18n/errors"
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { normalizeInviteCode } from "@/modules/domain/invite-code"
 import type { AuthApi } from "../ports"
 
@@ -17,9 +19,9 @@ export async function authenticate(
   const inviteCode =
     input.mode === "register" ? normalizeInviteCode(input.inviteCode ?? "") : ""
   if (input.mode === "register" && !input.journeyInvitationToken) {
-    if (!inviteCode) throw new Error("请填写邀请码。")
+    if (!inviteCode) throw new Error(zh.inviteRequired)
     if (!/^PERI-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(inviteCode))
-      throw new Error("邀请码格式不正确，请核对后重试。")
+      throw new Error(zh.inviteFormat)
   }
   const result =
     input.mode === "login"
@@ -35,9 +37,12 @@ export async function authenticate(
           email: input.email,
           password: input.password,
         })
+  if (result.error?.status === 429) throw new Error(zh.tooManyRequests)
   if (result.error)
     throw new Error(
-      result.error.message || (input.mode === "login" ? "登录失败" : "注册失败")
+      errorMessage(result.error.code) ||
+        result.error.message ||
+        (input.mode === "login" ? zh.signInFailed : zh.registrationFailed)
     )
   return { redirecting: result.data?.redirect === true }
 }

@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { memo, useEffect, useRef, useState } from "react"
 import { ContextMenu } from "@base-ui/react/context-menu"
@@ -19,7 +20,7 @@ import type {
 import {
   eventCardTimes,
   eventCardTitle,
-  eventCategoryLabels,
+  categoryLabels,
   eventTransitDisplay,
 } from "@/modules/domain/formatting"
 import EventCover from "./EventCover"
@@ -65,6 +66,8 @@ function EventCard({
   onRemove: (entry: JourneyEvent) => void
   onRead: (eventId: string) => void
 }) {
+  const { t, locale } = useI18n()
+
   const reduced = usePrefersReducedMotion()
   const [menuOpen, setMenuOpen] = useState(false)
   const [openReceiptId, setOpenReceiptId] = useState<string | null>(null)
@@ -77,12 +80,12 @@ function EventCard({
   useEffect(() => cancelHold, [])
 
   const transit = entry.category === "TRANSIT"
-  const transitInfo = transit ? eventTransitDisplay(entry) : null
+  const transitInfo = transit ? eventTransitDisplay(entry, locale) : null
   const title = transit
     ? entry.transit
-      ? `${entry.transit.fromName}到${entry.transit.toName}`
-      : "交通"
-    : eventCardTitle(entry)
+      ? t("fromTo", entry.transit.fromName, entry.transit.toName)
+      : t("transit")
+    : eventCardTitle(entry, locale)
 
   const { ref, handleRef, isDragging } = useSortable({
     id: entry.id,
@@ -99,7 +102,7 @@ function EventCard({
   const stamp = transit ? null : weather
   const horizontal = entry.category === "MEAL" || entry.category === "STAY"
   const body = entry.body.trim() || (transit ? entry.transit?.notes || "" : "")
-  const times = eventCardTimes(entry)
+  const times = eventCardTimes(entry, locale)
   const hasCover = !transit && entry.photos.length > 0
   const openReceipt =
     entry.receipts.find((item) => item.assetId === openReceiptId) ?? null
@@ -112,8 +115,8 @@ function EventCard({
       ref={handleRef}
       className="journal-card-sort"
       disabled={moveDisabled}
-      aria-label={`拖动调整${title}的顺序`}
-      title="拖动调整顺序"
+      aria-label={t("dragToReorder", title)}
+      title={t("dragToSort")}
       onPointerDown={(event) => event.stopPropagation()}
       onTouchStart={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
@@ -232,8 +235,8 @@ function EventCard({
                     {canEdit && (
                       <button
                         type="button"
-                        aria-label={`编辑${title}`}
-                        title="编辑"
+                        aria-label={t("edit", title)}
+                        title={t("editAction")}
                         className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-journal-transit-chip hover:text-journal-transit-ink"
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
@@ -246,8 +249,8 @@ function EventCard({
                     )}
                     <button
                       type="button"
-                      aria-label={`展开${title}的详情`}
-                      title="展开"
+                      aria-label={t("showDetailsFor", title)}
+                      title={t("expand")}
                       className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-journal-transit-chip hover:text-journal-transit-ink"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
@@ -293,8 +296,8 @@ function EventCard({
                       <button
                         type="button"
                         className="journal-card-location-btn inline-flex min-w-0 items-center gap-1 rounded font-medium text-journal-amber"
-                        title="在地图上定位"
-                        aria-label={`定位到${entry.location.name}`}
+                        title={t("showOnMap")}
+                        aria-label={t("locate", entry.location.name)}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation()
@@ -323,7 +326,7 @@ function EventCard({
                 <h2 className="journal-event-title min-w-0 flex-1">
                   <button
                     type="button"
-                    aria-label={`展开${title}的详情`}
+                    aria-label={t("showDetailsFor", title)}
                     onClick={(event) => {
                       event.stopPropagation()
                       onRead(entry.id)
@@ -336,8 +339,8 @@ function EventCard({
                   {canEdit && (
                     <button
                       type="button"
-                      aria-label={`编辑${title}`}
-                      title="编辑"
+                      aria-label={t("edit", title)}
+                      title={t("editAction")}
                       className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-journal-paper-soft hover:text-journal-ink"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
@@ -350,8 +353,8 @@ function EventCard({
                   )}
                   <button
                     type="button"
-                    aria-label={`查看${title}详情`}
-                    title="展开"
+                    aria-label={t("view", title)}
+                    title={t("expand")}
                     className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-journal-paper-soft hover:text-journal-ink"
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
@@ -366,7 +369,7 @@ function EventCard({
               {body && <p className="journal-card-body">{body}</p>}
               <div className="cards-footer">
                 <span className="journal-category-chip">
-                  {eventCategoryLabels[entry.category]}
+                  {categoryLabels(locale)[entry.category]}
                 </span>
                 <UserSource user={entry.source} compact />
                 {sortHandle}
@@ -386,7 +389,7 @@ function EventCard({
           )}
           {entry.stage === "PLANNED" && (
             <div className="gap-4 pt-2 text-xs flex items-center text-journal-muted">
-              <span className="sr-only">计划中</span>
+              <span className="sr-only">{t("planned")}</span>
               {canEdit && (
                 <button
                   type="button"
@@ -394,7 +397,7 @@ function EventCard({
                   disabled={moveDisabled}
                   onClick={() => onArrive(entry.id)}
                 >
-                  已到达
+                  {t("arrived")}
                 </button>
               )}
               {canRemove && (
@@ -404,7 +407,7 @@ function EventCard({
                   disabled={moveDisabled}
                   onClick={() => onSkip(entry.id)}
                 >
-                  跳过
+                  {t("skip")}
                 </button>
               )}
             </div>
@@ -424,7 +427,7 @@ function EventCard({
                 onClick={() => onEdit(entry.id)}
               >
                 <Pencil size={15} />
-                编辑
+                {t("editAction")}
               </ContextMenu.Item>
             )}
             {canRemove && (
@@ -433,7 +436,7 @@ function EventCard({
                 onClick={() => onRemove(entry)}
               >
                 <Trash2 size={15} />
-                删除
+                {t("delete")}
               </ContextMenu.Item>
             )}
           </ContextMenu.Popup>

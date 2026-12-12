@@ -1,3 +1,4 @@
+import { pagePath } from "@/lib/i18n/server"
 import "@/styles/app.css"
 import "@/styles/moments-composer.css"
 import "@/styles/moments-wheel.css"
@@ -13,7 +14,7 @@ export default async function JourneyPage({
   params: Promise<{ id: string }>
 }) {
   const user = await getCurrentUser()
-  if (!user) redirect("/")
+  if (!user) redirect(await pagePath("/"))
   const { id } = await params
   return (
     <RecordingPage

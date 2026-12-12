@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState } from "react"
 import { ArrowLeft, Copy, Link } from "lucide-react"
@@ -41,6 +42,8 @@ export default function JourneyMembers({
   onRevoke: (id: string) => Promise<boolean>
   onClose: () => void
 }) {
+  const { t, locale, localizeMessage } = useI18n()
+
   const [status, setStatus] = useState("")
   const linkInput = useRef<HTMLInputElement>(null)
   const { ask, confirmation } = useConfirmation()
@@ -50,16 +53,16 @@ export default function JourneyMembers({
     if (!result) return
     try {
       await navigator.clipboard.writeText(result.url)
-      setStatus("邀请链接已复制")
+      setStatus(t("invitationLinkCopied"))
     } catch {
-      setStatus("链接已生成，可选择后复制。")
+      setStatus(t("selectTheLinkToCopyIt"))
     }
   }
   return (
     <>
       <section
         className="journal-subpage journal-members"
-        aria-label="同行者"
+        aria-label={t("collaborators")}
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.defaultPrevented && !busy) {
             event.stopPropagation()
@@ -72,14 +75,14 @@ export default function JourneyMembers({
             <Button
               variant="ghost"
               shape="square"
-              aria-label="返回"
+              aria-label={t("back")}
               disabled={busy}
               onClick={() => !busy && onClose()}
             >
               <ArrowLeft size={16} />
             </Button>
             <h2 className="truncate font-editorial text-lg font-bold">
-              同行者
+              {t("collaborators")}
             </h2>
           </div>
         </header>
@@ -91,19 +94,19 @@ export default function JourneyMembers({
             </h3>
             {loading && (
               <p role="status" className="text-sm text-journal-muted">
-                正在读取同行者…
+                {t("loadingCollaborators")}
               </p>
             )}
             {error && (
               <div role="alert" className="space-y-2 text-sm text-coral">
-                <p>{error}</p>
+                <p>{localizeMessage(error)}</p>
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={busy}
                   onClick={() => void onLoad()}
                 >
-                  重新读取
+                  {t("reload")}
                 </Button>
               </div>
             )}
@@ -120,7 +123,9 @@ export default function JourneyMembers({
                       className="text-journal-ink"
                     />
                     <span className="shrink-0 rounded-full bg-journal-chip px-2.5 py-0.5 text-xs text-journal-muted">
-                      {member.role === "OWNER" ? "作者" : "同行者"}
+                      {member.role === "OWNER"
+                        ? t("owner")
+                        : t("collaborators")}
                     </span>
                   </li>
                 ))}
@@ -135,12 +140,12 @@ export default function JourneyMembers({
                   onClick={() => void create()}
                 >
                   <Copy size={16} />
-                  复制邀请链接
+                  {t("copyInvitationLink")}
                 </Button>
                 {created && (
                   <Input
                     ref={linkInput}
-                    aria-label="邀请链接"
+                    aria-label={t("invitationLink")}
                     value={created.url}
                     readOnly
                     onFocus={(event) => event.target.select()}
@@ -151,7 +156,7 @@ export default function JourneyMembers({
                     {status}
                   </p>
                 )}
-                <ul className="space-y-2.5" aria-label="已发邀请">
+                <ul className="space-y-2.5" aria-label={t("invitationsSent")}>
                   {invitations.map((invitation) => {
                     const expired =
                       nowMs > 0 &&
@@ -167,10 +172,15 @@ export default function JourneyMembers({
                         />
                         <span className="min-w-0 flex-1 text-xs text-journal-muted tabular-nums">
                           {invitation.revokedAt
-                            ? "已撤销"
+                            ? t("revoked")
                             : expired
-                              ? "已过期"
-                              : `有效至 ${new Date(invitation.expiresAt).toLocaleDateString("zh-CN")}`}
+                              ? t("expired")
+                              : t(
+                                  "expiresOn",
+                                  new Date(
+                                    invitation.expiresAt
+                                  ).toLocaleDateString(locale)
+                                )}
                         </span>
                         {!expired && !invitation.revokedAt && (
                           <Button
@@ -179,16 +189,16 @@ export default function JourneyMembers({
                             disabled={busy}
                             onClick={async () => {
                               if (
-                                !(await ask("已加入的同行者不受影响。", {
-                                  title: "撤销邀请？",
-                                  confirmLabel: "撤销邀请",
+                                !(await ask(t("existingMembersUnaffected"), {
+                                  title: t("revokeInvitation"),
+                                  confirmLabel: t("revokeInviteAction"),
                                 }))
                               )
                                 return
                               if (await onRevoke(invitation.id)) setStatus("")
                             }}
                           >
-                            撤销
+                            {t("revoke")}
                           </Button>
                         )}
                       </li>

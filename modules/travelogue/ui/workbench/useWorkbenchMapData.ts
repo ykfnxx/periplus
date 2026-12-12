@@ -1,5 +1,6 @@
 "use client"
 
+import { useI18n } from "@/lib/i18n/react"
 import { useCallback, useMemo, useState } from "react"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
@@ -36,6 +37,7 @@ export function useWorkbenchMapData({
   sheetHeight: number
   photoViewer: { ids: string[]; index: number } | null
 }) {
+  const { locale } = useI18n()
   const [mapRequest, setMapRequest] = useState<RecordMapRequest | null>(null)
 
   const points = useMemo<RecordMapPoint[]>(() => {
@@ -45,7 +47,7 @@ export function useWorkbenchMapData({
         ? [
             {
               eventId: event.id,
-              title: eventTitle(event),
+              title: eventTitle(event, locale),
               locationName: event.location.name,
               category: event.category,
               stage: event.stage,
@@ -54,7 +56,7 @@ export function useWorkbenchMapData({
           ]
         : []
     )
-  }, [journey?.events])
+  }, [journey?.events, locale])
 
   const hasRoutes = useMemo(
     () =>
@@ -65,8 +67,8 @@ export function useWorkbenchMapData({
   )
 
   const photos = useMemo(
-    () => photoItems(journey?.events || []),
-    [journey?.events]
+    () => photoItems(journey?.events || [], locale),
+    [journey?.events, locale]
   )
 
   const mapPhotos = useMemo(

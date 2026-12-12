@@ -1,5 +1,6 @@
 "use client"
 
+import { useI18n } from "@/lib/i18n/react"
 import dynamic from "next/dynamic"
 import type {
   EventWeather,
@@ -60,6 +61,7 @@ export default function WorkbenchSubpageRouter({
   onOpenPhotoPanel: (eventId: string) => void
   onOpenReceiptImport: (eventId: string) => void
 }) {
+  const { locale } = useI18n()
   if (subpage) {
     switch (subpage.kind) {
       case "receipt-details": {
@@ -88,7 +90,7 @@ export default function WorkbenchSubpageRouter({
             <panels.ReceiptImport
               events={journey.events.map((entry) => ({
                 id: entry.id,
-                title: eventTitle(entry),
+                title: eventTitle(entry, locale),
               }))}
               initialEventId={subpage.eventId}
               onClose={onCloseSubpage}

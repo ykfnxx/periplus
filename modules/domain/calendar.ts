@@ -1,3 +1,4 @@
+import type { DomainLocale } from "./locale"
 import type { JourneyEvent } from "@/modules/domain/contracts"
 
 export function eventCalendarDate(event: JourneyEvent): string {
@@ -6,10 +7,11 @@ export function eventCalendarDate(event: JourneyEvent): string {
 
 export function eventInstantLabel(
   value: string,
-  timeZone: string | null
+  timeZone: string | null,
+  locale: DomainLocale = "zh-CN"
 ): string {
   const options: Intl.DateTimeFormatOptions = {
-    month: "numeric",
+    month: locale === "en" ? "short" : "numeric",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
@@ -17,7 +19,7 @@ export function eventInstantLabel(
   }
   try {
     return (
-      new Intl.DateTimeFormat("zh-CN", {
+      new Intl.DateTimeFormat(locale, {
         ...options,
         timeZone: timeZone ?? "UTC",
       }).format(new Date(value)) + (timeZone ? "" : " UTC")

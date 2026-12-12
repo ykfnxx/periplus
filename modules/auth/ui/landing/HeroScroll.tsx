@@ -1,66 +1,71 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import Image from "next/image"
 import { useState } from "react"
 import Link from "next/link"
-const HERO_STOPS = [
-  {
-    label: "西湖雨晨",
-    left: "15%",
-    top: "86.8%",
-    date: "04月12日 · 07:15",
-    coord: "30.251°N 120.145°E",
-    title: "孤山断桥晨雨",
-    note: "细雨刚起，石桥尽头只剩半面塔影，湖面平得像未落墨的生宣。",
-    width: 960,
-    height: 536,
-    img: "/ink/spot-westlake.webp",
-    alt: "西湖孤山石桥晨雨",
-  },
-  {
-    label: "富春江渡",
-    left: "53.8%",
-    top: "71.8%",
-    date: "04月12日 · 10:53",
-    coord: "29.793°N 119.687°E",
-    title: "富春江渡口",
-    note: "高铁四十一分钟出城，江面浮着一层淡青水岚，岸边石阶微湿。",
-    width: 896,
-    height: 1200,
-    img: "/ink/ink-auth-vertical.webp",
-    alt: "富春江远山轻岚",
-  },
-  {
-    label: "龙井山房",
-    left: "80.3%",
-    top: "46.8%",
-    date: "04月12日 · 12:20",
-    coord: "29.812°N 119.642°E",
-    title: "龙井山房一盏茶",
-    note: "靠窗听山涧雨声，点了明前龙井与竹笋面，小票随手识别入账。",
-    width: 720,
-    height: 538,
-    img: "/ink/spot-teahouse.webp",
-    alt: "山房青瓷茶盏",
-  },
-  {
-    label: "始信峰亭",
-    left: "91.8%",
-    top: "29.1%",
-    date: "04月13日 · 16:40",
-    coord: "30.135°N 118.174°E",
-    title: "始信峰松亭",
-    note: "云雾退开不过三分钟，把远处松影与同行朋友补拍的照片合进同一段记事。",
-    width: 1376,
-    height: 768,
-    img: "/ink/ink-hero-scroll.webp",
-    alt: "山脊松亭水墨远影",
-  },
-]
+
 export default function HeroScroll() {
+  const { t, path } = useI18n()
+  const HERO_STOPS = [
+    {
+      label: t("westLake"),
+      left: "15%",
+      top: "86.8%",
+      date: t("bridgeDate"),
+      coord: "30.251°N 120.145°E",
+      title: t("rainAtBrokenBridge"),
+      note: t("bridgeStory"),
+      width: 960,
+      height: 536,
+      img: "/ink/spot-westlake.webp",
+      alt: t("bridgeAlt"),
+    },
+    {
+      label: t("fuchunRiver"),
+      left: "53.8%",
+      top: "71.8%",
+      date: t("ferryDate"),
+      coord: "29.793°N 119.687°E",
+      title: t("fuchunFerry"),
+      note: t("ferryStory"),
+      width: 896,
+      height: 1200,
+      img: "/ink/ink-auth-vertical.webp",
+      alt: t("ferryAlt"),
+    },
+    {
+      label: t("longjing"),
+      left: "80.3%",
+      top: "46.8%",
+      date: t("teaDate"),
+      coord: "29.812°N 119.642°E",
+      title: t("teaInTheHills"),
+      note: t("teaStory"),
+      width: 720,
+      height: 538,
+      img: "/ink/spot-teahouse.webp",
+      alt: t("teaAlt"),
+    },
+    {
+      label: t("shixinPeak"),
+      left: "91.8%",
+      top: "29.1%",
+      date: t("pinesDate"),
+      coord: "30.135°N 118.174°E",
+      title: t("pinesOnShixinPeak"),
+      note: t("pinesStory"),
+      width: 1376,
+      height: 768,
+      img: "/ink/ink-hero-scroll.webp",
+      alt: t("pinesAlt"),
+    },
+  ]
+
   const [selected, setSelected] = useState(0)
   const stop = HERO_STOPS[selected]!
   return (
-    <section className="hero-scroll" aria-label="行旅扉页">
+    <section className="hero-scroll" aria-label={t("travelJournal")}>
       <div className="hero-art-layer" aria-hidden="true">
         <Image
           unoptimized
@@ -76,16 +81,14 @@ export default function HeroScroll() {
       <div className="hero-grid">
         <div className="hero-copy">
           <h1 className="hero-title">
-            山川入卷，
+            {t("headlineFirst")}
             <br />
-            行路留痕。
+            {t("headlineLast")}
           </h1>
-          <p className="hero-lead">
-            把地图坐标、沿途照片、票据与随笔，收进同一条有序旅程。
-          </p>
+          <p className="hero-lead">{t("headlineDescription")}</p>
           <div className="hero-actions">
-            <Link className="btn-ink btn-lg" href="/register">
-              <span>持邀请码注册</span>
+            <Link className="btn-ink btn-lg" href={path("/register")}>
+              <span>{t("joinAction")}</span>
               <svg
                 viewBox="0 0 24 24"
                 width="16"
@@ -101,13 +104,16 @@ export default function HeroScroll() {
                 <path d="m13 6 6 6-6 6" />
               </svg>
             </Link>
-            <Link className="btn-paper btn-lg" href="/login">
-              登录账号
+            <Link className="btn-paper btn-lg" href={path("/login")}>
+              {t("signInAction")}
             </Link>
           </div>
         </div>
 
-        <div className="hero-route-stage" aria-label="水墨行旅游线交互预览">
+        <div
+          className="hero-route-stage"
+          aria-label={t("interactiveInkRoutePreview")}
+        >
           <svg
             className="hero-route-svg"
             viewBox="0 0 640 440"

@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { Popover } from "@base-ui/react/popover"
 import {
   ChevronDown,
@@ -11,7 +13,7 @@ import type { JourneySummary } from "@/modules/domain/contracts"
 import { journeyDateLabel } from "@/modules/domain/formatting"
 
 export default function JourneyMenu({
-  title = "全部游记",
+  title,
   journeys,
   onOpen,
   onCreate,
@@ -35,6 +37,8 @@ export default function JourneyMenu({
   onRetry?: () => void
   choosing?: boolean
 }) {
+  const { t, locale, localizeMessage } = useI18n()
+
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger
@@ -42,11 +46,11 @@ export default function JourneyMenu({
           <Button
             variant="ghost"
             className="journal-journey-trigger max-w-full"
-            aria-label="选择游记"
+            aria-label={t("chooseJourney")}
           />
         }
       >
-        <span className="truncate">{title}</span>
+        <span className="truncate">{title ?? t("allJourneys")}</span>
         <ChevronDown size={16} className="shrink-0" />
       </Popover.Trigger>
       <Popover.Portal>
@@ -60,15 +64,15 @@ export default function JourneyMenu({
           <Popover.Popup className="journal-directory w-80 max-w-[calc(100vw-24px)] rounded-2xl bg-white p-3 text-ink shadow-journal outline-none">
             {error && (
               <div role="alert" className="px-3 py-2 text-sm text-coral">
-                <p>{error}</p>
+                <p>{localizeMessage(error)}</p>
                 <Button variant="ghost" onClick={onRetry}>
-                  重试
+                  {t("retry")}
                 </Button>
               </div>
             )}
             {choosing && (
               <Popover.Title className="px-3 py-2 text-sm font-medium">
-                记到哪篇游记
+                {t("addToJourney")}
               </Popover.Title>
             )}
             <div className="max-h-[min(55dvh,480px)] overflow-y-auto overscroll-contain">
@@ -100,7 +104,7 @@ export default function JourneyMenu({
                         {journey.title}
                       </span>
                       <span className="mt-1 block text-xs text-journal-muted">
-                        {journeyDateLabel(journey)}
+                        {journeyDateLabel(journey, locale)}
                       </span>
                     </span>
                   </Button>
@@ -108,7 +112,7 @@ export default function JourneyMenu({
                     <Button
                       variant="ghost"
                       shape="square"
-                      aria-label={`重命名${journey.title}`}
+                      aria-label={t("rename", journey.title)}
                       className="shrink-0 text-journal-muted"
                       onClick={() => {
                         onOpenChange(false)
@@ -132,7 +136,7 @@ export default function JourneyMenu({
                   }}
                 >
                   <ImageIcon size={18} />
-                  全部照片
+                  {t("allPhotos")}
                 </Button>
               )}
               <Button
@@ -144,7 +148,7 @@ export default function JourneyMenu({
                 }}
               >
                 <Plus size={18} />
-                新建游记
+                {t("newJournal")}
               </Button>
             </div>
           </Popover.Popup>

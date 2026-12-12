@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import {
   canReplaceSelection,
   preferenceSelection,
@@ -202,9 +203,7 @@ export function createPlanningSession(
       select(key, fallbackSelection)
       setUnsavedSelection(key, selection)
       state.setState({
-        error:
-          (cause as Error).message ||
-          "行程已更新，但选项状态保存失败，请重试保存。",
+        error: (cause as Error).message || zh.selectionSaveFailed,
       })
       return false
     }
@@ -270,9 +269,7 @@ export function createPlanningSession(
           if (!sameCommitted) {
             unsavedSelections[key] = entry.selection
             if (!pendingError)
-              pendingError =
-                (cause as Error).message ||
-                "行程已更新，但选项状态保存失败，请重试保存。"
+              pendingError = (cause as Error).message || zh.selectionSaveFailed
           }
         }
       }
@@ -316,7 +313,7 @@ export function createPlanningSession(
       ...(fromComposer ? { draft: "" } : {}),
       error: null,
       partial: "",
-      activity: "正在规划",
+      activity: zh.planning,
       activeSteps: [],
       liveOptionGroups: [],
       mapPreview: null,
@@ -434,13 +431,13 @@ export function createPlanningSession(
       chipPrompt
     )
     if (operations.length > 100) {
-      state.setState({ error: "一次最多可采纳 100 项调整，请减少所选地点。" })
+      state.setState({ error: zh.tooManyStops })
       return
     }
     const lifetime = generation
     const replacing = prev?.appliedRevision != null
     if (replacing && !canReplaceSelection(prev, revision)) {
-      state.setState({ error: "行程已有其他修改，请重新规划。" })
+      state.setState({ error: zh.planningConflict })
       return
     }
     const baseRevision = replacing ? prev.baseRevision : revision
@@ -636,7 +633,7 @@ export function createPlanningSession(
       if (state.getState().phase !== "sending") return
       active?.abort()
       void refreshJourney()
-      await load("已停止规划。")
+      await load(zh.planningStopped)
     },
     async clear() {
       if (state.getState().phase !== "ready" || state.getState().adopting)

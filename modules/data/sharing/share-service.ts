@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createHash, randomBytes } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import {
@@ -172,9 +173,7 @@ async function project(
         photos: event.photos.map((photo) => {
           const asset = byAsset.get(photo.assetId)
           if (!asset || asset.deletedAt || asset.kind !== "IMAGE")
-            throw new JourneyInputError(
-              "照片已不可用，请重新打开旅程后再分享。"
-            )
+            throw new JourneyInputError(zh.sharePhotoUnavailable)
           return {
             assetId: photo.assetId,
             caption: photo.caption,
@@ -185,7 +184,7 @@ async function project(
         costs: includeCosts
           ? event.receipts
               .filter((receipt) => receipt.total !== null)
-              .map(receiptCardTotal)
+              .map((receipt) => receiptCardTotal(receipt))
           : [],
         weather:
           savedWeather && input?.key === savedWeather.inputKey
@@ -203,6 +202,17 @@ async function project(
                 .filter(Boolean)
                 .join(" "),
               mode: display.mode,
+              transportMode: event.transit.transportMode,
+              ...(event.startAt && event.endAt
+                ? {
+                    durationSeconds:
+                      (Date.parse(event.endAt) - Date.parse(event.startAt)) /
+                      1000,
+                  }
+                : {}),
+              ...(event.transit.distanceMeters !== undefined
+                ? { distanceMeters: event.transit.distanceMeters }
+                : {}),
               duration: display.duration,
               distance: display.distance,
               line: display.line,
@@ -244,14 +254,12 @@ function fingerprint(action: string, input: ShareWrite | ShareRevoke) {
 function replay(row: ShareMeta | null, key: string, signature: string) {
   if (row?.lastMutationId !== key) return false
   if (row.lastMutationSignature !== signature)
-    throw new JourneyIdempotencyConflictError(
-      "同一请求标识不能用于不同的分享操作。"
-    )
+    throw new JourneyIdempotencyConflictError(zh.shareRequestReused)
   return true
 }
 function checkVersion(row: ShareMeta | null, expected: number) {
   if ((row?.version ?? 0) !== expected)
-    throw new JourneyRevisionConflictError("分享状态已变化，请刷新预览后重试。")
+    throw new JourneyRevisionConflictError(zh.shareVersionConflict)
 }
 export async function publishShare(
   context: AuthContext,
@@ -267,14 +275,11 @@ export async function publishShare(
   if (replay(previous, input.idempotencyKey, signature))
     return status(previous, prepared.revision)
   if (prepared.revision !== input.expectedRevision)
-    throw new JourneyRevisionConflictError(
-      "旅程已有新保存内容，请刷新预览后再发布。"
-    )
+    throw new JourneyRevisionConflictError(zh.shareJourneyChanged)
   const journey = shareableJourney(
     parseStoredJourneySnapshot(prepared.snapshotJson)
   )
-  if (!journey.events.length)
-    throw new JourneyInputError("请先保存至少一条记录。")
+  if (!journey.events.length) throw new JourneyInputError(zh.shareNoEntries)
   const ids = photoIds(journey)
   const assets = await prisma.asset.findMany({ where: { id: { in: ids } } })
   // Storage I/O stays outside the Journey lock. The transaction rechecks the
@@ -287,7 +292,7 @@ export async function publishShare(
           await assetOperator().stat(asset.storageKey)
         } catch (error) {
           if (isObjectNotFound(error))
-            throw new JourneyInputError("照片文件不可用，分享未更新。")
+            throw new JourneyInputError(zh.shareFileMissing)
           throw new AssetStorageError()
         }
       })
@@ -304,9 +309,7 @@ export async function publishShare(
       return status(share, current.revision)
     checkVersion(share, input.expectedShareVersion)
     if (current.revision !== input.expectedRevision)
-      throw new JourneyRevisionConflictError(
-        "旅程已有新保存内容，请刷新预览后再发布。"
-      )
+      throw new JourneyRevisionConflictError(zh.shareJourneyChanged)
     await lockAssetRows(tx, ids)
     const document = await project(tx, journey, input.includeCosts)
     const data = {

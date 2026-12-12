@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n/react"
 import { ArrowRight } from "lucide-react"
 import type { JourneyEvent } from "@/modules/domain/contracts"
 import {
@@ -6,8 +7,10 @@ import {
 } from "@/modules/domain/formatting"
 
 export default function TransitEventCard({ event }: { event: JourneyEvent }) {
-  const { departure, arrival, arrivalDays } = eventCardTimes(event)
-  const { mode, duration, distance } = eventTransitDisplay(event)
+  const { t, locale } = useI18n()
+
+  const { departure, arrival, arrivalDays } = eventCardTimes(event, locale)
+  const { mode, duration, distance } = eventTransitDisplay(event, locale)
   if (!event.transit) {
     return (
       <div className="flex items-center justify-between gap-2 text-xs text-journal-transit-muted">
@@ -26,7 +29,7 @@ export default function TransitEventCard({ event }: { event: JourneyEvent }) {
   const to = event.transit.toName
   const axisMeta = [duration, distance].filter(Boolean).join(" · ")
   return (
-    <div className="journal-transit-route" aria-label={`${from}到${to}`}>
+    <div className="journal-transit-route" aria-label={t("fromTo", from, to)}>
       <div className="journal-transit-endpoint">
         {departure && <div className="journal-transit-time">{departure}</div>}
         <div className="journal-transit-place" title={from}>
@@ -46,7 +49,10 @@ export default function TransitEventCard({ event }: { event: JourneyEvent }) {
           <div className="journal-transit-time">
             {arrival}
             {arrivalDays > 0 && (
-              <span className="cards-transit-day-offset">+{arrivalDays}天</span>
+              <span className="cards-transit-day-offset">
+                +{arrivalDays}
+                {t("dayOffset")}
+              </span>
             )}
           </div>
         )}

@@ -41,7 +41,7 @@ export function journeyMapPhotos(journey: JourneySnapshot) {
       journeyId: journey.id,
       journeyTitle: journey.title,
       eventId: event.id,
-      eventTitle: event.title || event.location?.name || "一段经历",
+      eventTitle: event.title || event.location?.name || "",
     }))
   )
 }

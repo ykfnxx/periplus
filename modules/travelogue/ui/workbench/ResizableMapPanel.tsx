@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import {
   useEffect,
@@ -123,6 +124,8 @@ export default function ResizableMapPanel({
   onSheetRatio?: (ratio: number) => void
   onObscuringTopChange?: (obscuring: boolean) => void
 }) {
+  const { t } = useI18n()
+
   const { desktop, height } = useRecordingViewport()
   const [measuredWidth, setMeasuredWidth] = useState(width)
   const commitWidthTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -219,7 +222,7 @@ export default function ResizableMapPanel({
           <Separator
             disabled={picking}
             className={`group pointer-events-auto flex items-center justify-center outline-none focus-visible:bg-journal-amber/15 ${recording ? "w-4" : "w-3"}`}
-            aria-label="调整记录面板宽度"
+            aria-label={t("resizeEntryPanel")}
           >
             <span className="h-14 w-1 rounded-full bg-ink-20 opacity-30 group-hover:opacity-100 group-focus-visible:opacity-100" />
           </Separator>
@@ -227,7 +230,7 @@ export default function ResizableMapPanel({
         </Group>
       )}
       <section
-        aria-label="旅程面板"
+        aria-label={t("journeyPanel")}
         inert={picking || desktopCollapsed || undefined}
         data-folded={desktopCollapsed || undefined}
         data-picking={picking || undefined}
@@ -245,7 +248,7 @@ export default function ResizableMapPanel({
           role="separator"
           tabIndex={0}
           aria-orientation="horizontal"
-          aria-label="拖动调整面板高度"
+          aria-label={t("resizePanel")}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={

@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRouter } from "next/navigation"
 import { FormEvent, useState } from "react"
@@ -15,6 +16,8 @@ export default function LoginForm({
   onSwitchToRegister,
   onAuthenticated,
 }: LoginFormProps) {
+  const { t, path } = useI18n()
+
   const router = useRouter()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -34,9 +37,9 @@ export default function LoginForm({
       })
       if (result.redirecting) return
       if (onAuthenticated) onAuthenticated()
-      else router.replace("/journeys")
+      else router.replace(path("/journeys"))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "登录失败")
+      setError(cause instanceof Error ? cause.message : t("signInFailed"))
     } finally {
       setIsSubmitting(false)
     }
@@ -52,7 +55,7 @@ export default function LoginForm({
       setEmail={setEmail}
       setPassword={setPassword}
       onSwitchToRegister={
-        onSwitchToRegister ?? (() => router.push("/register"))
+        onSwitchToRegister ?? (() => router.push(path("/register")))
       }
     />
   )

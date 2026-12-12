@@ -1,10 +1,20 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+import LanguageSwitch from "@/lib/i18n/LanguageSwitch"
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { Popover } from "@base-ui/react/popover"
-import { ArrowLeft, Images, KeyRound, LogOut, Pencil, Plus, Settings } from "lucide-react"
+import {
+  ArrowLeft,
+  Images,
+  KeyRound,
+  LogOut,
+  Pencil,
+  Plus,
+  Settings,
+} from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import { Input } from "@/components/kumo/components/input/input"
 import type {
@@ -35,13 +45,16 @@ export type JourneyLibraryItem = JourneySummary
 const emptyPhotos: AtlasPhoto[] = []
 const emptyPoints: RecordMapPoint[] = []
 
-function journeyDateRange(item: JourneySummary) {
+function journeyDateRange(
+  item: JourneySummary,
+  locale: ReturnType<typeof useI18n>["locale"]
+) {
   if (item.startDate && item.endDate) {
     return item.startDate === item.endDate
-      ? dateLabel(item.startDate)
-      : `${dateLabel(item.startDate)} – ${dateLabel(item.endDate)}`
+      ? dateLabel(item.startDate, locale)
+      : `${dateLabel(item.startDate, locale)} – ${dateLabel(item.endDate, locale)}`
   }
-  if (item.startDate) return dateLabel(item.startDate)
+  if (item.startDate) return dateLabel(item.startDate, locale)
   return null
 }
 
@@ -72,6 +85,8 @@ export default function JourneyLibrary({
   onRetry: () => void
   developerMode?: boolean
 }) {
+  const { t, locale, path, localizeMessage } = useI18n()
+
   const { desktop, height, width } = useRecordingViewport()
   const [panelWidth, setPanelWidth] = useState(428)
   const [sheetRatio, setSheetRatio] = useState(MOBILE_PARTIAL_SHEET_RATIO)
@@ -143,11 +158,7 @@ export default function JourneyLibrary({
 
   const closeForm = async () => {
     if (saving) return
-    if (
-      form &&
-      form.title !== form.initial &&
-      !(await ask("旅程名称尚未保存，放弃修改？"))
-    )
+    if (form && form.title !== form.initial && !(await ask(t("discardName"))))
       return
     setForm(null)
     setFormError(null)
@@ -181,7 +192,10 @@ export default function JourneyLibrary({
                   else if (journeys.length === 1) onOpen(journeys[0].id, req)
                   else {
                     setDestination(req)
-                    if (!desktop && resolveMobileSheetSnap(sheetRatio) === "collapsed")
+                    if (
+                      !desktop &&
+                      resolveMobileSheetSnap(sheetRatio) === "collapsed"
+                    )
                       setSheetRatio(MOBILE_PARTIAL_SHEET_RATIO)
                   }
                 }
@@ -215,14 +229,14 @@ export default function JourneyLibrary({
                 <Button
                   variant="ghost"
                   shape="square"
-                  aria-label="返回书架"
+                  aria-label={t("backToLibrary")}
                   disabled={saving}
                   onClick={() => void closeForm()}
                 >
                   <ArrowLeft size={16} />
                 </Button>
                 <h1 className="truncate font-editorial text-lg font-bold">
-                  {form.id ? "旅程名称" : "新建旅程"}
+                  {form.id ? t("journeyName") : t("newJourney")}
                 </h1>
               </div>
             </header>
@@ -232,7 +246,7 @@ export default function JourneyLibrary({
                 onSubmit={async (event) => {
                   event.preventDefault()
                   if (!form.title.trim()) {
-                    setFormError("给旅程起一个名字。")
+                    setFormError(t("nameYourJourney"))
                     return
                   }
                   setSaving(true)
@@ -245,7 +259,7 @@ export default function JourneyLibrary({
                     setFormError(
                       cause instanceof Error
                         ? cause.message
-                        : "保存失败，请重试。"
+                        : t("saveFailedRetry")
                     )
                   } finally {
                     setSaving(false)
@@ -253,23 +267,27 @@ export default function JourneyLibrary({
                 }}
               >
                 <Input
-                  label="旅程名称"
+                  label={t("journeyName")}
                   value={form.title}
                   onChange={(event) =>
                     setForm({ ...form, title: event.target.value })
                   }
                   maxLength={200}
-                  placeholder="例如：杭州慢游"
+                  placeholder={t("journeyExample")}
                   disabled={saving}
                 />
                 {formError && (
                   <p role="alert" className="text-sm text-coral">
-                    {formError}
+                    {localizeMessage(formError)}
                   </p>
                 )}
                 <div className="flex justify-end">
                   <Button variant="primary" type="submit" loading={saving}>
-                    {form.id ? "保存" : form.request?.plan ? "开始规划" : "开始记录"}
+                    {form.id
+                      ? t("save")
+                      : form.request?.plan
+                        ? t("planLibrary")
+                        : t("startWriting")}
                   </Button>
                 </div>
               </form>
@@ -279,7 +297,7 @@ export default function JourneyLibrary({
           <>
             <header className="journal-dates flex shrink-0 items-center gap-1.5">
               <h1 className="min-w-0 flex-1 truncate font-editorial text-xl font-bold text-journal-ink">
-                {destination ? "选择要记录的旅程" : "我的旅程"}
+                {destination ? t("chooseAJourney") : t("library")}
               </h1>
               {destination && (
                 <Button
@@ -287,17 +305,26 @@ export default function JourneyLibrary({
                   size="sm"
                   onClick={() => setDestination(null)}
                 >
-                  取消
+                  {t("cancel")}
                 </Button>
               )}
-              {!destination && <Button variant="ghost" size="sm" disabled={loading || !!error} onClick={() => create({ plan: true })}>开始规划</Button>}
+              {!destination && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={loading || !!error}
+                  onClick={() => create({ plan: true })}
+                >
+                  {t("planLibrary")}
+                </Button>
+              )}
               {draftEntry}
               {items.length > 0 && (
                 <Button
                   variant="ghost"
                   shape="square"
-                  aria-label="查看全部照片"
-                  title="查看全部照片"
+                  aria-label={t("viewAllPhotos")}
+                  title={t("viewAllPhotos")}
                   onClick={() => setViewer(items.map((item) => item.id))}
                 >
                   <Images size={17} />
@@ -307,8 +334,8 @@ export default function JourneyLibrary({
                 variant="primary"
                 shape="square"
                 className="journal-write shrink-0"
-                aria-label="新建游记"
-                title="新建游记"
+                aria-label={t("newJournal")}
+                title={t("newJournal")}
                 disabled={loading || !!error}
                 onClick={() => create(destination || undefined)}
               >
@@ -320,7 +347,7 @@ export default function JourneyLibrary({
                     <Button
                       variant="ghost"
                       shape="square"
-                      aria-label="账号设置"
+                      aria-label={t("accountSettings")}
                     />
                   }
                 >
@@ -337,7 +364,7 @@ export default function JourneyLibrary({
                     <Popover.Popup className="journal-directory flex w-56 flex-col gap-1 rounded-2xl border border-journal-line bg-journal-card p-2.5 shadow-journal outline-none">
                       <div className="border-b border-journal-line px-2.5 pt-1 pb-2">
                         <p className="truncate text-sm font-semibold text-journal-ink">
-                          {account?.name || "当前账号"}
+                          {account?.name || t("currentAccount")}
                         </p>
                         {account?.email && (
                           <p className="truncate text-xs text-journal-muted">
@@ -345,10 +372,14 @@ export default function JourneyLibrary({
                           </p>
                         )}
                       </div>
+                      <LanguageSwitch menu />
                       {!developerMode && (
-                        <Link href="/settings/agents" className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-journal-chip focus-visible:outline-journal-accent">
+                        <Link
+                          href={path("/settings/agents")}
+                          className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-journal-chip focus-visible:outline-journal-accent"
+                        >
                           <KeyRound size={16} />
-                          Agent 密钥
+                          {t("agentKeys")}
                         </Link>
                       )}
                       <Button
@@ -365,7 +396,7 @@ export default function JourneyLibrary({
                         }}
                       >
                         <LogOut size={16} />
-                        退出登录
+                        {t("signOut")}
                       </Button>
                     </Popover.Popup>
                   </Popover.Positioner>
@@ -379,13 +410,13 @@ export default function JourneyLibrary({
                   role="alert"
                   className="my-3 rounded-2xl border border-journal-line bg-journal-card p-4 text-sm text-coral"
                 >
-                  <p>{error}</p>
+                  <p>{localizeMessage(error)}</p>
                   <Button
                     variant="secondary"
                     className="mt-2"
                     onClick={onRetry}
                   >
-                    重试
+                    {t("retry")}
                   </Button>
                 </div>
               )}
@@ -393,14 +424,14 @@ export default function JourneyLibrary({
               {!loading && !error && journeys.length === 0 && (
                 <div className="mt-3 rounded-3xl border border-journal-line bg-journal-card px-5 py-8 text-center shadow-journal-card">
                   <p className="font-editorial text-base font-bold text-journal-ink">
-                    还没有游记
+                    {t("noJourneysYet")}
                   </p>
                 </div>
               )}
 
               <div className="mt-2 flex flex-col gap-3">
                 {journeys.map((item) => {
-                  const span = journeyDateRange(item)
+                  const span = journeyDateRange(item, locale)
                   return (
                     <article
                       key={item.id}
@@ -456,8 +487,8 @@ export default function JourneyLibrary({
                             <Button
                               variant="ghost"
                               shape="square"
-                              aria-label={`重命名${item.title}`}
-                              title="重命名"
+                              aria-label={t("rename", item.title)}
+                              title={t("renameAction")}
                               className="size-7! shrink-0 text-journal-muted! opacity-70 group-hover:opacity-100"
                               onClick={(event) => {
                                 event.stopPropagation()
@@ -475,13 +506,13 @@ export default function JourneyLibrary({
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-journal-muted tabular-nums">
                           {span && <span>{span}</span>}
-                          <span>{item.eventCount} 条记录</span>
+                          <span>{t("entries", item.eventCount)}</span>
                           {item.photoCount > 0 && (
-                            <span>{item.photoCount} 张照片</span>
+                            <span>{t("photoCount", item.photoCount)}</span>
                           )}
                           {item.role === "MEMBER" && (
                             <span className="rounded-full bg-journal-chip px-2 py-0.5 text-journal-ink">
-                              共写
+                              {t("shared")}
                             </span>
                           )}
                         </div>
@@ -495,7 +526,7 @@ export default function JourneyLibrary({
         )}
       </ResizableMapPanel>
 
-      {developerMode && <span className="sr-only">共用调试数据</span>}
+      {developerMode && <span className="sr-only">{t("sharedTestData")}</span>}
       {viewer && (
         <PhotoViewer
           photos={viewerPhotos}

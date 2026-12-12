@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { ArrowUp, Square, Waypoints } from "lucide-react"
 
 export default function PlanningDockBar({
@@ -20,6 +22,8 @@ export default function PlanningDockBar({
   onStop: () => void
   onOpen?: () => void
 }) {
+  const { t } = useI18n()
+
   const submit = () => {
     if (ready && draft.trim()) onSend(draft)
   }
@@ -27,7 +31,7 @@ export default function PlanningDockBar({
     <div className="planning-composer">
       {onOpen && !!pending && (
         <button type="button" className="planning-pending" onClick={onOpen}>
-          {pending} 组方案待选
+          {t("optionSets", pending)}
         </button>
       )}
       <form
@@ -38,15 +42,15 @@ export default function PlanningDockBar({
         }}
       >
         {onOpen && (
-          <button type="button" onClick={onOpen} aria-label="打开路线规划">
+          <button type="button" onClick={onOpen} aria-label={t("openPlanner")}>
             <Waypoints size={16} />
           </button>
         )}
         <textarea
           rows={1}
           maxLength={4000}
-          aria-label="规划要求"
-          placeholder="想去哪里？"
+          aria-label={t("planningRequest")}
+          placeholder={t("whereTo")}
           data-planning-input
           value={draft}
           onChange={(event) => onChange(event.target.value)}
@@ -69,7 +73,7 @@ export default function PlanningDockBar({
           <button
             type="button"
             className="planning-submit"
-            aria-label="停止规划"
+            aria-label={t("stopPlanning")}
             onClick={onStop}
           >
             <Square size={14} />
@@ -79,7 +83,7 @@ export default function PlanningDockBar({
             type="submit"
             className="planning-submit"
             disabled={!ready || !draft.trim()}
-            aria-label="发送规划要求"
+            aria-label={t("sendRequest")}
           >
             <ArrowUp size={16} />
           </button>

@@ -1,3 +1,6 @@
+import { translations } from "@/lib/i18n/translate"
+import { browserLocale } from "@/lib/i18n/browser"
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { PlanningApi } from "../ports"
 import { z } from "zod"
 import {
@@ -20,7 +23,12 @@ async function request(id: string, path: string, options: RequestInit) {
       ? await response.json()
       : null
     throw new Error(
-      detail?.error || detail?.message || `规划请求失败（${response.status}）`
+      detail?.error ||
+        detail?.message ||
+        translations[browserLocale()].t(
+          "planningRequestFailed",
+          response.status
+        )
     )
   }
   return response
@@ -37,8 +45,7 @@ export async function readPlanningStream(
   try {
     while (!finished) {
       const chunk = await reader.read()
-      if (chunk.done)
-        throw new Error("规划连接已中断，请重新打开对话查看结果。")
+      if (chunk.done) throw new Error(zh.planningDisconnected)
       buffer += decoder.decode(chunk.value, { stream: true })
       let delimiter: RegExpExecArray | null
       while ((delimiter = /\r?\n\r?\n/.exec(buffer))) {
@@ -97,12 +104,13 @@ export const planningApi: PlanningApi = {
       headers: {
         "Content-Type": "application/json",
         Accept: "text/event-stream",
+        "X-Periplus-Locale": browserLocale(),
       },
       body: JSON.stringify(
         optionAdoption ? { message, optionAdoption } : { message }
       ),
     })
-    if (!response.body) throw new Error("未收到规划回复。")
+    if (!response.body) throw new Error(zh.planningEmpty)
     await readPlanningStream(response.body, receive)
   },
   async clear(id, signal) {

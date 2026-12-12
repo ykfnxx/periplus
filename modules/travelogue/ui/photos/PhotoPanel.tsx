@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useCallback, useRef, useState, type ReactNode } from "react"
 import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
@@ -51,6 +52,8 @@ function SortablePhoto({
   canSort: boolean
   children: ReactNode
 }) {
+  const { t } = useI18n()
+
   const reduced = usePrefersReducedMotion()
   const { ref, handleRef, isDragging } = useSortable({
     id,
@@ -77,7 +80,7 @@ function SortablePhoto({
           </span>
           {isCover && (
             <span className="rounded-full bg-journal-chip px-2 py-0.5 text-xs font-medium text-journal-amber">
-              封面
+              {t("cover")}
             </span>
           )}
         </div>
@@ -85,7 +88,7 @@ function SortablePhoto({
           <Button
             ref={handleRef}
             data-photo-drag-handle=""
-            aria-label={`拖动照片 ${index + 1}`}
+            aria-label={t("dragPhoto", index + 1)}
             variant="ghost"
             shape="square"
             size="sm"
@@ -119,6 +122,8 @@ export default function PhotoPanel({
   onClose: () => void
   subpage?: boolean
 }) {
+  const { t, locale, localizeMessage } = useI18n()
+
   const entry = journey!.events.find((event) => event.id === eventId)!
   const canSort = journey?.role === "OWNER"
   const input = useRef<HTMLInputElement>(null)
@@ -143,7 +148,7 @@ export default function PhotoPanel({
       await action()
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "照片操作失败，请重试。"
+        cause instanceof Error ? cause.message : t("photoActionFailedRetry")
       )
     } finally {
       setBusy(false)
@@ -155,7 +160,7 @@ export default function PhotoPanel({
       <div className="flex items-center justify-between gap-2">
         {!subpage && (
           <h3 className="font-editorial text-lg font-bold text-journal-ink">
-            整理照片
+            {t("editPhotos")}
           </h3>
         )}
         <input
@@ -175,13 +180,13 @@ export default function PhotoPanel({
           onClick={() => input.current?.click()}
         >
           <Camera size={15} />
-          加照片
+          {t("attachPhotos")}
         </Button>
       </div>
 
       {error && (
         <p role="alert" className="text-sm text-coral">
-          {error}
+          {localizeMessage(error)}
         </p>
       )}
       {revisionNotice}
@@ -192,16 +197,16 @@ export default function PhotoPanel({
           const percent = Math.max(0, Math.min(100, upload.progress ?? 0))
           const uploadingHeading =
             upload.phase === "queued"
-              ? "等待上传…"
+              ? t("queued")
               : upload.phase === "saving"
-                ? "正在保存…"
-                : "正在上传"
+                ? t("savingProgress")
+                : t("uploadProgress")
           const uploadingStatus =
             upload.phase === "queued"
-              ? "等待上传…"
+              ? t("queued")
               : upload.phase === "saving"
-                ? "正在保存…"
-                : `正在上传 ${percent}%`
+                ? t("savingProgress")
+                : t("uploadPercent", percent)
           return (
             <section
               key={upload.id}
@@ -224,7 +229,7 @@ export default function PhotoPanel({
                     </div>
                     <div
                       role="progressbar"
-                      aria-label={`上传 ${upload.name}`}
+                      aria-label={t("upload", upload.name)}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={percent}
@@ -239,12 +244,16 @@ export default function PhotoPanel({
                 )}
               </div>
               {upload.status === "uploading" ? (
-                <p role="status" className="truncate text-xs text-journal-muted">
+                <p
+                  role="status"
+                  className="truncate text-xs text-journal-muted"
+                >
                   {upload.name} · {uploadingStatus}
                 </p>
               ) : (
                 <p role="alert" className="text-xs font-medium text-coral">
-                  上传失败：{upload.error || "请重试"}
+                  {t("uploadErrorPrefix")}
+                  {localizeMessage(upload.error) || t("tryAgain")}
                 </p>
               )}
               {upload.status === "failed" && (
@@ -255,7 +264,7 @@ export default function PhotoPanel({
                     onClick={() => actions.retry(upload.id)}
                   >
                     <RefreshCw size={14} />
-                    重试
+                    {t("retry")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -263,7 +272,7 @@ export default function PhotoPanel({
                     onClick={() => actions.discard(upload.id)}
                   >
                     <X size={14} />
-                    移除
+                    {t("remove")}
                   </Button>
                 </div>
               )}
@@ -310,7 +319,7 @@ export default function PhotoPanel({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photo.url}
-                alt={`照片 ${index + 1}`}
+                alt={t("photo", index + 1)}
                 draggable={false}
                 className="aspect-[16/10] w-full rounded-xl object-cover"
               />
@@ -328,7 +337,7 @@ export default function PhotoPanel({
                     disabled={busy}
                     onClick={() => void run(() => actions.cover(photo.assetId))}
                   >
-                    设为封面
+                    {t("makeCover")}
                   </Button>
                 )}
               </div>
@@ -344,7 +353,9 @@ export default function PhotoPanel({
                 />
               ) : (
                 <div className="text-xs text-journal-muted">
-                  {photo.location?.name || entry.location?.name || "未添加地点"}
+                  {photo.location?.name ||
+                    entry.location?.name ||
+                    t("noLocation")}
                 </div>
               )}
               {photo.canEdit === true && (
@@ -352,15 +363,15 @@ export default function PhotoPanel({
                   {journey!.events.length > 1 && (
                     <div className="min-w-44 flex-1">
                       <Select
-                        aria-label={`移动照片 ${index + 1} 到其他记录`}
-                        placeholder="移动到其他记录…"
+                        aria-label={t("movePhotoToAnotherEntry", index + 1)}
+                        placeholder={t("moveToEntry")}
                         value={null}
                         disabled={busy}
                         items={journey!.events
                           .filter((event) => event.id !== eventId)
                           .map((event) => ({
                             value: event.id,
-                            label: eventTitle(event),
+                            label: eventTitle(event, locale),
                           }))}
                         onValueChange={async (target) => {
                           if (
@@ -369,7 +380,7 @@ export default function PhotoPanel({
                               drafts.current.has(
                                 `${photo.assetId}:location`
                               )) &&
-                            !(await ask("这张照片有未保存的输入，仍然移动？"))
+                            !(await ask(t("movePhotoWarning")))
                           )
                             return
                           if (target)
@@ -383,11 +394,11 @@ export default function PhotoPanel({
                     size="sm"
                     disabled={busy}
                     onClick={async () => {
-                      if (await ask("从这段记录移除照片？原素材会保留。"))
+                      if (await ask(t("detachPhotoWarning")))
                         void run(() => actions.remove(photo.assetId))
                     }}
                   >
-                    从记录中移除
+                    {t("removeFromEntry")}
                   </Button>
                 </div>
               )}
@@ -399,7 +410,7 @@ export default function PhotoPanel({
       {!entry.photos.length &&
         !uploads.some((upload) => upload.eventId === eventId) && (
           <div className="rounded-2xl border border-journal-line bg-journal-card py-8 text-center text-sm text-journal-muted">
-            还没有照片
+            {t("noPhotosYet")}
           </div>
         )}
       {confirmation}
@@ -408,20 +419,20 @@ export default function PhotoPanel({
 
   if (!subpage) return body
   return (
-    <section className="journal-subpage" aria-label="整理照片">
+    <section className="journal-subpage" aria-label={t("editPhotos")}>
       <header className="journal-subpage-header sticky top-0 z-10">
         <div className="flex min-w-0 items-center gap-2">
           <Button
             variant="ghost"
             shape="square"
-            aria-label="返回"
+            aria-label={t("back")}
             disabled={busy}
             onClick={onClose}
           >
             <ArrowLeft size={16} />
           </Button>
           <h2 className="truncate font-editorial text-lg font-bold">
-            整理照片
+            {t("editPhotos")}
           </h2>
         </div>
       </header>

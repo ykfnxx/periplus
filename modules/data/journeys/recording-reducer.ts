@@ -211,10 +211,12 @@ export async function reduceJourneyCommand(
   tx: Prisma.TransactionClient = prisma,
   {
     autoRecordBody = true,
+    locale = "zh-CN",
     contributor,
     lockedImages,
   }: {
     autoRecordBody?: boolean
+    locale?: import("@/modules/domain/locale").DomainLocale
     contributor?: Contributor
     lockedImages?: Map<string, JourneyImage>
   } = {}
@@ -281,7 +283,7 @@ export async function reduceJourneyCommand(
       location:
         asset.lat !== null && asset.lng !== null
           ? {
-              name: "拍摄地点",
+              name: locale === "en" ? "Photo location" : "拍摄地点",
               address: null,
               coordinates: {
                 lat: asset.lat,
@@ -415,7 +417,7 @@ export async function reduceJourneyCommand(
           `${key}:${index}`,
           now,
           tx,
-          { autoRecordBody: false, contributor: batchContributor }
+          { autoRecordBody: false, contributor: batchContributor, locale }
         )
         if (operation.name === "event.add") {
           existingIds.add(result.eventId!)

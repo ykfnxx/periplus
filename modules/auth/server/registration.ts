@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash } from "node:crypto"
 import { APIError, type BetterAuthOptions } from "better-auth"
@@ -31,7 +32,7 @@ export const requireRegistrationInvite = createAuthMiddleware(async (ctx) => {
     !ctx.headers?.get("x-journey-invitation-token") &&
     !normalizeInviteCode(ctx.headers?.get("x-invite-code") ?? "")
   ) {
-    throw new APIError("BAD_REQUEST", { message: "请填写邀请码。" })
+    throw new APIError("BAD_REQUEST", { message: zh.inviteRequired })
   }
 })
 
@@ -49,23 +50,23 @@ export async function authorizeRegistration(headers?: Headers) {
       FOR SHARE OF i, j`
     if (!invitation.length)
       throw new APIError("BAD_REQUEST", {
-        message: "共写邀请已失效，请联系旅程作者。",
+        message: zh.invitationInvalid,
       })
     return null
   }
   const code = normalizeInviteCode(headers?.get("x-invite-code") ?? "")
-  if (!code) throw new APIError("BAD_REQUEST", { message: "请填写邀请码。" })
+  if (!code) throw new APIError("BAD_REQUEST", { message: zh.inviteRequired })
   const redeemed = await tx.$queryRaw<{ id: string }[]>`
     UPDATE "InviteCode" SET "usedCount" = "usedCount" + 1
     WHERE code = ${code} AND "revokedAt" IS NULL AND "usedCount" < "maxUses"
       AND ("expiresAt" IS NULL OR "expiresAt" > clock_timestamp()) RETURNING id`
   if (redeemed[0]) return redeemed[0].id
   const invite = await tx.inviteCode.findUnique({ where: { code } })
-  let message = "邀请码不存在，请核对后重试。"
+  let message: string = zh.inviteInvalid
   if (invite)
     message =
       invite.revokedAt || (invite.expiresAt && invite.expiresAt <= new Date())
-        ? "邀请码已过期或已撤销，请向邀请人索取新码。"
-        : "邀请码已用完，请向邀请人索取新码。"
+        ? zh.inviteExpired
+        : zh.inviteUsed
   throw new APIError("BAD_REQUEST", { message })
 }

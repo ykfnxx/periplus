@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRouter } from "next/navigation"
 import { FormEvent, useState } from "react"
@@ -20,6 +21,8 @@ export default function RegisterForm({
   onSwitchToLogin,
   onAuthenticated,
 }: RegisterFormProps) {
+  const { t, path } = useI18n()
+
   const router = useRouter()
   const [code, setCode] = useState(normalizeInviteCode(initialCode))
   const [name, setName] = useState("")
@@ -45,11 +48,11 @@ export default function RegisterForm({
       if (result.redirecting) return
       if (onAuthenticated) onAuthenticated()
       else {
-        router.replace("/journeys")
+        router.replace(path("/journeys"))
         router.refresh()
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "注册失败")
+      setError(cause instanceof Error ? cause.message : t("registrationFailed"))
     } finally {
       setIsSubmitting(false)
     }
@@ -67,7 +70,7 @@ export default function RegisterForm({
       handleSubmit={handleSubmit}
       setEmail={setEmail}
       setPassword={setPassword}
-      onSwitchToLogin={onSwitchToLogin ?? (() => router.push("/login"))}
+      onSwitchToLogin={onSwitchToLogin ?? (() => router.push(path("/login")))}
       name={name}
       setName={setName}
     />

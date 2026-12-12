@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { ReceiptFields } from "@/modules/domain/contracts/receipts"
 import { receiptCardTotal, receiptTotal } from "@/modules/domain/formatting"
 
@@ -53,13 +54,13 @@ export function confirmedReceiptFields(
   }))
 
   if (merchant !== null && merchant.length > 300)
-    throw new Error("请检查店名与账单日期。")
+    throw new Error(zh.checkTheMerchantAndDate)
   if (date !== null && !isValidCalendarDate(date))
-    throw new Error("请检查店名与账单日期。")
+    throw new Error(zh.checkTheMerchantAndDate)
   if (total !== null && !RECEIPT_AMOUNT_RE.test(total))
-    throw new Error("请检查消费明细和金额，金额使用数字及小数点填写。")
+    throw new Error(zh.checkAmounts)
   if (currency !== null && !RECEIPT_CURRENCY_RE.test(currency))
-    throw new Error("币种请填写三个英文字母，例如 CNY。")
+    throw new Error(zh.useAThreeLetterCurrencyCode)
   if (
     items.length > 200 ||
     items.some(
@@ -70,7 +71,7 @@ export function confirmedReceiptFields(
         (item.amount !== null && !RECEIPT_AMOUNT_RE.test(item.amount))
     )
   )
-    throw new Error("请检查消费明细和金额，金额使用数字及小数点填写。")
+    throw new Error(zh.checkAmounts)
 
   return { merchant, date, total, currency, items }
 }

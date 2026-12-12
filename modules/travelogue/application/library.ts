@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createStore } from "zustand/vanilla"
 import type {
   JourneyAtlas,
@@ -86,7 +87,7 @@ export function createLibrarySession(
           }
           state.setState({
             error:
-              cause instanceof Error ? cause.message : "旅程列表打开失败。",
+              cause instanceof Error ? cause.message : zh.cannotOpenTheLibrary,
             loading: false,
           })
         }

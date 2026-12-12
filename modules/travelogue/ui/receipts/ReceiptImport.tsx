@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState, type ReactNode } from "react"
 import { Camera, ImagePlus } from "lucide-react"
@@ -43,6 +44,8 @@ export default function ReceiptImport({
   onClose: () => void
   onSaved: (eventId: string) => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const camera = useRef<HTMLInputElement>(null)
   const library = useRef<HTMLInputElement>(null)
   const [target, setTarget] = useState(initialEventId || "new")
@@ -52,10 +55,10 @@ export default function ReceiptImport({
     if (busy) return
     if (
       file &&
-      !(await ask("这张账单尚未加入记录。", {
-        title: "放弃导入？",
-        cancelLabel: "继续核对",
-        confirmLabel: "放弃导入",
+      !(await ask(t("thisReceiptHasNotBeenAdded"), {
+        title: t("discardImport"),
+        cancelLabel: t("keepReviewing"),
+        confirmLabel: t("discardImportAction"),
       }))
     )
       return
@@ -66,10 +69,10 @@ export default function ReceiptImport({
     if (!next) return
     if (
       review &&
-      !(await ask("当前核对内容将被替换。", {
-        title: "重新选择账单？",
-        cancelLabel: "继续核对",
-        confirmLabel: "重新选择",
+      !(await ask(t("currentEditsWillBeReplaced"), {
+        title: t("changeReceipt"),
+        cancelLabel: t("keepReviewing"),
+        confirmLabel: t("chooseAgain"),
       }))
     )
       return
@@ -81,10 +84,10 @@ export default function ReceiptImport({
     if (
       review &&
       JSON.stringify(review.values) !== JSON.stringify(emptyReceiptValues) &&
-      !(await ask("重新识别将替换当前核对内容。", {
-        title: "重新识别账单？",
-        cancelLabel: "继续核对",
-        confirmLabel: "重新识别",
+      !(await ask(t("rescanWarning"), {
+        title: t("scanReceiptAgain"),
+        cancelLabel: t("keepReviewing"),
+        confirmLabel: t("scanAgain"),
       }))
     )
       return
@@ -95,7 +98,7 @@ export default function ReceiptImport({
     if (eventId) onSaved(eventId)
   }
 
-  const label = review ? "核对账单" : "拍账单"
+  const label = review ? t("reviewReceipt") : t("scanReceipt")
 
   return (
     <>
@@ -116,7 +119,7 @@ export default function ReceiptImport({
             disabled={!!busy}
             onClick={() => void attemptClose()}
           >
-            取消
+            {t("cancel")}
           </Button>
           <h2 className="truncate font-editorial text-lg font-bold">{label}</h2>
           <Button
@@ -126,7 +129,7 @@ export default function ReceiptImport({
             loading={!!busy}
             onClick={() => void submit()}
           >
-            {review ? "加入" : manual ? "填写" : "识别"}
+            {review ? t("add") : manual ? t("enter") : t("scan")}
           </Button>
         </header>
 
@@ -135,24 +138,27 @@ export default function ReceiptImport({
             {revisionNotice}
             {error && (
               <p role="alert" className="text-sm text-coral">
-                {error}
+                {localizeMessage(error)}
               </p>
             )}
             {busy && (
               <div className="space-y-1.5">
-                <p role="status" className="text-sm text-journal-muted tabular-nums">
+                <p
+                  role="status"
+                  className="text-sm text-journal-muted tabular-nums"
+                >
                   {busy === "uploading"
-                    ? `正在上传账单 ${uploadProgress ?? 0}%`
+                    ? t("uploadingReceipt", uploadProgress ?? 0)
                     : busy === "recognizing"
                       ? manual
-                        ? "正在上传账单…"
-                        : "正在识别账单…"
-                      : "正在加入记录…"}
+                        ? t("uploadingReceiptProgress")
+                        : t("scanningReceipt")
+                      : t("addingToEntry")}
                 </p>
                 {busy === "uploading" && (
                   <div
                     role="progressbar"
-                    aria-label="上传账单图片"
+                    aria-label={t("uploadReceipt")}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={uploadProgress ?? 0}
@@ -169,7 +175,7 @@ export default function ReceiptImport({
             {file ? (
               <FilePreview
                 file={file}
-                alt="账单原图"
+                alt={t("originalReceipt")}
                 className={`mx-auto w-full rounded-2xl border border-journal-line bg-journal-paper-soft object-contain ${
                   review ? "max-h-48" : "max-h-[48dvh]"
                 }`}
@@ -187,11 +193,11 @@ export default function ReceiptImport({
                   onChange={onChange}
                 />
                 <Select
-                  label="加入到"
+                  label={t("addTo")}
                   value={target}
                   disabled={!!busy}
                   items={[
-                    { value: "new", label: "新建记录" },
+                    { value: "new", label: t("newEntry") },
                     ...events.map((event) => ({
                       value: event.id,
                       label: event.title,
@@ -206,7 +212,7 @@ export default function ReceiptImport({
                     disabled={!!busy}
                     onClick={() => void recognizeImage()}
                   >
-                    重新识别
+                    {t("scanAgain")}
                   </Button>
                 )}
               </>
@@ -219,7 +225,7 @@ export default function ReceiptImport({
                 onClick={() => camera.current?.click()}
               >
                 <Camera size={16} />
-                {file ? "重新拍摄" : "拍摄账单"}
+                {file ? t("retake") : t("takePhoto")}
               </Button>
               <Button
                 variant="secondary"
@@ -228,7 +234,7 @@ export default function ReceiptImport({
                 onClick={() => library.current?.click()}
               >
                 <ImagePlus size={16} />
-                从相册选择
+                {t("choosePhoto")}
               </Button>
             </div>
             <input

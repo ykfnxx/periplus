@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { useState, useSyncExternalStore } from "react"
@@ -44,8 +45,10 @@ export default function DraftEditor({
   onPickLocation?: PickLocation
   inline?: boolean
 }) {
+  const { t, locale } = useI18n()
+
   const [session] = useState(() =>
-    createDraftSession(initial, draftStorage, recordingApi)
+    createDraftSession(initial, draftStorage, recordingApi, locale)
   )
   const { draft, error, busy, uploadProgress, photoErrors } =
     useSyncExternalStore(session.subscribe, session.getState, session.getState)
@@ -84,7 +87,8 @@ export default function DraftEditor({
       const locKey = which === "from" ? "fromLocation" : "toLocation"
       const nextName =
         location &&
-        (!prevTransit[nameKey]?.trim() || prevTransit[nameKey] === "所选位置")
+        (!prevTransit[nameKey]?.trim() ||
+          prevTransit[nameKey] === t("selectedPlace"))
           ? location.name
           : prevTransit[nameKey]
       update({

@@ -1,3 +1,4 @@
+import { pagePath } from "@/lib/i18n/server"
 import "@/styles/app.css"
 import "@/styles/moments-map.css"
 import { periplusServerConfig } from "@/config/periplus.server"
@@ -7,7 +8,7 @@ import JourneyLibraryPage from "@/modules/travelogue/react/JourneyLibraryScreen"
 
 export default async function JourneysPage() {
   const user = await getCurrentUserProfile()
-  if (!user) redirect("/")
+  if (!user) redirect(await pagePath("/"))
   return (
     <JourneyLibraryPage
       key={user.userId}

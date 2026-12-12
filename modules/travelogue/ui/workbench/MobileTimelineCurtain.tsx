@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import {
   useEffect,
@@ -40,6 +41,8 @@ export default function MobileTimelineCurtain({
   timeline: ReactNode
   children: ReactNode
 }) {
+  const { t } = useI18n()
+
   const expandedHeight = Math.max(
     collapsedCurtainHeight,
     expandedCurtainHeight(viewportHeight)
@@ -154,7 +157,8 @@ export default function MobileTimelineCurtain({
       const stops = [collapsedCurtainHeight, expandedHeight, viewportHeight]
       const startIndex = stops.reduce(
         (closest, stop, i) =>
-          Math.abs(stop - start.height) < Math.abs(stops[closest] - start.height)
+          Math.abs(stop - start.height) <
+          Math.abs(stops[closest] - start.height)
             ? i
             : closest,
         0
@@ -204,7 +208,7 @@ export default function MobileTimelineCurtain({
   return (
     <motion.section
       className="journal-mobile-curtain"
-      aria-label="时间轴幕布"
+      aria-label={t("timelinePanel")}
       data-expanded={open}
       data-fullscreen={full}
       data-reading={reading}
@@ -229,7 +233,7 @@ export default function MobileTimelineCurtain({
           <button
             type="button"
             className="journal-curtain-handle"
-            aria-label={open ? "收起事件卡片" : "展开事件卡片"}
+            aria-label={open ? t("hideEntries") : t("showEntries")}
             aria-expanded={open}
             onClick={() => {
               if (!open) {

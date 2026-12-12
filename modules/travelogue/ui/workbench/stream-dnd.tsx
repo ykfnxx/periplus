@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { PointerSensor, KeyboardSensor } from "@dnd-kit/react"
 import {
@@ -41,27 +42,28 @@ export const cardSensors = [
   }),
 ]
 
-export const cardAccessibility = Accessibility.configure({
-  screenReaderInstructions: {
-    draggable: "按空格提起事件，方向键调整顺序，再按空格放下；按 Escape 取消。",
-  },
-  announcements: {
-    dragstart: ({ operation: { source } }: DragStartEvent) =>
-      isSortable(source)
-        ? `已提起“${source.data.title}”，位于第${source.initialIndex + 1}项。`
-        : undefined,
-    dragover: ({ operation: { source, target } }: DragOverEvent) =>
-      isSortable(source) && isSortable(target) && source.id !== target.id
-        ? `正在将“${source.data.title}”移到“${target.data.title}”的位置。`
-        : undefined,
-    dragend: ({ operation: { source }, canceled }: DragEndEvent) =>
-      isSortable(source)
-        ? canceled
-          ? `已取消调整“${source.data.title}”的顺序。`
-          : `已放下“${source.data.title}”，位于第${source.index + 1}项。`
-        : undefined,
-  },
-})
+export const cardAccessibility = (t: ReturnType<typeof useI18n>["t"]) =>
+  Accessibility.configure({
+    screenReaderInstructions: {
+      draggable: t("dragInstructions"),
+    },
+    announcements: {
+      dragstart: ({ operation: { source } }: DragStartEvent) =>
+        isSortable(source)
+          ? t("dragStarted", source.data.title, source.initialIndex + 1)
+          : undefined,
+      dragover: ({ operation: { source, target } }: DragOverEvent) =>
+        isSortable(source) && isSortable(target) && source.id !== target.id
+          ? t("dragOver", source.data.title, target.data.title)
+          : undefined,
+      dragend: ({ operation: { source }, canceled }: DragEndEvent) =>
+        isSortable(source)
+          ? canceled
+            ? t("dragCancelled", source.data.title)
+            : t("dropped", source.data.title, source.index + 1)
+          : undefined,
+    },
+  })
 
 export function syncStreamCardsToSlots(
   stream: HTMLElement | null,
@@ -141,6 +143,8 @@ export function GapSlot({
     date?: string
   ) => void
 }) {
+  const { t } = useI18n()
+
   if (!canInsert)
     return <div className="h-2 shrink-0" data-before-record={beforeRecordId} />
   return (
@@ -148,21 +152,21 @@ export function GapSlot({
       <div className="journal-gap-reveal">
         <button
           type="button"
-          aria-label="在此处插入记录"
+          aria-label={t("insertEntryHere")}
           className="journal-gap-btn"
           onClick={() => onInsert(afterEventId, "VISIT", date)}
         >
           <Plus size={13} />
-          <span>记录</span>
+          <span>{t("entry")}</span>
         </button>
         <button
           type="button"
-          aria-label="在此处插入交通"
+          aria-label={t("insertTransitHere")}
           className="journal-gap-btn journal-gap-btn--transit"
           onClick={() => onInsert(afterEventId, "TRANSIT", date)}
         >
           <Route size={13} />
-          <span>交通</span>
+          <span>{t("transit")}</span>
         </button>
       </div>
     </div>
@@ -180,30 +184,32 @@ export function EmptyStreamState({
     date?: string
   ) => void
 }) {
+  const { t } = useI18n()
+
   return (
     <div className="mt-4 rounded-3xl border-journal-line bg-journal-card px-5 py-10 border border-dashed text-center">
       <p className="font-editorial text-base font-bold text-journal-ink">
-        这本游记还是空白页
+        {t("yourJournalIsEmpty")}
       </p>
       {canEdit && (
         <div className="mt-4 gap-2 flex justify-center">
           <button
             type="button"
-            aria-label="在此处插入记录"
+            aria-label={t("insertEntryHere")}
             className="journal-gap-btn"
             onClick={() => onInsert(null, "VISIT")}
           >
             <Plus size={13} />
-            <span>记录</span>
+            <span>{t("entry")}</span>
           </button>
           <button
             type="button"
-            aria-label="在此处插入交通"
+            aria-label={t("insertTransitHere")}
             className="journal-gap-btn journal-gap-btn--transit"
             onClick={() => onInsert(null, "TRANSIT")}
           >
             <Route size={13} />
-            <span>交通</span>
+            <span>{t("transit")}</span>
           </button>
         </div>
       )}

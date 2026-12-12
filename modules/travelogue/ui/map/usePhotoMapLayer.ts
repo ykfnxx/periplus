@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { useEffect, useMemo, useRef, useState } from "react"
 import Supercluster from "supercluster"
 import { Marker, type Map } from "maplibre-gl"
@@ -66,7 +68,10 @@ const CATEGORY_ICON_SHAPES: Record<EventCategory, SvgShape[]> = {
     { tag: "path", attrs: { d: "M2 18h20" } },
   ],
   TRANSIT: [
-    { tag: "rect", attrs: { width: "16", height: "16", x: "4", y: "3", rx: "2" } },
+    {
+      tag: "rect",
+      attrs: { width: "16", height: "16", x: "4", y: "3", rx: "2" },
+    },
     { tag: "path", attrs: { d: "M4 11h16" } },
     { tag: "path", attrs: { d: "M12 3v8" } },
     { tag: "path", attrs: { d: "m8 19-2 3" } },
@@ -104,18 +109,22 @@ function createPhotoImage(url: string): HTMLImageElement {
   return image
 }
 
-function markerAriaLabel(items: MapMarkerItem[]): string {
+function markerAriaLabel(
+  t: ReturnType<typeof useI18n>["t"],
+  items: MapMarkerItem[]
+): string {
   const allPhotos = items.every((item) => item.kind === "photo")
   if (allPhotos) {
     return items.length > 1
-      ? `地图照片：${items.length} 张照片`
-      : `地图照片：${items[0].title}`
+      ? t("mapPhotos", items.length)
+      : t("mapPhoto", items[0].title)
   }
-  if (items.length === 1) return `地图地点：${items[0].title}`
-  return `地图记录：${items.length} 处`
+  if (items.length === 1) return t("mapPlace", items[0].title)
+  return t("mapEntries", items.length)
 }
 
 function paperButton(
+  t: ReturnType<typeof useI18n>["t"],
   items: MapMarkerItem[],
   selected: string | null | undefined,
   expanded: boolean
@@ -137,7 +146,7 @@ function paperButton(
   button.dataset.markerKind = photoCount > 0 ? "photo" : "place"
   button.dataset.itemCount = String(items.length)
   button.dataset.photoCount = String(photoCount)
-  button.setAttribute("aria-label", markerAriaLabel(items))
+  button.setAttribute("aria-label", markerAriaLabel(t, items))
   button.setAttribute(
     "aria-pressed",
     String(Boolean(selected && items.some((item) => item.eventId === selected)))
@@ -235,7 +244,10 @@ function syncMarkerState(
   else delete button.dataset.highlighted
   if (isDimmed) button.dataset.dimmed = "true"
   else delete button.dataset.dimmed
-  button.style.setProperty("z-index", isSelected || isHighlighted ? "120" : "100")
+  button.style.setProperty(
+    "z-index",
+    isSelected || isHighlighted ? "120" : "100"
+  )
   button.setAttribute("tabindex", interactive ? "0" : "-1")
 }
 
@@ -255,6 +267,7 @@ export default function usePhotoMapLayer(
     highlightedJourneyId?: string | null
   }
 ) {
+  const { t } = useI18n()
   const rawPoints = options?.points
   const points = rawPoints && rawPoints.length > 0 ? rawPoints : emptyPoints
   const onSelect = options?.onSelect
@@ -274,7 +287,7 @@ export default function usePhotoMapLayer(
       stage: photo.stage,
       eventId: photo.eventId,
       journeyId: photo.journeyId,
-      title: photo.caption || photo.eventTitle,
+      title: photo.caption || photo.eventTitle || t("aMoment"),
       url: photo.url,
       coordinate: photo.coordinate,
     }))
@@ -291,7 +304,7 @@ export default function usePhotoMapLayer(
         coordinate: { lat: point.lat, lng: point.lng },
       }))
     return [...photoEntries, ...placeEntries]
-  }, [photos, points])
+  }, [photos, points, t])
 
   const index = useMemo(
     () =>
@@ -427,6 +440,7 @@ export default function usePhotoMapLayer(
           )
           const isPlaceOnly = members.every((item) => item.kind === "place")
           const button = paperButton(
+            t,
             members,
             latest.current.selectedEventId,
             photoMode
@@ -503,7 +517,7 @@ export default function usePhotoMapLayer(
 
           const isSelected = Boolean(
             latest.current.selectedEventId &&
-              eventIds.has(latest.current.selectedEventId)
+            eventIds.has(latest.current.selectedEventId)
           )
           const activeJourney = latest.current.highlightedJourneyId
           const isHighlighted = Boolean(
@@ -534,7 +548,7 @@ export default function usePhotoMapLayer(
       markersRef.current.forEach(({ marker }) => marker.remove())
       markersRef.current = []
     }
-  }, [map, photoMode, index, items])
+  }, [map, photoMode, index, items, t])
 
   useEffect(() => {
     for (const {

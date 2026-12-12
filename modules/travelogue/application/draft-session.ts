@@ -1,3 +1,6 @@
+import { translations } from "@/lib/i18n/translate"
+import type { Locale } from "@/lib/i18n/locale"
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 import { createStore } from "zustand/vanilla"
 import type { DraftPhotoProgress } from "../contracts"
@@ -9,8 +12,10 @@ import { operationId } from "./operation-id"
 export function createDraftSession(
   initial: LocalDraft,
   storage: DraftStorage,
-  api: RecordingApi
+  api: RecordingApi,
+  locale: Locale = "zh-CN"
 ) {
+  const { t, localizeMessage } = translations[locale]
   const state = createStore(() => ({
     draft: initial,
     status: "",
@@ -23,19 +28,19 @@ export function createDraftSession(
 
   function update(value: LocalDraft) {
     const next = { ...value, updatedAt: new Date().toISOString() }
-    state.setState({ draft: next, status: "正在保存到本机…", error: null })
+    state.setState({ draft: next, status: zh.savingOnDevice, error: null })
     // A failed write remains visible; the next edit can persist the complete draft.
     writes = writes
       .catch(() => {})
       .then(async () => {
         await storage.put(next)
         if (state.getState().draft === next)
-          state.setState({ status: "已存本机" })
+          state.setState({ status: zh.savedOnDevice })
       })
     void writes.catch((cause) => {
       state.setState({
-        status: "未存入本机",
-        error: `本机保存失败：${draftError(cause)}`,
+        status: zh.notSavedLocally,
+        error: t("localSaveFailed", localizeMessage(draftError(cause))),
       })
     })
   }
@@ -72,7 +77,7 @@ export function createDraftSession(
         return true
       } catch (cause) {
         state.setState({
-          error: `本机保存失败，请保留此页面：${draftError(cause)}`,
+          error: t("keepPageOpen", localizeMessage(draftError(cause))),
         })
         return false
       }
@@ -107,7 +112,7 @@ export function createDraftSession(
                 uploadProgress: null,
                 photoErrors: {
                   ...current.photoErrors,
-                  [progress.photoId]: progress.error || "上传失败，请重试",
+                  [progress.photoId]: progress.error || zh.uploadFailedRetry,
                 },
               }))
               return

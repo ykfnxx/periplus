@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useRef, useState } from "react"
 import dynamic from "next/dynamic"
@@ -22,7 +23,7 @@ import type {
 import {
   dateLabel,
   eventCardTimes,
-  eventCategoryLabels,
+  categoryLabels,
   eventTitle,
   eventTransitDisplay,
 } from "@/modules/domain/formatting"
@@ -65,6 +66,8 @@ export default function EventDetails({
   onAddPhotos?: () => void
   onAddReceipt?: () => void
 }) {
+  const { t, locale } = useI18n()
+
   const [photoIndex, setPhotoIndex] = useState<number | null>(null)
   const [openReceiptId, setOpenReceiptId] = useState<string | null>(null)
   const panelRef = useRef<HTMLElement>(null)
@@ -72,20 +75,22 @@ export default function EventDetails({
   useEffect(() => {
     if (!embedded)
       panelRef.current
-        ?.querySelector<HTMLButtonElement>('[aria-label="关闭详情"]')
+        ?.querySelector<HTMLButtonElement>(
+          `[aria-label="${t("closeDetails")}"]`
+        )
         ?.focus({ preventScroll: true })
-  }, [entry.id, embedded])
+  }, [entry.id, embedded, t])
 
   const transit = entry.category === "TRANSIT"
-  const transitInfo = transit ? eventTransitDisplay(entry) : null
+  const transitInfo = transit ? eventTransitDisplay(entry, locale) : null
   const title = transit
     ? entry.transit
-      ? `${entry.transit.fromName}到${entry.transit.toName}`
-      : "交通"
-    : eventTitle(entry)
+      ? t("fromTo", entry.transit.fromName, entry.transit.toName)
+      : t("transit")
+    : eventTitle(entry, locale)
   const date = eventCalendarDate(entry)
   const stamp = transit ? null : weather
-  const times = eventCardTimes(entry)
+  const times = eventCardTimes(entry, locale)
   const body = entry.body.trim() || (transit ? entry.transit?.notes || "" : "")
   const openReceipt =
     entry.receipts.find((item) => item.assetId === openReceiptId) ?? null
@@ -103,7 +108,7 @@ export default function EventDetails({
           <button
             key={photo.assetId}
             type="button"
-            aria-label={`查看照片 ${index + 1}`}
+            aria-label={t("viewPhoto", index + 1)}
             className={`overflow-hidden rounded-2xl border border-journal-line bg-journal-card ${
               entry.photos.length === 1 ? "aspect-[16/10]" : "aspect-[4/3]"
             }`}
@@ -112,7 +117,7 @@ export default function EventDetails({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={photo.url}
-              alt={`旅行照片 ${index + 1}`}
+              alt={t("travelPhoto", index + 1)}
               loading="lazy"
               className="h-full w-full object-cover"
             />
@@ -124,7 +129,7 @@ export default function EventDetails({
   return (
     <section
       ref={panelRef}
-      aria-label={`${title}的详情`}
+      aria-label={t("detailsFor", title)}
       className={
         panel
           ? embedded
@@ -148,7 +153,7 @@ export default function EventDetails({
           <Button
             variant="ghost"
             shape="square"
-            aria-label="关闭详情"
+            aria-label={t("closeDetails")}
             onClick={onClose}
           >
             {panel ? <X size={18} /> : <ArrowLeft size={17} />}
@@ -158,8 +163,8 @@ export default function EventDetails({
               <Button
                 variant="ghost"
                 shape="square"
-                aria-label="加账单"
-                title="加账单"
+                aria-label={t("addReceipt")}
+                title={t("addReceipt")}
                 onClick={onAddReceipt}
               >
                 <ReceiptText size={16} />
@@ -169,8 +174,8 @@ export default function EventDetails({
               <Button
                 variant="ghost"
                 shape="square"
-                aria-label="整理照片"
-                title="整理照片"
+                aria-label={t("editPhotos")}
+                title={t("editPhotos")}
                 onClick={onAddPhotos}
               >
                 <Camera size={16} />
@@ -180,8 +185,8 @@ export default function EventDetails({
               <Button
                 variant="ghost"
                 shape="square"
-                aria-label="编辑记录"
-                title="编辑记录"
+                aria-label={t("editEntry")}
+                title={t("editEntry")}
                 onClick={onEdit}
               >
                 <Pencil size={16} />
@@ -200,7 +205,7 @@ export default function EventDetails({
                 {date && (
                   <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <CalendarDays size={13} />
-                    {dateLabel(date)}
+                    {dateLabel(date, locale)}
                   </span>
                 )}
               </div>
@@ -235,7 +240,7 @@ export default function EventDetails({
                 </p>
               )}
               <div className="cards-footer mt-4 border-t border-journal-line pt-3">
-                <span className="journal-category-chip">交通</span>
+                <span className="journal-category-chip">{t("transit")}</span>
                 <ExpensePills
                   receipts={entry.receipts}
                   activeAssetId={openReceiptId}
@@ -267,7 +272,7 @@ export default function EventDetails({
                 {date && (
                   <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <CalendarDays size={13} />
-                    {dateLabel(date)}
+                    {dateLabel(date, locale)}
                     {times.range ? ` · ${times.range}` : ""}
                   </span>
                 )}
@@ -281,7 +286,7 @@ export default function EventDetails({
               )}
               <div className="cards-footer mt-4 border-t border-journal-line pt-3">
                 <span className="journal-category-chip">
-                  {eventCategoryLabels[entry.category]}
+                  {categoryLabels(locale)[entry.category]}
                 </span>
                 <ExpensePills
                   receipts={entry.receipts}
@@ -307,10 +312,10 @@ export default function EventDetails({
             size="sm"
             disabled={!onPrev}
             onClick={onPrev}
-            aria-label="上一条记录"
+            aria-label={t("previousEntry")}
           >
             <ChevronLeft size={15} />
-            上一条
+            {t("previous")}
           </Button>
           <span className="text-xs text-journal-muted tabular-nums">
             {(currentIndex ?? 0) + 1} / {totalCount}
@@ -320,17 +325,16 @@ export default function EventDetails({
             size="sm"
             disabled={!onNext}
             onClick={onNext}
-            aria-label="下一条记录"
+            aria-label={t("nextEntry")}
           >
-            下一条
-            <ChevronRight size={15} />
+            {t("next")} <ChevronRight size={15} />
           </Button>
         </footer>
       )}
 
       {photoIndex !== null && (
         <PhotoViewer
-          photos={photoItems([entry])}
+          photos={photoItems([entry], locale)}
           initialIndex={photoIndex}
           onClose={() => setPhotoIndex(null)}
         />

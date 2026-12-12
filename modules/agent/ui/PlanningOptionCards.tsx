@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { ArrowRight, MapPin, Route, TrainFront, Plane } from "lucide-react"
 import type {
   PlaceChoiceOption,
@@ -12,6 +14,8 @@ export default function PlanningOptionCard({
 }: {
   option: RouteBundleOption | PlaceChoiceOption | TransitOption
 }) {
+  const { t } = useI18n()
+
   if ("line" in option) {
     const Icon = option.transportMode === "FLIGHT" ? Plane : TrainFront
     return (
@@ -52,7 +56,7 @@ export default function PlanningOptionCard({
         </span>
         <small>
           {[
-            `${option.stopCount ?? option.stops.length} 站`,
+            t("stopCount", option.stopCount ?? option.stops.length),
             option.durationText,
             option.walkingText,
             option.tag,
@@ -90,6 +94,8 @@ export function ConstraintChips({
   onEdit: (ids: string[]) => void
   onSubmit: (ids: string[], prompt: string) => void
 }) {
+  const { t, locale } = useI18n()
+
   const sections = group.groups.map((section) => ({
     ...section,
     chips: section.chips.map((chip) => ({
@@ -145,11 +151,11 @@ export function ConstraintChips({
                   .filter((c) => ids.includes(c.key))
                   .map((c) => c.value ?? c.label)
               )
-              .join("、")
+              .join(locale === "en" ? ", " : "、")
           )
         }
       >
-        {group.submitLabel ?? "开始规划"}
+        {group.submitLabel ?? t("planTrip")}
       </button>
     </div>
   )

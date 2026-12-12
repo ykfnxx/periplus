@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import type { PlanEdits } from "@/modules/agent/ports"
 import type { RecordingActions } from "../contracts"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
@@ -13,9 +14,7 @@ export function createRecordingActions(
             (journey) => {
               if (journey.revision !== revision)
                 throw new Error(
-                  operations.length
-                    ? "行程已有其他修改，请重新规划。"
-                    : "行程已更新，无法撤销这次调整。"
+                  operations.length ? zh.planningConflict : zh.undoUnavailable
                 )
               return options?.revertToRevision === undefined
                 ? { name: "journey.batch", operations }
@@ -29,8 +28,11 @@ export function createRecordingActions(
             options?.planningSelection,
             { supersedeUncertain: true }
           )
-          if (options?.planningSelection && result.committedSelection === undefined)
-            throw new Error("未收到规划选项状态，请重新打开规划。")
+          if (
+            options?.planningSelection &&
+            result.committedSelection === undefined
+          )
+            throw new Error(zh.missingOptionStatus)
           return {
             revision: result.journey.revision,
             committedSelection: result.committedSelection ?? null,
@@ -39,9 +41,7 @@ export function createRecordingActions(
           if (store.getState().conflict) {
             await store.getState().load()
             throw new Error(
-              operations.length
-                ? "行程已有其他修改，请重新规划。"
-                : "行程已更新，无法撤销这次调整。"
+              operations.length ? zh.planningConflict : zh.undoUnavailable
             )
           }
           throw cause
@@ -53,7 +53,7 @@ export function createRecordingActions(
       if (
         store.getState().uploads.some((upload) => upload.eventId === eventId)
       ) {
-        const error = "请先完成或取消这段记录的待上传照片。"
+        const error = zh.pendingEntryPhotos
         store.setState({ error })
         throw new Error(error)
       }
@@ -71,12 +71,12 @@ export function createRecordingActions(
         if (
           store.getState().uploads.some((upload) => upload.eventId === eventId)
         )
-          throw new Error("请先处理这段计划的待上传照片。")
+          throw new Error(zh.pendingStopPhotos)
         if (
           journey.events.find((event) => event.id === eventId)?.stage !==
           "PLANNED"
         )
-          throw new Error("这段计划已有变更，请重新读取。")
+          throw new Error(zh.thisStopHasChangedReloadIt)
         return { name: "event.remove", eventId }
       })
       return result.journey.revision
@@ -84,7 +84,7 @@ export function createRecordingActions(
     undo: (revision) =>
       store.getState().mutate((current) => {
         if (revision <= 1 || current.revision !== revision)
-          throw new Error("行程已更新，无法撤销这次调整。")
+          throw new Error(zh.undoUnavailable)
         return { name: "journey.revert", targetRevision: revision - 1 }
       }),
     moveEvent: (eventId: string, afterEventId: string | null) =>
@@ -97,7 +97,7 @@ export function createRecordingActions(
         if (cleanupRevision === undefined)
           return { name: "journey.update", patch }
         if (current.revision !== cleanupRevision)
-          throw new Error("行程已更新，请核对剩余计划后再结束。")
+          throw new Error(zh.reviewRemainingPlans)
         const pendingEventIds = new Set(
           store.getState().uploads.map((upload) => upload.eventId)
         )
@@ -107,7 +107,7 @@ export function createRecordingActions(
               event.stage === "PLANNED" && pendingEventIds.has(event.id)
           )
         )
-          throw new Error("请先处理计划中的待上传照片。")
+          throw new Error(zh.pendingPlanPhotos)
         return {
           name: "journey.finish",
           title: patch.title,

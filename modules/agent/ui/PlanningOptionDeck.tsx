@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useLayoutEffect, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
@@ -35,6 +36,8 @@ export default function PlanningOptionDeck({
   onAdopt: (ids: string[], prompt?: string) => void
   onPreview: (preview: PlanningMapPreview | null) => void
 }) {
+  const { t } = useI18n()
+
   const scroller = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; scroll: number } | null>(null)
   const dragged = useRef(false)
@@ -99,7 +102,7 @@ export default function PlanningOptionDeck({
       <div
         ref={scroller}
         className="planning-deck-track"
-        aria-label="备选方案"
+        aria-label={t("options")}
         onMouseLeave={() => {
           if (!drag.current) onPreview(null)
         }}
@@ -218,7 +221,7 @@ export default function PlanningOptionDeck({
           <>
             <button
               type="button"
-              aria-label="上一方案"
+              aria-label={t("previousOption")}
               disabled={index <= 0}
               onClick={() => scrollToCard(index - 1)}
             >
@@ -228,7 +231,7 @@ export default function PlanningOptionDeck({
               <button
                 type="button"
                 key={option.id}
-                aria-label={`查看方案 ${i + 1}`}
+                aria-label={t("viewOption", i + 1)}
                 aria-current={index === i}
                 onClick={() => scrollToCard(i)}
               >
@@ -237,7 +240,7 @@ export default function PlanningOptionDeck({
             ))}
             <button
               type="button"
-              aria-label="下一方案"
+              aria-label={t("nextOption")}
               disabled={index >= options.length - 1}
               onClick={() => scrollToCard(index + 1)}
             >
@@ -252,7 +255,7 @@ export default function PlanningOptionDeck({
             disabled={disabled || !chosen.length}
             onClick={() => onAdopt(chosen)}
           >
-            采纳 {chosen.length} 站
+            {t("applyStops", chosen.length)}
           </button>
         )}
       </div>

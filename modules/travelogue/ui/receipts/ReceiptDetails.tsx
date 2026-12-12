@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useState, type ReactNode } from "react"
 import { ArrowLeft, Pencil } from "lucide-react"
@@ -25,6 +26,8 @@ export default function ReceiptDetails({
   renderRevision?: (onReload: () => void) => ReactNode
   onClose: () => void
 }) {
+  const { t, locale, localizeMessage } = useI18n()
+
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(() => receiptFormValues(receipt))
   const [busy, setBusy] = useState(false)
@@ -38,10 +41,10 @@ export default function ReceiptDetails({
     if (busy) return
     if (
       dirty &&
-      !(await ask("尚未保存的账单修改将被放弃。", {
-        title: "放弃本次修改？",
-        cancelLabel: "继续编辑",
-        confirmLabel: "放弃修改",
+      !(await ask(t("discardReceiptWarning"), {
+        title: t("discardChanges"),
+        cancelLabel: t("keepEditing"),
+        confirmLabel: t("discard"),
       }))
     )
       return
@@ -53,7 +56,7 @@ export default function ReceiptDetails({
       <section
         role="dialog"
         aria-modal="false"
-        aria-label="账单详情"
+        aria-label={t("receiptDetails")}
         className="journal-subpage journal-receipt-details"
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.defaultPrevented) {
@@ -67,14 +70,14 @@ export default function ReceiptDetails({
             <Button
               variant="ghost"
               shape="square"
-              aria-label="返回"
+              aria-label={t("back")}
               disabled={busy}
               onClick={() => void attemptClose()}
             >
               <ArrowLeft size={16} />
             </Button>
             <h2 className="truncate font-editorial text-lg font-bold">
-              账单详情
+              {t("receiptDetails")}
             </h2>
           </div>
         </header>
@@ -84,7 +87,7 @@ export default function ReceiptDetails({
             {actions && renderRevision?.(() => setError(null))}
             {error && (
               <p role="alert" className="text-sm text-coral">
-                {error}
+                {localizeMessage(error)}
               </p>
             )}
             <UserSource user={receipt.source} className="text-journal-muted" />
@@ -95,22 +98,22 @@ export default function ReceiptDetails({
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <h3 className="font-editorial text-xl font-bold break-words text-journal-ink">
-                      {receipt.merchant || "账单"}
+                      {receipt.merchant || t("receipt")}
                     </h3>
                     {receipt.date && (
                       <p className="mt-1.5 text-xs text-journal-muted tabular-nums">
-                        {dateLabel(receipt.date)}
+                        {dateLabel(receipt.date, locale)}
                       </p>
                     )}
                   </div>
                   <span className="max-w-[60%] shrink-0 text-right text-lg font-semibold break-words text-journal-ink tabular-nums">
-                    {receiptTotal(receipt)}
+                    {receiptTotal(receipt, locale)}
                   </span>
                 </div>
                 {receipt.items.length > 0 && (
                   <ul
                     className="space-y-2.5 border-y border-journal-line py-3"
-                    aria-label="消费明细"
+                    aria-label={t("items")}
                   >
                     {receipt.items.map((item, index) => (
                       <li
@@ -131,7 +134,7 @@ export default function ReceiptDetails({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={receipt.url}
-                  alt="账单原图"
+                  alt={t("originalReceipt")}
                   className="max-h-[48dvh] w-full rounded-2xl border border-journal-line bg-journal-paper-soft object-contain"
                 />
               </>
@@ -146,10 +149,10 @@ export default function ReceiptDetails({
                       onClick={async () => {
                         if (
                           dirty &&
-                          !(await ask("尚未保存的账单修改将被放弃。", {
-                            title: "放弃本次修改？",
-                            cancelLabel: "继续编辑",
-                            confirmLabel: "放弃修改",
+                          !(await ask(t("discardReceiptWarning"), {
+                            title: t("discardChanges"),
+                            cancelLabel: t("keepEditing"),
+                            confirmLabel: t("discard"),
                           }))
                         )
                           return
@@ -157,7 +160,7 @@ export default function ReceiptDetails({
                         setError(null)
                       }}
                     >
-                      取消修改
+                      {t("cancelEdits")}
                     </Button>
                     <Button
                       variant="primary"
@@ -172,14 +175,14 @@ export default function ReceiptDetails({
                           setError(
                             cause instanceof Error
                               ? cause.message
-                              : "保存失败，请重试。"
+                              : t("saveFailedRetry")
                           )
                         } finally {
                           setBusy(false)
                         }
                       }}
                     >
-                      保存账单
+                      {t("saveReceipt")}
                     </Button>
                   </>
                 ) : (
@@ -189,9 +192,9 @@ export default function ReceiptDetails({
                       disabled={busy}
                       onClick={async () => {
                         if (
-                          !(await ask("账单会从记录中移除，原素材保留。", {
-                            title: "移除这张账单？",
-                            confirmLabel: "移除账单",
+                          !(await ask(t("detachReceiptWarning"), {
+                            title: t("removeReceipt"),
+                            confirmLabel: t("removeReceiptAction"),
                           }))
                         )
                           return
@@ -204,14 +207,14 @@ export default function ReceiptDetails({
                           setError(
                             cause instanceof Error
                               ? cause.message
-                              : "移除失败，请重试。"
+                              : t("couldNotRemoveRetry")
                           )
                         } finally {
                           setBusy(false)
                         }
                       }}
                     >
-                      移除账单
+                      {t("removeReceiptAction")}
                     </Button>
                     <Button
                       variant="secondary"
@@ -221,7 +224,7 @@ export default function ReceiptDetails({
                       }}
                     >
                       <Pencil size={15} />
-                      编辑账单
+                      {t("editReceipt")}
                     </Button>
                   </>
                 )}

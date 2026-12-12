@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import type { RecordUpload } from "../../contracts"
 
@@ -11,6 +12,8 @@ export default function UploadStatusBanner({
   canEdit: boolean
   onInspect: (eventId: string) => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   if (uploads.length === 0) return null
   const failedUploads = uploads.filter((upload) => upload.status === "failed")
   const activeUpload = uploads.find((upload) => upload.status === "uploading")
@@ -26,10 +29,18 @@ export default function UploadStatusBanner({
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate">
           {failedUploads.length > 0
-            ? `${failedUploads.length} 张照片上传失败：${failedUploads[0]?.error || "请重试"}`
+            ? t(
+                "photoUploadsFailed",
+                failedUploads.length,
+                localizeMessage(failedUploads[0]?.error) || t("tryAgain")
+              )
             : activeUpload?.phase === "saving"
-              ? `正在保存照片（共 ${uploads.length} 张）…`
-              : `正在上传照片 ${activeUpload?.progress ?? 0}%${uploads.length > 1 ? ` · 共 ${uploads.length} 张` : ""}`}
+              ? t("savingPhotoCount", uploads.length)
+              : t(
+                  "uploadingPhotos",
+                  activeUpload?.progress ?? 0,
+                  uploads.length > 1 ? t("photosTotal", uploads.length) : ""
+                )}
         </span>
         {canEdit && (failedUploads[0] || activeUpload) && (
           <button
@@ -40,7 +51,7 @@ export default function UploadStatusBanner({
               if (target) onInspect(target.eventId)
             }}
           >
-            查看
+            {t("viewUpload")}
           </button>
         )}
       </div>

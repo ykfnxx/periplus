@@ -1098,6 +1098,7 @@ describe("built-in planning", () => {
       journey.id,
       new Request("http://localhost", {
         method: "POST",
+        headers: { "x-periplus-locale": "en" },
         body: JSON.stringify({
           message: "改为金阁寺",
           optionAdoption: {
@@ -1127,6 +1128,7 @@ describe("built-in planning", () => {
     expect(staleReplaceEvents.at(-1)).toMatchObject({
       type: "error",
       code: "REVISION_CONFLICT",
+      message: "The itinerary has changed. Please plan again.",
     })
     expect((await getRecordingJourney(owner, journey.id)).revision).toBe(4)
   })

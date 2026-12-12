@@ -1,5 +1,5 @@
 export interface AuthResult {
-  error: { message?: string } | null
+  error: { message?: string; code?: string; status?: number } | null
   data: { redirect?: boolean } | null
 }
 export interface AuthApi {

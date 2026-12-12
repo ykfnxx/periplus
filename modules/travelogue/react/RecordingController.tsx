@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 import { useCallback, useEffect, useMemo, type ComponentProps } from "react"
 import dynamic from "next/dynamic"
 import { useStore } from "zustand"
@@ -71,6 +72,7 @@ export default function RecordingController({
   | "hasActiveUploads"
   | "hasPendingUploadsForEvent"
 > & { userId: string; store: RecordingStore }) {
+  const { t } = useI18n()
   const { journey, weather, loading, error, conflict, saving, hasUploads } =
     useStore(
       store,
@@ -138,7 +140,7 @@ export default function RecordingController({
     }))
   )
   const panels = useMemo<RecordingPanels>(() => {
-    const receipts = createReceiptActions(store)
+    const receipts = createReceiptActions(store, t("receipt"))
     return {
       Planning: ({ journey, onClose, onOpen, onViewItinerary }) =>
         planner && (
@@ -176,7 +178,7 @@ export default function RecordingController({
         <StoreUploadBanner {...bannerProps} store={store} />
       ),
     }
-  }, [store, userId, actions, planner])
+  }, [store, userId, actions, planner, t])
   return (
     <RecordingWorkbench
       {...props}

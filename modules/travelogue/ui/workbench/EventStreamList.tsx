@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import {
   Fragment,
@@ -93,6 +94,8 @@ export default function EventStreamList({
   onReceipt: (eventId: string, assetId: string) => void
   onInspectUploads: (eventId: string) => void
 }) {
+  const { t, locale, localizeMessage } = useI18n()
+
   const selected = useStore(ui, (state) => state.selected)
   const skippedRevision = useStore(ui, (state) => state.skippedRevision)
   // Recording actions publish failures to the existing alert above the cards.
@@ -111,6 +114,7 @@ export default function EventStreamList({
     },
     [actions, ui]
   )
+  const accessibility = useMemo(() => cardAccessibility(t), [t])
   const [sortReset, setSortReset] = useState(0)
   const streamRef = useRef<HTMLDivElement>(null)
   const events = useMemo(() => journey?.events || [], [journey?.events])
@@ -153,20 +157,20 @@ export default function EventStreamList({
       >
         {error && (
           <div role="alert" className="my-3 text-sm text-coral">
-            <p>{error}</p>
+            <p>{localizeMessage(error)}</p>
             <Button
               variant="secondary"
               size="sm"
               className="mt-2"
               onClick={() => void actions.load()}
             >
-              重新读取
+              {t("reload")}
             </Button>
           </div>
         )}
         {isOwner && skippedRevision === journey?.revision && (
           <div role="status" className="gap-3 py-2 text-sm flex items-center">
-            已跳过计划{" "}
+            {t("skippedStops")}{" "}
             <Button
               variant="ghost"
               size="sm"
@@ -177,13 +181,13 @@ export default function EventStreamList({
                 })
               }
             >
-              撤销跳过
+              {t("undoSkip")}
             </Button>
           </div>
         )}
         {conflict && (
           <p className="my-2.5 text-xs leading-5 text-walnut">
-            旅程已有其他修改。重新读取后再继续，未保存输入保留在编辑窗中。
+            {t("reloadJourneyHint")}
           </p>
         )}
         {panels.UploadBanner ? (
@@ -202,7 +206,7 @@ export default function EventStreamList({
           <div ref={streamRef} className="journal-stream">
             <DragDropProvider
               key={sortReset}
-              plugins={(defaults) => [...defaults, cardAccessibility]}
+              plugins={(defaults) => [...defaults, accessibility]}
               sensors={cardSensors}
               onDragStart={() => {
                 mainRef.current?.setAttribute("data-dragging-card", "true")
@@ -238,7 +242,9 @@ export default function EventStreamList({
                         data-date-divider={entry.date}
                       >
                         <span>
-                          {entry.date ? dateLabel(entry.date) : "待定"}
+                          {entry.date
+                            ? dateLabel(entry.date, locale)
+                            : t("tbd")}
                         </span>
                       </div>
                     )}

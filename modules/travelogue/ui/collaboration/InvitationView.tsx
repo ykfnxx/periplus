@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
 import { Button } from "@/components/kumo/components/button/button"
@@ -26,6 +28,8 @@ export default function InvitationView({
   onRetry: () => void
   children?: ReactNode
 }) {
+  const { t, localizeMessage } = useI18n()
+
   return (
     <main className="journal-workbench fixed inset-0 isolate flex items-center justify-center overflow-y-auto bg-map-land px-5 py-6 text-ink">
       <div className="absolute inset-0">
@@ -37,7 +41,7 @@ export default function InvitationView({
             role="status"
             className="py-8 text-center text-sm text-journal-muted"
           >
-            正在打开邀请…
+            {t("openingInvitation")}
           </p>
         ) : invitation ? (
           <>
@@ -52,7 +56,7 @@ export default function InvitationView({
               />
             </div>
             <p className="mb-7 text-center text-sm text-journal-muted">
-              邀请你一起记录这次旅程
+              {t("invitesYouToJoinThisJourney")}
             </p>
             {children || (
               <Button
@@ -61,22 +65,24 @@ export default function InvitationView({
                 loading={busy}
                 onClick={onAccept}
               >
-                {authenticated ? "加入旅程" : "登录后加入"}
+                {authenticated ? t("joinJourney") : t("signInToJoin")}
               </Button>
             )}
           </>
         ) : (
-          <h1 className="text-center text-xl font-semibold">无法打开邀请</h1>
+          <h1 className="text-center text-xl font-semibold">
+            {t("cannotOpenInvitation")}
+          </h1>
         )}
         {error && (
           <div role="alert" className="mt-5 space-y-3 text-sm text-coral">
-            <p>{error}</p>
+            <p>{localizeMessage(error)}</p>
             <Button
               variant="ghost"
               disabled={loading || busy}
               onClick={onRetry}
             >
-              重试
+              {t("retry")}
             </Button>
           </div>
         )}

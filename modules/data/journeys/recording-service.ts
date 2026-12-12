@@ -15,6 +15,7 @@ import {
   JourneyRevisionConflictError,
   type PlanningSelectionGuard,
 } from "./journey-repository"
+import type { DomainLocale } from "@/modules/domain/locale"
 import { recordingId, reduceJourneyCommand } from "./recording-reducer"
 import { readJourneyAtlas } from "./journey-projection"
 export class RecordingNotFoundError extends Error {
@@ -53,12 +54,13 @@ export async function getRecordingJourney(context: AuthContext, id: string) {
 }
 export async function createRecordingJourney(
   context: AuthContext,
-  input: unknown
+  input: unknown,
+  locale: DomainLocale = "zh-CN"
 ): Promise<JourneyMutationResult> {
   const parsed = journeyCreateSchema.parse(input)
   const request = {
     idempotencyKey: parsed.idempotencyKey,
-    title: parsed.title ?? "新的旅程",
+    title: parsed.title ?? (locale === "en" ? "New journey" : "新的旅程"),
     description: parsed.description ?? "",
   }
   const id = recordingId(context.userId, request.idempotencyKey, "journey")
@@ -108,7 +110,8 @@ export async function mutateRecordingJourney(
   context: AuthContext,
   id: string,
   input: unknown,
-  selectionGuard?: PlanningSelectionGuard
+  selectionGuard?: PlanningSelectionGuard,
+  locale: DomainLocale = "zh-CN"
 ): Promise<JourneyMutationResult> {
   const request = journeyMutationSchema.parse(input)
   const result = await mutateJourneyTransaction(
@@ -123,7 +126,7 @@ export async function mutateRecordingJourney(
         request.idempotencyKey,
         now,
         tx,
-        { lockedImages }
+        { lockedImages, locale }
       ),
     selectionGuard
   )

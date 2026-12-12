@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { RecordingApiError, type RecordingApi } from "../ports"
 export function createInvitationActions(
   token: string,
@@ -10,8 +11,8 @@ export function createInvitationActions(
       } catch (cause) {
         throw new Error(
           cause instanceof RecordingApiError && cause.status === 404
-            ? "邀请已过期或被撤销，请联系作者获取新链接。"
-            : "邀请暂时无法读取，请重试。"
+            ? zh.invitationExpired
+            : zh.invitationLoadFailed
         )
       }
     },
@@ -26,8 +27,8 @@ export function createInvitationActions(
           return { kind: "login" as const }
         throw new Error(
           cause instanceof RecordingApiError && cause.status === 404
-            ? "邀请已过期或被撤销，请联系作者获取新链接。"
-            : "加入失败，请重试。"
+            ? zh.invitationExpired
+            : zh.couldNotJoinTryAgain
         )
       }
     },

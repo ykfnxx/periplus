@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { Button } from "@/components/kumo/components/button/button"
 export default function DraftEntry({
   count,
@@ -9,14 +11,17 @@ export default function DraftEntry({
   error: boolean
   onOpen: () => void
 }) {
+  const { t } = useI18n()
+
   return (
     <Button
       variant="ghost"
       size="sm"
-      title={error ? "本机草稿准备失败，请打开检查" : "本机草稿箱"}
+      title={error ? t("checkLocalDrafts") : t("localDrafts")}
       onClick={onOpen}
     >
-      草稿箱{count > 0 ? ` · ${count}` : ""}
+      {t("drafts")}
+      {count > 0 ? ` · ${count}` : ""}
       {error ? " !" : ""}
     </Button>
   )

@@ -1,3 +1,4 @@
+import { requestLocale } from "@/lib/i18n/request"
 import { NextRequest } from "next/server"
 import {
   assertCacheAccount,
@@ -16,7 +17,9 @@ export function POST(
     return mutateRecordingJourney(
       context,
       (await params).id,
-      await request.json()
+      await request.json(),
+      undefined,
+      requestLocale(request)
     )
   })
 }
