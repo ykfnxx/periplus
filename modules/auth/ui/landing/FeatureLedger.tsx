@@ -109,14 +109,14 @@ export default function FeatureLedger() {
             <div className="ledger-cell-body">
               <h3 className="ledger-title">AI 协作，明晰边界</h3>
               <p className="ledger-desc">
-                按单次旅程授予 OAuth
-                权限，写入携带版本号校验，遇并发修改提示刷新，绝不静默覆盖你的手稿。
+                为外部 Agent 创建账号密钥，选择可用权限。每次写入都会核对旅程版本，遇到并发修改时提示刷新。
               </p>
             </div>
             <div className="scope-row tabular">
               <span className="scope-chip">journey:read</span>
               <span className="scope-chip">journey:write</span>
               <span className="scope-chip">photos:upload</span>
+              <span className="scope-chip">journey:create</span>
             </div>
           </article>
         </div>

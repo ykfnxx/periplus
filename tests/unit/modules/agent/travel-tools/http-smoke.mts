@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { registrationCode } from "@/tests/fixtures/registration"
@@ -28,75 +28,58 @@ async function session(name: string) {
   assert.ok(cookies.length)
   return { id: user.id, cookies }
 }
-function cli(...args: string[]) {
-  return execFileSync(
-    process.execPath,
-    ["scripts/agent-client.mjs", args[0], "--origin", origin, ...args.slice(1)],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 25000 }
-  )
-}
 try {
-  const admin = await session("CI registration")
-  await prisma.user.update({ where: { id: admin.id }, data: { role: "admin" } })
-  const registration = await fetch(origin + "/api/auth/oauth2/create-client", {
+  const user = await session("CI traveller")
+  const sessionHeaders = { ...headers, cookie: user.cookies.join("; ") }
+  const endpoint = origin + "/api/agent/keys"
+  const created = await fetch(endpoint, {
     method: "POST",
-    headers: { ...headers, cookie: admin.cookies.join("; ") },
+    headers: sessionHeaders,
     body: JSON.stringify({
-      client_name: "CI client",
-      application_type: "native",
-      token_endpoint_auth_method: "none",
-      redirect_uris: ["http://localhost:49871/callback"],
-      grant_types: ["authorization_code", "refresh_token"],
-      scope:
-        "journey:create journey:read journey:write photos:upload offline_access",
+      name: "CI client",
+      scopes: [
+        "journey:create",
+        "journey:read",
+        "journey:write",
+        "photos:upload",
+      ],
     }),
   })
-  assert.equal(registration.status, 201)
-  const { client_id } = await registration.json(),
-    user = await session("CI traveller")
-  const jar = join(dir, "cookies"),
-    create = join(dir, "create.json"),
-    edit = join(dir, "edit.json")
-  await writeFile(
-    jar,
-    user.cookies
-      .map((cookie) => {
-        const eq = cookie.indexOf("=")
-        return [
-          "127.0.0.1",
-          "FALSE",
-          "/",
-          "FALSE",
-          "0",
-          cookie.slice(0, eq),
-          cookie.slice(eq + 1),
-        ].join("\t")
-      })
-      .join("\n"),
-    { mode: 0o600 }
-  )
-  const auth = ["authorize", "--client-id", client_id, "--cookies", jar]
-  function call(file: string, name: string, input: object) {
+  assert.equal(created.status, 201)
+  const { key, apiKey } = await created.json()
+  function cli(...args: string[]) {
     return JSON.parse(
-      cli(
-        "call",
-        "--tokens",
-        file,
-        "--name",
-        name,
-        "--args",
-        JSON.stringify(input)
+      execFileSync(
+        process.execPath,
+        [
+          "scripts/agent-client.mjs",
+          args[0],
+          "--origin",
+          origin,
+          ...args.slice(1),
+        ],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          timeout: 25000,
+          env: { ...process.env, PERIPLUS_AGENT_KEY: apiKey },
+        }
       )
-    ).structuredContent
+    )
   }
-  cli(...auth, "--creation", "--tokens", create)
+  function call(name: string, input: object) {
+    return cli("call", "--name", name, "--args", JSON.stringify(input))
+      .structuredContent
+  }
+  assert.equal(cli("whoami").keyId, key.id)
+  assert.equal(call("periplus_list_journeys", {}).journeys.length, 0)
   assert.equal(await prisma.journey.count({ where: { ownerId: user.id } }), 0)
   const creation = { title: "MCP CI", idempotencyKey: "create" }
-  const result = call(create, "periplus_create_journey", creation)
-  assert.equal(call(create, "periplus_create_journey", creation).replayed, true)
+  const result = call("periplus_create_journey", creation)
+  assert.equal(call("periplus_create_journey", creation).replayed, true)
   const journeyId = result.journey.id
-  cli(...auth, "--journey", journeyId, "--tokens", edit)
-  const write = call(edit, "periplus_create_event", {
+  assert.equal(call("periplus_list_journeys", {}).journeys[0].id, journeyId)
+  const write = call("periplus_create_event", {
     journeyId,
     expectedRevision: result.journey.revision,
     idempotencyKey: "event",
@@ -104,31 +87,41 @@ try {
     content: { title: "Station visit", category: "VISIT", date: "2026-12-01" },
   })
   assert.equal(
-    call(edit, "periplus_get_event", { journeyId, eventId: write.event.id })
-      .event.title,
+    call("periplus_get_event", { journeyId, eventId: write.event.id }).event
+      .title,
     "Station visit"
   )
-  const sessionHeaders = { ...headers, cookie: user.cookies.join("; ") }
-  const grantPath = origin + "/api/agent/creation-grants"
-  const grants = await (
-    await fetch(grantPath, { headers: sessionHeaders })
-  ).json()
-  assert.equal(grants.grants.length, 1)
-  const revoked = await fetch(grantPath, {
+  const image = join(dir, "photo.png")
+  await writeFile(
+    image,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=",
+      "base64"
+    )
+  )
+  const photo = cli(
+    "upload",
+    "--journey",
+    journeyId,
+    "--file",
+    image,
+    "--upload-id",
+    "photo"
+  )
+  assert.ok(photo.assetId)
+  const revoked = await fetch(endpoint + "/" + key.id, {
     method: "DELETE",
     headers: sessionHeaders,
-    body: JSON.stringify({ grantId: grants.grants[0].id }),
   })
   assert.equal(revoked.status, 200)
-  const { access_token } = JSON.parse(await readFile(create, "utf8"))
   const denied = await fetch(origin + "/api/mcp", {
     method: "POST",
-    headers: { ...headers, authorization: "Bearer " + access_token },
+    headers: { ...headers, authorization: "Bearer " + apiKey },
     body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", id: 1 }),
   })
   assert.equal(denied.status, 401)
   console.log(
-    "HTTP MCP authorization, creation, replay, scoped editing, readback and revocation passed."
+    "HTTP MCP API key, creation, replay, editing, upload and revocation passed."
   )
 } finally {
   await rm(dir, { recursive: true, force: true })

@@ -114,7 +114,7 @@ export async function saveAssetUpload(
       })
     const asset = context.agentGrantId
       ? await prisma.$transaction(async (tx) => {
-          await checkAgentWrite(tx, context, undefined, "photos:upload")
+          await checkAgentWrite(tx, context, "photos:upload")
           return create(tx)
         })
       : await create(prisma)

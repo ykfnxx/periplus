@@ -7,7 +7,6 @@ import {
   NotebookPen,
   Users,
   Share2,
-  Plug,
 } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/kumo/components/button/button"
@@ -17,12 +16,10 @@ export default function RecordingMenu({
   onMembers,
   onSettings,
   onShare,
-  onAgents,
   shareDisabled,
 }: {
   onReceipt: () => void
   onMembers: () => void
-  onAgents?: () => void
   onShare?: () => void
   shareDisabled?: boolean
   onSettings?: () => void
@@ -31,9 +28,6 @@ export default function RecordingMenu({
   const items = [
     { label: "拍账单", icon: Camera, action: onReceipt, disabled: false },
     { label: "同行者", icon: Users, action: onMembers, disabled: false },
-    ...(onAgents
-      ? [{ label: "Agent 接入", icon: Plug, action: onAgents, disabled: false }]
-      : []),
     ...(onShare
       ? [
           {
@@ -70,13 +64,13 @@ export default function RecordingMenu({
           collisionPadding={12}
           className="z-30"
         >
-          <Popover.Popup className="journal-directory flex w-44 flex-col gap-1 rounded-2xl bg-white p-2 shadow-journal outline-none">
+          <Popover.Popup className="journal-directory w-44 gap-1 rounded-2xl p-2 flex flex-col bg-white shadow-journal outline-none">
             {items.map(({ label, icon: Icon, action, disabled }) => (
               <Button
                 key={label}
                 variant="ghost"
                 disabled={disabled}
-                className="justify-start! gap-3!"
+                className="gap-3! justify-start!"
                 onClick={() => {
                   setOpen(false)
                   action()

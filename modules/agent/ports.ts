@@ -7,7 +7,7 @@ import type {
   PlanningOptionSelectionUpdate,
   PlanningSelectionCommit,
 } from "./planning-contracts"
-import type { AgentScope } from "./contracts"
+import type { AgentKey, AgentKeyInput, IssuedAgentKey } from "./contracts"
 export interface PlanEdits {
   apply: (
     revision: number,
@@ -43,11 +43,11 @@ export interface PlanningApi {
 }
 
 export interface AgentAccessApi {
-  authorize(input: {
-    oauthQuery: string
-    accept: boolean
-    journeyId: string
-    scopes: AgentScope[]
-  }): Promise<{ url: string }>
-  revoke(journeyId: string, grantId: string): Promise<void>
+  list(signal: AbortSignal): Promise<{ keys: AgentKey[]; mcpUrl: string }>
+  create(input: AgentKeyInput): Promise<IssuedAgentKey>
+  rotate(
+    id: string,
+    expiresInDays: AgentKeyInput["expiresInDays"]
+  ): Promise<IssuedAgentKey>
+  revoke(id: string): Promise<void>
 }

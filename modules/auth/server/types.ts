@@ -4,6 +4,7 @@ export interface AuthContext {
   userId: string
   role: UserRole
   agentGrantId?: string
+  agentUploadJourneyId?: string
 }
 
 export class AuthRequiredError extends Error {

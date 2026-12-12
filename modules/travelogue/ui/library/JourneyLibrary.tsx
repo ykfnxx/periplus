@@ -2,8 +2,9 @@
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import dynamic from "next/dynamic"
+import Link from "next/link"
 import { Popover } from "@base-ui/react/popover"
-import { ArrowLeft, Images, LogOut, Pencil, Plus, Settings } from "lucide-react"
+import { ArrowLeft, Images, KeyRound, LogOut, Pencil, Plus, Settings } from "lucide-react"
 import { Button } from "@/components/kumo/components/button/button"
 import { Input } from "@/components/kumo/components/input/input"
 import type {
@@ -344,6 +345,12 @@ export default function JourneyLibrary({
                           </p>
                         )}
                       </div>
+                      {!developerMode && (
+                        <Link href="/settings/agents" className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-journal-chip focus-visible:outline-journal-accent">
+                          <KeyRound size={16} />
+                          Agent 密钥
+                        </Link>
+                      )}
                       <Button
                         variant="ghost"
                         disabled={signingOut}

@@ -4,34 +4,49 @@ export const AGENT_SCOPES = [
   "journey:read",
   "journey:write",
   "photos:upload",
+  "journey:create",
 ] as const
-export const agentScopeSchema = z.enum(AGENT_SCOPES)
-export type AgentScope = z.infer<typeof agentScopeSchema>
-export const agentAuthorizationSchema = z
-  .object({
-    oauthQuery: z.string().min(1),
-    accept: z.boolean(),
-    journeyId: z.string().min(1).optional(),
-    scopes: z.array(agentScopeSchema).optional(),
-  })
-  .strict()
+export type AgentScope = (typeof AGENT_SCOPES)[number]
+export const rotationSchema = z.strictObject({
+  expiresInDays: z.union([z.literal(30), z.literal(90), z.null()]).default(90),
+})
+export const agentKeySchema = rotationSchema.extend({
+  name: z.string().trim().min(1).max(100),
+  scopes: z
+    .array(z.enum(AGENT_SCOPES))
+    .min(1)
+    .max(AGENT_SCOPES.length)
+    .refine((scopes) => new Set(scopes).size === scopes.length)
+    .refine(
+      (scopes) =>
+        scopes.includes("journey:read") ||
+        (!scopes.includes("journey:write") && !scopes.includes("photos:upload"))
+    ),
+})
+export type AgentKeyInput = z.infer<typeof agentKeySchema>
 
 export class AgentAuthorizationError extends Error {
   constructor(
     message: string,
-    readonly status: 401 | 403 | 404 | 409 = 401,
-    readonly scopes: readonly string[] = []
+    readonly status: 400 | 401 | 403 | 404 | 409,
+    readonly code: string
   ) {
     super(message)
   }
 }
 
-export interface AgentGrant {
+export interface AgentKey {
   id: string
-  clientName: string
-  userName: string
-  scopes: string[]
-  expiresAt: string
+  name: string
+  maskedKey: string
+  scopes: AgentScope[]
+  createdAt: string
+  expiresAt: string | null
   revokedAt: string | null
   lastUsedAt: string | null
+}
+
+export interface IssuedAgentKey {
+  key: AgentKey
+  apiKey: string
 }

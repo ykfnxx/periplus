@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import LoginForm from "@/modules/auth/ui/LoginForm"
 import FilePreview from "@/modules/travelogue/ui/photos/FilePreview"
 import ReceiptImport from "@/modules/travelogue/ui/receipts/ReceiptImport"
-import GrantList from "@/modules/agent/ui/GrantList"
+import AgentKeyManager from "@/modules/agent/ui/AgentKeyManager"
 
 afterEach(() => vi.restoreAllMocks())
 it("renders and submits a login form without importing authentication or server configuration", () => {
@@ -74,15 +74,16 @@ it("shows receipt recovery and edits supplied data without a network service", (
     expect.objectContaining({ merchant: "更正商家" })
   )
 })
-it("delegates grant revocation without fetching from the component", () => {
+it("confirms key revocation without fetching from the component", async () => {
   const revoke = vi.fn()
   render(
-    <GrantList
-      grants={[
+    <AgentKeyManager
+      keys={[
         {
           id: "g1",
-          clientName: "Client",
-          userName: "Owner",
+          name: "Client",
+          maskedKey: "sk_periplus_1234***",
+          createdAt: "2026-01-01T00:00:00Z",
           scopes: ["journey:read"],
           expiresAt: "2030-01-01T00:00:00Z",
           revokedAt: null,
@@ -90,12 +91,19 @@ it("delegates grant revocation without fetching from the component", () => {
         },
       ]}
       now={0}
-      resource="example"
-      busy={null}
-      error={null}
-      revoke={revoke}
+      mcpUrl="https://example.test/api/mcp"
+      dialog={null}
+      issued={null}
+      busy={false}
+      error=""
+      onOpen={vi.fn()}
+      onSubmit={vi.fn()}
+      onRevoke={revoke}
     />
   )
   fireEvent.click(screen.getByRole("button", { name: "撤销" }))
+  expect(revoke).not.toHaveBeenCalled()
+  fireEvent.click(await screen.findByRole("button", { name: "确认撤销" }))
+  await Promise.resolve()
   expect(revoke).toHaveBeenCalledWith("g1")
 })

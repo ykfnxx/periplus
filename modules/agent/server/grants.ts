@@ -1,85 +1,65 @@
-import { createHash } from "node:crypto"
-import type { Prisma } from "@prisma/client"
-import { prisma } from "@/modules/data/db/prisma"
+import type { AgentGrant, Prisma, User } from "@prisma/client"
 import type { AuthContext } from "@/modules/auth/server/types"
 import { AgentAuthorizationError, type AgentScope } from "../contracts"
 
-type Database = Prisma.TransactionClient
+export type GrantState = Pick<
+  AgentGrant,
+  "revokedAt" | "expiresAt" | "scopes"
+> &
+  Pick<User, "banned">
 
-export function authorizationKey(userId: string, query: URLSearchParams) {
-  // PKCE binds this choice to one authorization, including parallel browser tabs.
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        userId,
-        query.get("client_id"),
-        query.get("redirect_uri"),
-        query.get("code_challenge"),
-        query.get("state"),
-      ])
-    )
-    .digest("hex")
-}
-
-export async function requireAgentGrant(
-  grantId: string,
-  userId: string,
-  scopes: readonly string[],
-  tx: Database = prisma
+export function requireActiveGrant(
+  grant: GrantState,
+  required: readonly AgentScope[]
 ) {
-  const grant = await tx.agentGrant.findUnique({
-    where: { id: grantId },
-    include: {
-      user: { select: { banned: true } },
-      journey: {
-        select: {
-          ownerId: true,
-          deletedAt: true,
-          members: { where: { userId }, select: { userId: true } },
-        },
-      },
-    },
-  })
-  if (
-    !grant ||
-    grant.userId !== userId ||
-    grant.revokedAt ||
-    grant.expiresAt <= new Date() ||
-    grant.user.banned ||
-    (grant.journey !== null &&
-      (grant.journey.deletedAt ||
-        (grant.journey.ownerId !== userId && !grant.journey.members.length)))
-  ) {
-    throw new AgentAuthorizationError("Agent authorization is no longer active")
-  }
-  if (scopes.some((scope) => !grant.scopes.includes(scope))) {
+  if (grant.revokedAt)
     throw new AgentAuthorizationError(
-      "Additional permission is required",
-      403,
-      scopes
+      "Agent key is no longer active",
+      401,
+      "AGENT_KEY_REVOKED"
     )
-  }
-  return grant
+  if (grant.expiresAt && grant.expiresAt <= new Date())
+    throw new AgentAuthorizationError(
+      "Agent key expired",
+      401,
+      "AGENT_KEY_EXPIRED"
+    )
+  if (grant.banned || required.some((scope) => !grant.scopes.includes(scope)))
+    throw new AgentAuthorizationError(
+      "Agent access forbidden",
+      403,
+      "AGENT_KEY_FORBIDDEN"
+    )
 }
 
 export async function checkAgentWrite(
-  tx: Database,
+  tx: Prisma.TransactionClient,
   context: AuthContext,
-  journeyId: string | undefined,
-  scope: AgentScope | "journey:create"
+  scope: AgentScope
 ) {
   if (!context.agentGrantId) return
-  await tx.$queryRaw`SELECT "id" FROM "AgentGrant" WHERE "id" = ${context.agentGrantId} FOR UPDATE`
-  const grant = await requireAgentGrant(
-    context.agentGrantId,
-    context.userId,
-    [scope],
-    tx
-  )
-  if (journeyId !== undefined && journeyId !== grant.journeyId) {
-    throw new AgentAuthorizationError(
-      "Journey is outside this authorization",
-      403
-    )
+  if (scope === "photos:upload") {
+    // Membership can change while the multipart body streams to storage.
+    const [journey] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT j.id FROM "Journey" j
+      WHERE j.id = ${context.agentUploadJourneyId} AND j."deletedAt" IS NULL
+        AND (j."ownerId" = ${context.userId} OR EXISTS (
+          SELECT FROM "JourneyMember" m WHERE m."journeyId" = j.id
+            AND m."userId" = ${context.userId} FOR KEY SHARE
+        )) FOR SHARE OF j`
+    if (!journey)
+      throw new AgentAuthorizationError("Journey not found", 404, "NOT_FOUND")
   }
+  const [grant] = await tx.$queryRaw<GrantState[]>`
+    SELECT g."revokedAt", g."expiresAt", g.scopes, u.banned
+    FROM "AgentGrant" g JOIN "user" u ON u.id = g."userId"
+    WHERE g.id = ${context.agentGrantId} AND g."userId" = ${context.userId}
+    FOR UPDATE OF g FOR SHARE OF u`
+  if (!grant)
+    throw new AgentAuthorizationError(
+      "Invalid agent key",
+      401,
+      "AGENT_KEY_INVALID"
+    )
+  requireActiveGrant(grant, [scope])
 }

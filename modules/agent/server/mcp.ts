@@ -28,6 +28,7 @@ import {
 import {
   createRecordingJourney,
   getRecordingJourney,
+  listRecordingJourneys,
   mutateRecordingJourney,
   RecordingNotFoundError,
 } from "@/modules/data/journeys/recording-service"
@@ -59,7 +60,6 @@ import {
   type PlanningOptionAdoption,
 } from "../planning-contracts"
 import { type AgentIdentity } from "./access"
-import { agentResource } from "./oauth"
 
 import {
   placeInput,
@@ -152,7 +152,7 @@ function eventIndex(journey: JourneySnapshot) {
     photoCount: event.photos.length,
   }))
 }
-function metadata(journey: JourneySnapshot) {
+function metadata(journey: z.infer<typeof metadataSchema>) {
   return {
     id: journey.id,
     title: journey.title,
@@ -209,7 +209,7 @@ export interface PlanningTool {
 
 export function createPlanningTools(
   context: AuthContext,
-  journeyId: string,
+  allowedJourneyId: string | null,
   namespace: string,
   optionAdoption?: PlanningOptionAdoption & {
     priorAppliedRevision?: number
@@ -244,7 +244,8 @@ export function createPlanningTools(
     })
   }
   async function read(id: string) {
-    if (id !== journeyId) throw new RecordingNotFoundError()
+    if (allowedJourneyId !== null && id !== allowedJourneyId)
+      throw new RecordingNotFoundError()
     const current = await getRecordingJourney(context, id)
     if (
       !replacedBase &&
@@ -292,7 +293,9 @@ export function createPlanningTools(
     presentOptionsInputSchema,
     presentOptionsOutputSchema,
     async ({ journeyId: requestedJourneyId, group }) => {
-      if (requestedJourneyId !== journeyId) throw new RecordingNotFoundError()
+      if (allowedJourneyId === null) await read(requestedJourneyId)
+      else if (requestedJourneyId !== allowedJourneyId)
+        throw new RecordingNotFoundError()
       const choices =
         group.kind === "constraint_chips" ? group.groups : group.options
       const choiceLists: { id: string }[][] = [choices]
@@ -330,7 +333,9 @@ export function createPlanningTools(
       .strict(),
     writeOutput,
     async (input) => {
-      if (input.journeyId !== journeyId) throw new RecordingNotFoundError()
+      const { journeyId } = input
+      if (allowedJourneyId !== null && journeyId !== allowedJourneyId)
+        throw new RecordingNotFoundError()
       const key = createHash("sha256")
         .update(JSON.stringify([namespace, input.idempotencyKey]))
         .digest("hex")
@@ -457,15 +462,10 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     { name: "periplus", version: "1.0.0" },
     {
       instructions:
-        "Create a Journey only when the user requests it and journey:create is granted. Creation does not authorize editing: obtain a separate Journey grant before writing content. Edit only the authorized Journey. Read its current revision before writing. Dates do not control event order. Replay an uncertain write with the identical idempotencyKey and arguments, then read latest state. Upload images with multipart POST /api/agent/v1/journeys/{journeyId}/photos using file and uploadId and the same OAuth token, then attach assetId with periplus_set_event_photos. Never invent provider hotels, coordinates or resolved routes.",
+        "Create a Journey only when the user requests it and journey:create is granted. Use periplus_list_journeys to find owned and shared Journeys. Editing requires journey:write and follows the account’s collaboration permissions. Read its current revision before writing. Dates do not control event order. Replay an uncertain write with the identical idempotencyKey and arguments, then read latest state. Upload images with multipart POST /api/agent/v1/journeys/{journeyId}/photos using file and uploadId and the same API key, then attach assetId with periplus_set_event_photos. Never invent provider hotels, coordinates or resolved routes.",
     }
   )
   const definitions: (Tool & { scope: string })[] = []
-  async function read(journeyId: string) {
-    if (journeyId !== identity.grant.journeyId)
-      throw new RecordingNotFoundError()
-    return getRecordingJourney(identity.context, journeyId)
-  }
   function register<I extends z.ZodObject, O extends z.ZodType>(
     name: string,
     description: string,
@@ -545,18 +545,16 @@ export function createAgentMcpServer(identity: AgentIdentity) {
   }
   register(
     "periplus_list_journeys",
-    "List the single authorized Journey.",
+    "List all Journeys owned by or shared with this account.",
     z.object({}).strict(),
     z.object({ journeys: z.array(metadataSchema) }),
     async () => ({
-      journeys: identity.grant.journeyId
-        ? [metadata(await read(identity.grant.journeyId))]
-        : [],
+      journeys: (await listRecordingJourneys(identity.context)).map(metadata),
     })
   )
   for (const tool of createPlanningTools(
     identity.context,
-    identity.grant.journeyId ?? "",
+    null,
     identity.grant.id
   ))
     register(
@@ -569,7 +567,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
     )
   register(
     "periplus_create_journey",
-    "Create a private Journey only on the user's request. Requires journey:create; authorization alone creates nothing. Obtain a separate Journey grant to edit it.",
+    "Create a private Journey only on the user's request. Requires journey:create; authorization alone creates nothing. Use the returned ID to edit it if journey:write is granted.",
     journeyCreateSchema,
     z.object({ journey: metadataSchema, replayed: z.boolean() }),
     async (input) => {
@@ -746,8 +744,6 @@ export function createAgentMcpServer(identity: AgentIdentity) {
       writeOutput,
       async (args) => {
         const { journeyId, expectedRevision, idempotencyKey, ...fields } = args
-        if (journeyId !== identity.grant.journeyId)
-          throw new RecordingNotFoundError()
         const key = createHash("sha256")
           .update(JSON.stringify([identity.grant.id, idempotencyKey]))
           .digest("hex")
@@ -797,12 +793,7 @@ export function agentMcpHandler(identity: AgentIdentity) {
 export function mcpAuthInfo(identity: AgentIdentity) {
   return {
     token: identity.token,
-    clientId: identity.grant.clientId,
+    clientId: `api-key:${identity.grant.id}`,
     scopes: identity.scopes,
-    resource: new URL(agentResource),
-    resourceMetadataUrl: new URL(
-      "/.well-known/oauth-protected-resource/api/mcp",
-      agentResource
-    ).href,
   }
 }

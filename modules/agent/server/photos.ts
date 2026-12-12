@@ -11,7 +11,6 @@ export async function getAgentPhoto(
   assetId: string,
   allowUploaded = false
 ) {
-  if (journeyId !== identity.grant.journeyId) throw new RecordingNotFoundError()
   const journey = await getRecordingJourney(identity.context, journeyId)
   const linked = journey.events.some((event) =>
     [...event.photos, ...event.receipts].some(

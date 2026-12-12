@@ -54,9 +54,9 @@ Users confirm recognition results and can fill missing fields manually. Invitati
 
 ## Headless Agent access
 
-External Agents can create Journeys, edit entries, read images and record confirmed receipts through OAuth and MCP at `https://beta.periplus.cc/api/mcp`. Authorization and creation are separate; creating a Journey does not grant editing access.
+Create an account API key in the Journey library under **账号设置 → Agent 密钥**. Connect an external Agent to `https://beta.periplus.cc/api/mcp`. Keys default to 90 days and apply to Journeys you own or join. Issuing a key creates no Journey.
 
-[Connection guide and runnable example](./docs/agent-access.md) cover client registration, headless consent, uploads, receipts, retries and revocation.
+[Connection guide and runnable example](./docs/agent-access.md) cover permissions, connection checks, uploads, receipts, retries, rotation and revocation.
 
 ## Commands
 

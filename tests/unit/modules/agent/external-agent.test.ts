@@ -1,17 +1,14 @@
 // @vitest-environment node
-import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/api/mcp/route"
 import { createJourney } from "@/modules/data/journeys/journey-repository"
 import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
 import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import { registrationCode } from "@/tests/fixtures/registration"
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client"
-import { betterAuth } from "better-auth"
-import { oauthProvider } from "@better-auth/oauth-provider"
 import { auth } from "@/modules/auth/server/auth"
 import { prisma } from "@/modules/data/db/prisma"
 import {
@@ -19,25 +16,19 @@ import {
   getRecordingJourney,
   mutateRecordingJourney,
 } from "@/modules/data/journeys/recording-service"
-import {
-  authorizeAgent,
-  signedOAuthQuery,
-} from "@/modules/agent/server/authorization"
+import { agentResource, createAgentKey } from "@/modules/agent/server/api-keys"
 import { authenticateAgent } from "@/modules/agent/server/access"
-import { authorizationKey } from "@/modules/agent/server/grants"
 import {
-  agentIssuer,
-  agentOAuthOptions,
-  agentResource,
-  oauthScopes,
-} from "@/modules/agent/server/oauth"
+  AGENT_SCOPES,
+  type AgentScope,
+  type IssuedAgentKey,
+} from "@/modules/agent/contracts"
+import { POST as issue, GET as listKeys } from "@/app/api/agent/keys/route"
+import { POST as rotate } from "@/app/api/agent/keys/[id]/rotate/route"
+import { DELETE as revoke } from "@/app/api/agent/keys/[id]/route"
+import { GET as whoami } from "@/app/api/agent/v1/whoami/route"
 import { POST as mcp } from "@/app/api/mcp/route"
 import { GET as download } from "@/app/api/agent/v1/journeys/[journeyId]/photos/[assetId]/route"
-import { POST as authorizeCreation } from "@/app/api/agent/authorize-creation/route"
-import {
-  DELETE as revokeCreation,
-  GET as listCreation,
-} from "@/app/api/agent/creation-grants/route"
 import { POST as upload } from "@/app/api/agent/v1/journeys/[journeyId]/photos/route"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
 
@@ -54,9 +45,13 @@ import {
 import * as travelTools from "@/modules/agent/server/travel-tools"
 
 const origin = new URL(agentResource).origin
-const journeyScopes = oauthScopes.filter((scope) => scope !== "journey:create")
+const journeyScopes: AgentScope[] = [
+  "journey:read",
+  "journey:write",
+  "photos:upload",
+]
 let owner: { userId: string; role: "user" }, member: typeof owner
-let ownerCookie: string, memberCookie: string, clientId: string
+let ownerCookie: string, memberCookie: string
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=",
   "base64"
@@ -90,97 +85,35 @@ async function journey(context = owner) {
     })
   ).journey
 }
-function cookies(cookie: string) {
-  return new Headers({ cookie, origin, accept: "text/html" })
-}
-async function begin(cookie: string, scopes = oauthScopes) {
-  const verifier = randomBytes(32).toString("base64url")
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: clientId,
-    redirect_uri: "http://localhost:49871/callback",
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-    state: randomUUID(),
-    resource: agentResource,
-    scope: scopes.join(" "),
+
+function management(cookie: string, method = "GET", body?: unknown) {
+  return new Request(origin + "/api/agent/keys", {
+    method,
+    headers: { cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify(body),
   })
-  const response = await auth.handler(
-    new Request(`${agentIssuer}/oauth2/authorize?${query}`, {
-      headers: cookies(cookie),
-    })
-  )
-  expect(response.status).toBe(302)
-  const location = new URL(response.headers.get("location")!, origin)
-  expect(location.pathname).toBe("/agent/authorize")
-  const oauthQuery = signedOAuthQuery(
-    Object.fromEntries(
-      [...new Set(location.searchParams.keys())].map((key) => [
-        key,
-        location.searchParams.getAll(key),
-      ])
-    )
-  )
-  return { verifier, query, oauthQuery }
 }
-async function tokens(form: Record<string, string>) {
-  return auth.handler(
-    new Request(`${agentIssuer}/oauth2/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: clientId,
-        resource: agentResource,
-        ...form,
-      }),
-    })
-  )
+function bearer(apiKey: string) {
+  return new Request(agentResource, {
+    headers: { authorization: `Bearer ${apiKey}` },
+  })
 }
 async function authorize(
-  target: JourneySnapshot,
   cookie = ownerCookie,
-  scopes = journeyScopes
+  scopes: AgentScope[] = journeyScopes
 ) {
-  const flow = await begin(cookie, scopes)
-  const result = await authorizeAgent(
-    new Request(`${origin}/api/agent/authorize`, {
-      method: "POST",
-      headers: {
-        ...Object.fromEntries(cookies(cookie)),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        oauthQuery: flow.oauthQuery,
-        accept: true,
-        journeyId: target.id,
-        scopes: scopes.filter((scope) => scope !== "offline_access"),
-      }),
-    })
+  const response = await issue(
+    management(cookie, "POST", { name: "Test client", scopes })
   )
-  const code = new URL(result.url).searchParams.get("code")!
-  expect(code).toBeTruthy()
-  const response = await tokens({
-    grant_type: "authorization_code",
-    code,
-    code_verifier: flow.verifier,
-    redirect_uri: "http://localhost:49871/callback",
-  })
-  expect(response.status).toBe(200)
-  const value = (await response.json()) as {
-    access_token: string
-    refresh_token?: string
-  }
-  const identity = await authenticateAgent(
-    new Request(agentResource, {
-      headers: { authorization: `Bearer ${value.access_token}` },
-    })
-  )
-  return { ...value, identity }
+  expect(response.status).toBe(201)
+  const { apiKey, key } = (await response.json()) as IssuedAgentKey
+  const identity = await authenticateAgent(bearer(apiKey))
+  return { apiKey, key, identity }
 }
 async function connect(token: string) {
   const client = new Client({ name: "periplus-validation", version: "1.0.0" })
   const transport = new StreamableHTTPClientTransport(new URL(agentResource), {
-    authProvider: { token: async () => token },
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
     fetch: async (url, init) => mcp(new Request(url, init)),
   })
   await client.connect(transport)
@@ -220,26 +153,225 @@ beforeAll(async () => {
     where: { id: owner.userId },
     data: { role: "admin" },
   })
-  const client = await auth.api.adminCreateOAuthClient({
-    headers: cookies(ownerCookie),
-    body: {
-      client_name: "Periplus validation",
-      application_type: "native",
-      token_endpoint_auth_method: "none",
-      redirect_uris: ["http://localhost:49871/callback"],
-      grant_types: ["authorization_code", "refresh_token"],
-      scope: oauthScopes.join(" "),
-      resources: [agentResource],
-    },
-  })
-  clientId = client.client_id!
 }, 30000)
 
 describe("external Agent authorization and editing", () => {
+  it("shows credentials once, masks the list and refuses other session and origin combinations", async () => {
+    const user = await account("Key manager")
+    const create = () =>
+      management(user.cookie, "POST", {
+        name: " My Agent ",
+        scopes: AGENT_SCOPES,
+      })
+    const before = await issue(create())
+    expect(before.status).toBe(201)
+    expect(before.headers.get("cache-control")).toBe("no-store")
+    const { apiKey, key } = (await before.json()) as IssuedAgentKey
+    expect(apiKey).toMatch(/^sk_periplus_[a-f0-9]{64}$/)
+    expect(key.name).toBe("My Agent")
+    expect(key.maskedKey).toBe(apiKey.slice(0, 16) + "***")
+    expect(Date.parse(key.expiresAt!) - Date.parse(key.createdAt)).toBe(
+      90 * 86400000
+    )
+    const row = await prisma.agentGrant.findUniqueOrThrow({
+      where: { id: key.id },
+    })
+    expect(row.keyPrefix).toBe(apiKey.slice(0, 20))
+    expect(row.keyHmac).toMatch(/^[a-f0-9]{64}$/)
+    expect(JSON.stringify(row).includes(apiKey)).toBe(false)
+    const listed = await listKeys(management(user.cookie))
+    expect(listed.headers.get("cache-control")).toBe("no-store")
+    expect(await listed.json()).toEqual({ keys: [key], mcpUrl: agentResource })
+    const introspection = await whoami(bearer(apiKey))
+    expect(introspection.headers.get("cache-control")).toBe("no-store")
+    expect(await introspection.json()).toEqual({
+      keyId: key.id,
+      name: key.name,
+      user: { id: user.context.userId, name: "Key manager" },
+      scopes: key.scopes,
+      expiresAt: key.expiresAt,
+      mcpUrl: agentResource,
+    })
+    expect((await listKeys(bearer(apiKey))).status).toBe(401)
+    const mixed = create()
+    mixed.headers.set("authorization", "Bearer " + apiKey)
+    expect((await issue(mixed)).status).toBe(401)
+    const foreign = create()
+    foreign.headers.set("origin", "https://other.example")
+    expect((await issue(foreign)).status).toBe(403)
+    const path = { params: Promise.resolve({ id: key.id }) }
+    expect(
+      (await revoke(management(memberCookie, "DELETE"), path)).status
+    ).toBe(404)
+    expect((await rotate(management(memberCookie, "POST"), path)).status).toBe(
+      404
+    )
+    await prisma.session.deleteMany({ where: { userId: user.context.userId } })
+    expect((await listKeys(management(user.cookie))).status).toBe(401)
+  })
+
+  it("rejects invalid inputs and bad credentials before querying the database for a prefix", async () => {
+    for (const body of [
+      { name: "  " },
+      { name: "a".repeat(101) },
+      { scopes: [] },
+      { scopes: ["journey:write"] },
+      { scopes: ["photos:upload"] },
+      { scopes: ["test"] },
+      { expiresInDays: 10 },
+      { journeyId: "single" },
+    ]) {
+      expect(
+        (
+          await issue(
+            management(ownerCookie, "POST", {
+              name: "Test",
+              scopes: ["journey:read"],
+              ...body,
+            })
+          )
+        ).status
+      ).toBe(400)
+    }
+    const query = vi.spyOn(prisma, "$queryRaw")
+    try {
+      const invalid = await whoami(bearer("bad"))
+      expect(invalid.status).toBe(401)
+      expect(await invalid.json()).toMatchObject({ code: "AGENT_KEY_INVALID" })
+      expect(query).not.toHaveBeenCalled()
+    } finally {
+      query.mockRestore()
+    }
+  })
+
+  it("checks full digests for colliding prefixes and distinguishes retired credentials", async () => {
+    const { key, apiKey } = await authorize()
+    const samePrefix = apiKey.slice(0, 20) + "0".repeat(56)
+    const status = async (value: string) => (await whoami(bearer(value))).json()
+    expect(await status(samePrefix)).toMatchObject({
+      code: "AGENT_KEY_INVALID",
+    })
+    const path = { params: Promise.resolve({ id: key.id }) }
+    for (let i = 0; i < 2; i++)
+      expect(
+        (await revoke(management(ownerCookie, "DELETE"), path)).status
+      ).toBe(200)
+    expect(await status(apiKey)).toMatchObject({ code: "AGENT_KEY_REVOKED" })
+    expect(await status(samePrefix)).toMatchObject({
+      code: "AGENT_KEY_INVALID",
+    })
+  })
+
+  it("serializes concurrent creation at the limit and rotates just once even at capacity", async () => {
+    const user = await account("Capacity")
+    const make = () =>
+      issue(
+        management(user.cookie, "POST", {
+          name: "Tool",
+          scopes: ["journey:read"],
+          expiresInDays: null,
+        })
+      )
+    for (let i = 0; i < 19; i++)
+      await createAgentKey(user.context.userId, {
+        name: "Tool",
+        scopes: ["journey:read"],
+        expiresInDays: 30,
+      })
+    const responses = await Promise.all([make(), make()])
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 409])
+    expect(await responses.find((r) => r.status === 409)!.json()).toMatchObject(
+      { code: "AGENT_KEY_LIMIT_REACHED" }
+    )
+    const { apiKey, key } = (await responses
+      .find((r) => r.status === 201)!
+      .json()) as IssuedAgentKey
+    expect(key.expiresAt).toBeNull()
+    const replace = () =>
+      rotate(management(user.cookie, "POST", { expiresInDays: 30 }), {
+        params: Promise.resolve({ id: key.id }),
+      })
+    const rotations = await Promise.all([replace(), replace()])
+    expect(rotations.map((r) => r.status).sort()).toEqual([201, 404])
+    const result = rotations.find((r) => r.status === 201)!
+    expect(result.headers.get("cache-control")).toBe("no-store")
+    const next = (await result.json()) as IssuedAgentKey
+    expect(next.key).toMatchObject({ name: key.name, scopes: key.scopes })
+    expect(
+      Date.parse(next.key.expiresAt!) - Date.parse(next.key.createdAt)
+    ).toBe(30 * 86400000)
+    expect(
+      await prisma.agentGrant.count({
+        where: { userId: user.context.userId, revokedAt: null },
+      })
+    ).toBe(20)
+    expect(
+      (await prisma.agentGrant.findUniqueOrThrow({ where: { id: key.id } }))
+        .replacedByGrantId
+    ).toBe(next.key.id)
+    expect((await whoami(bearer(apiKey))).status).toBe(401)
+    expect((await whoami(bearer(next.apiKey))).status).toBe(200)
+  }, 15000)
+
+  it("lists owned and joined journeys, including new ones, without admin privileges", async () => {
+    const { apiKey, identity } = await authorize(ownerCookie, [...AGENT_SCOPES])
+    expect(identity.context.role).toBe("user")
+    const owned = await journey(),
+      shared = await journey(member),
+      hidden = await journey(member)
+    await prisma.journeyMember.create({
+      data: { journeyId: shared.id, userId: owner.userId },
+    })
+    const client = await connect(apiKey)
+    try {
+      const created = await client.callTool({
+        name: "periplus_create_journey",
+        arguments: { idempotencyKey: randomUUID() },
+      })
+      const journeyId = (
+        created.structuredContent as { journey: { id: string } }
+      ).journey.id
+      const update = await client.callTool({
+        name: "periplus_update_journey",
+        arguments: {
+          journeyId,
+          expectedRevision: 1,
+          idempotencyKey: randomUUID(),
+          patch: { title: "New title" },
+        },
+      })
+      expect(update.structuredContent).toMatchObject({ revision: 2 })
+      const list = await client.callTool({
+        name: "periplus_list_journeys",
+        arguments: {},
+      })
+      const ids = (
+        list.structuredContent as { journeys: { id: string }[] }
+      ).journeys.map((j) => j.id)
+      expect(ids).toEqual(
+        expect.arrayContaining([owned.id, shared.id, journeyId])
+      )
+      expect(ids).not.toContain(hidden.id)
+      const denied = await client.callTool({
+        name: "periplus_batch_events",
+        arguments: {
+          journeyId: hidden.id,
+          expectedRevision: 1,
+          idempotencyKey: randomUUID(),
+          operations: [{ name: "journey.update", patch: { title: "Denied" } }],
+        },
+      })
+      expect(denied.structuredContent).toMatchObject({ code: "NOT_FOUND" })
+      expect((await sendPhoto(apiKey, hidden)).status).toBe(404)
+    } finally {
+      await client.close()
+    }
+  })
+
   it("batches plans through MCP with replay, recorded protection and revision undo", async () => {
     const target = await journey()
-    const access = await authorize(target)
-    const client = await connect(access.access_token)
+    const access = await authorize()
+    const client = await connect(access.apiKey)
     try {
       const args = {
         journeyId: target.id,
@@ -366,14 +498,14 @@ describe("external Agent authorization and editing", () => {
   }, 15000)
 
   it("writes grant usage once per five-minute period", async () => {
-    const access = await authorize(await journey())
+    const access = await authorize()
     const where = { id: access.identity.grant.id }
     const lastUsed = async () =>
       (await prisma.agentGrant.findUniqueOrThrow({ where })).lastUsedAt
     const first = await lastUsed()
     expect(first).toBeInstanceOf(Date)
     const request = new Request(agentResource, {
-      headers: { authorization: `Bearer ${access.access_token}` },
+      headers: { authorization: `Bearer ${access.apiKey}` },
     })
     await authenticateAgent(request)
     expect(await lastUsed()).toEqual(first)
@@ -381,12 +513,6 @@ describe("external Agent authorization and editing", () => {
     await prisma.agentGrant.update({ where, data: { lastUsedAt: old } })
     await authenticateAgent(request)
     expect((await lastUsed())!.getTime()).toBeGreaterThan(old.getTime())
-  })
-
-  it("advertises creation permission in protected resource discovery", async () => {
-    const metadata = await protectedResource().json()
-    expect(metadata.scopes_supported).toEqual(oauthScopes)
-    expect(metadata.scopes_supported).toContain("journey:create")
   })
 
   it("preserves unchanged historical captions through MCP membership writes while rejecting oversized edits", async () => {
@@ -418,9 +544,9 @@ describe("external Agent authorization and editing", () => {
       patch: [],
       inversePatch: [],
     })
-    const access = await authorize(snapshot),
-      client = await connect(access.access_token)
-    const added = await (await sendPhoto(access.access_token, snapshot)).json()
+    const access = await authorize(),
+      client = await connect(access.apiKey)
+    const added = await (await sendPhoto(access.apiKey, snapshot)).json()
     const args = {
       journeyId: snapshot.id,
       eventId: event.id,
@@ -506,161 +632,14 @@ describe("external Agent authorization and editing", () => {
     }
   }, 15000)
 
-  it("upgrades persisted resource scopes at the same origin without broadening existing clients or grants", async () => {
-    const oldClient = await auth.api.adminCreateOAuthClient({
-      headers: cookies(ownerCookie),
-      body: {
-        client_name: "Existing integration",
-        application_type: "native",
-        token_endpoint_auth_method: "none",
-        redirect_uris: ["http://localhost:49871/callback"],
-        grant_types: ["authorization_code", "refresh_token"],
-        scope: journeyScopes.join(" "),
-        resources: [agentResource],
-      },
-    })
-    const currentClientId = clientId
-    clientId = oldClient.client_id!
-    let oldAccess: Awaited<ReturnType<typeof authorize>>
-    try {
-      oldAccess = await authorize(await journey())
-    } finally {
-      clientId = currentClientId
-    }
-    const oldRegistration = await prisma.oauthClient.findUniqueOrThrow({
-      where: { clientId: oldClient.client_id! },
-    })
-    const oldGrant = await prisma.agentGrant.findUniqueOrThrow({
-      where: { id: oldAccess.identity.grant.id },
-    })
-    const oldConsents = await prisma.oauthConsent.findMany({
-      where: { clientId: oldClient.client_id! },
-    })
-    const otherResource = await prisma.oauthResource.create({
-      data: {
-        id: randomUUID(),
-        identifier: `${origin}/other-${randomUUID()}`,
-        name: "Other resource",
-        allowedScopes: ["other:read"],
-      },
-    })
-    const oldResource = await prisma.oauthResource.update({
-      where: { identifier: agentResource },
-      data: { allowedScopes: journeyScopes },
-    })
-    await betterAuth({
-      ...auth.options,
-      plugins: [oauthProvider(agentOAuthOptions)],
-    }).$context
-    expect(
-      await prisma.oauthResource.findUniqueOrThrow({
-        where: { identifier: agentResource },
-      })
-    ).toEqual({
-      ...oldResource,
-      allowedScopes: oauthScopes,
-      updatedAt: expect.any(Date),
-    })
-    expect(
-      await prisma.oauthResource.findUnique({ where: { id: otherResource.id } })
-    ).toEqual(otherResource)
-    expect(
-      await prisma.oauthClient.findUnique({
-        where: { clientId: oldClient.client_id! },
-      })
-    ).toEqual(oldRegistration)
-    expect(
-      await prisma.agentGrant.findUnique({ where: { id: oldGrant.id } })
-    ).toEqual(oldGrant)
-    expect(
-      await prisma.oauthConsent.findMany({
-        where: { clientId: oldClient.client_id! },
-      })
-    ).toEqual(oldConsents)
-    const oldIdentity = await authenticateAgent(
-      new Request(agentResource, {
-        headers: { authorization: `Bearer ${oldAccess.access_token}` },
-      })
-    )
-    expect(oldIdentity.grant.id).toBe(oldGrant.id)
-    expect(oldIdentity.grant.scopes).not.toContain("journey:create")
-
-    const flow = await begin(ownerCookie, ["journey:create", "offline_access"])
-    const consent = await authorizeCreation(
-      new Request(`${origin}/api/agent/authorize-creation`, {
-        method: "POST",
-        headers: {
-          ...Object.fromEntries(cookies(ownerCookie)),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ oauthQuery: flow.oauthQuery, accept: true }),
-      })
-    )
-    expect(consent.status).toBe(200)
-    const redirect = await consent.json()
-    const response = await tokens({
-      grant_type: "authorization_code",
-      code: new URL(redirect.url).searchParams.get("code")!,
-      code_verifier: flow.verifier,
-      redirect_uri: "http://localhost:49871/callback",
-    })
-    expect(response.status).toBe(200)
-    const access = await response.json()
-    expect(access.scope.split(" ")).toContain("journey:create")
-    const client = await connect(access.access_token)
-    try {
-      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(
-        ["periplus_create_journey"]
-      )
-      expect(
-        (
-          await client.callTool({
-            name: "periplus_create_journey",
-            arguments: {
-              title: "After upgrade",
-              idempotencyKey: randomUUID(),
-            },
-          })
-        ).isError
-      ).not.toBe(true)
-    } finally {
-      await client.close()
-    }
-  }, 15000)
-
-  it("authorizes an empty account without creating, then creates once and requires separate editing consent", async () => {
+  it("grants creation without writing content and keeps creation-only keys scoped", async () => {
     const empty = await account("Empty account")
-    const flow = await begin(empty.cookie, ["journey:create", "offline_access"])
-    const request = () =>
-      new Request(`${origin}/api/agent/authorize-creation`, {
-        method: "POST",
-        headers: {
-          ...Object.fromEntries(cookies(empty.cookie)),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ oauthQuery: flow.oauthQuery, accept: true }),
-      })
-    const consent = await authorizeCreation(request())
-    expect(consent.status).toBe(200)
+    const access = await authorize(empty.cookie, ["journey:create"])
+    const { identity } = access
     expect(
       await prisma.journey.count({ where: { ownerId: empty.context.userId } })
     ).toBe(0)
-    const redirect = await consent.json()
-    const response = await tokens({
-      grant_type: "authorization_code",
-      code: new URL(redirect.url).searchParams.get("code")!,
-      code_verifier: flow.verifier,
-      redirect_uri: "http://localhost:49871/callback",
-    })
-    expect(response.status).toBe(200)
-    const access = await response.json()
-    const identity = await authenticateAgent(
-      new Request(agentResource, {
-        headers: { authorization: `Bearer ${access.access_token}` },
-      })
-    )
-    expect(identity.grant.journeyId).toBeNull()
-    const client = await connect(access.access_token)
+    const client = await connect(access.apiKey)
     let createdId: string
     try {
       expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(
@@ -719,8 +698,8 @@ describe("external Agent authorization and editing", () => {
       await client.close()
     }
     const target = await getRecordingJourney(empty.context, createdId!)
-    const editing = await authorize(target, empty.cookie)
-    const editor = await connect(editing.access_token)
+    const editing = await authorize(empty.cookie)
+    const editor = await connect(editing.apiKey)
     try {
       await expect(
         editor.callTool({
@@ -748,30 +727,11 @@ describe("external Agent authorization and editing", () => {
     } finally {
       await editor.close()
     }
-    const listed = await listCreation(
-      new Request(`${origin}/api/agent/creation-grants`, {
-        headers: cookies(empty.cookie),
-      })
-    )
-    expect(
-      (await listed.json()).grants.map((grant: { id: string }) => grant.id)
-    ).toContain(identity.grant.id)
-    const revoked = await revokeCreation(
-      new Request(`${origin}/api/agent/creation-grants`, {
-        method: "DELETE",
-        headers: cookies(empty.cookie),
-        body: JSON.stringify({ grantId: identity.grant.id }),
-      })
-    )
+
+    const revoked = await revoke(management(empty.cookie, "DELETE"), {
+      params: Promise.resolve({ id: identity.grant.id }),
+    })
     expect(revoked.status).toBe(200)
-    expect(
-      (
-        await tokens({
-          grant_type: "refresh_token",
-          refresh_token: access.refresh_token,
-        })
-      ).status
-    ).not.toBe(200)
     await expect(
       createRecordingJourney(identity.context, { idempotencyKey: randomUUID() })
     ).rejects.toThrow("no longer active")
@@ -790,16 +750,16 @@ describe("external Agent authorization and editing", () => {
         },
       })
     ).journey
-    const access = await authorize(target),
-      client = await connect(access.access_token)
-    const uploaded = await (await sendPhoto(access.access_token, target)).json()
+    const access = await authorize(),
+      client = await connect(access.apiKey)
+    const uploaded = await (await sendPhoto(access.apiKey, target)).json()
     const photoArgs = { journeyId: target.id, assetId: uploaded.assetId }
     const request = () =>
       download(
         new Request(
           `${origin}/api/agent/v1/journeys/${target.id}/photos/${uploaded.assetId}`,
           {
-            headers: { authorization: `Bearer ${access.access_token}` },
+            headers: { authorization: `Bearer ${access.apiKey}` },
           }
         ),
         { params: Promise.resolve(photoArgs) }
@@ -915,8 +875,8 @@ describe("external Agent authorization and editing", () => {
       await prisma.journeyMember.create({
         data: { journeyId: target.id, userId: member.userId },
       })
-      const memberAccess = await authorize(target, memberCookie)
-      const memberClient = await connect(memberAccess.access_token)
+      const memberAccess = await authorize(memberCookie)
+      const memberClient = await connect(memberAccess.apiKey)
       try {
         expect(
           (
@@ -971,8 +931,8 @@ describe("external Agent authorization and editing", () => {
         event: { receipts: [] },
       })
       expect((await request()).status).toBe(404)
-      const unrelated = await authorize(await journey())
-      const outsider = await connect(unrelated.access_token)
+      const unrelated = await authorize()
+      const outsider = await connect(unrelated.apiKey)
       try {
         expect(
           (
@@ -990,32 +950,10 @@ describe("external Agent authorization and editing", () => {
     }
   }, 15000)
 
-  it("pins each code and refresh token to its own Journey grant", async () => {
-    const left = await journey(),
-      right = await journey()
-    const a = await authorize(left),
-      b = await authorize(right)
-    expect(a.identity.grant.journeyId).toBe(left.id)
-    expect(b.identity.grant.journeyId).toBe(right.id)
-    const refreshed = await tokens({
-      grant_type: "refresh_token",
-      refresh_token: a.refresh_token!,
-    })
-    expect(refreshed.status).toBe(200)
-    const body = await refreshed.json()
-    const identity = await authenticateAgent(
-      new Request(agentResource, {
-        headers: { authorization: `Bearer ${body.access_token}` },
-      })
-    )
-    expect(identity.grant.id).toBe(a.identity.grant.id)
-    expect(identity.grant.journeyId).toBe(left.id)
-  })
-
   it("runs Pi batches through authenticated HTTP MCP and exposes shared read-only travel tools", async () => {
     const target = await journey(),
-      access = await authorize(target)
-    const client = await connect(access.access_token)
+      access = await authorize()
+    const client = await connect(access.apiKey)
     const outputs = [
       { status: "not_found" as const, places: [] },
       {
@@ -1115,7 +1053,7 @@ describe("external Agent authorization and editing", () => {
             transport: {
               mode: "http_mcp",
               url: agentResource,
-              token: access.access_token,
+              token: access.apiKey,
             },
           },
           scripted(
@@ -1147,8 +1085,8 @@ describe("external Agent authorization and editing", () => {
 
   it("creates all four categories through MCP and preserves revision and replay semantics", async () => {
     const target = await journey(),
-      access = await authorize(target),
-      client = await connect(access.access_token)
+      access = await authorize(),
+      client = await connect(access.apiKey)
     try {
       const tools = await client.listTools()
       expect(tools.tools).toHaveLength(24)
@@ -1227,8 +1165,8 @@ describe("external Agent authorization and editing", () => {
 
   it("hides write tools for a read-only token and challenges cached write calls", async () => {
     const target = await journey(),
-      access = await authorize(target, ownerCookie, ["journey:read"]),
-      client = await connect(access.access_token)
+      access = await authorize(ownerCookie, ["journey:read"]),
+      client = await connect(access.apiKey)
     try {
       const tools = await client.listTools()
       expect(tools.tools.map((tool) => tool.name)).toEqual([
@@ -1312,11 +1250,11 @@ describe("external Agent authorization and editing", () => {
     } finally {
       await client.close()
     }
-    const response = await sendPhoto(access.access_token, target)
+    const response = await sendPhoto(access.apiKey, target)
     expect(response.status).toBe(403)
   })
 
-  it("restricts members to existing content permissions and the authorized Journey", async () => {
+  it("restricts members to existing content permissions and shared Journeys", async () => {
     let target = await journey()
     target = (
       await mutateRecordingJourney(owner, target.id, {
@@ -1332,8 +1270,8 @@ describe("external Agent authorization and editing", () => {
     await prisma.journeyMember.create({
       data: { userId: member.userId, journeyId: target.id },
     })
-    const access = await authorize(target, memberCookie),
-      client = await connect(access.access_token)
+    const access = await authorize(memberCookie),
+      client = await connect(access.apiKey)
     try {
       const denied = await client.callTool({
         name: "periplus_update_event",
@@ -1370,12 +1308,12 @@ describe("external Agent authorization and editing", () => {
         },
       })
     ).journey
-    const access = await authorize(target),
+    const access = await authorize(),
       uploadId = randomUUID()
-    const first = await sendPhoto(access.access_token, target, uploadId)
+    const first = await sendPhoto(access.apiKey, target, uploadId)
     expect(first.status).toBe(201)
     const image = await first.json()
-    const replay = await sendPhoto(access.access_token, target, uploadId)
+    const replay = await sendPhoto(access.apiKey, target, uploadId)
     expect(replay.status).toBe(200)
     expect(await replay.json()).toMatchObject({
       assetId: image.assetId,
@@ -1384,15 +1322,15 @@ describe("external Agent authorization and editing", () => {
     expect(
       (
         await sendPhoto(
-          access.access_token,
+          access.apiKey,
           target,
           uploadId,
           Buffer.from("different")
         )
       ).status
     ).toBe(409)
-    const otherAccess = await authorize(target)
-    const client = await connect(otherAccess.access_token)
+    const otherAccess = await authorize()
+    const client = await connect(otherAccess.apiKey)
     try {
       const args = {
         journeyId: target.id,
@@ -1410,7 +1348,7 @@ describe("external Agent authorization and editing", () => {
     } finally {
       await client.close()
     }
-    const allowed = await connect(access.access_token)
+    const allowed = await connect(access.apiKey)
     try {
       const result = await allowed.callTool({
         name: "periplus_set_event_photos",
@@ -1434,82 +1372,129 @@ describe("external Agent authorization and editing", () => {
     }
   })
 
-  it("enforces expiry, membership removal and account suspension on tokens and refresh", async () => {
-    for (const reason of ["expired", "removed", "banned"]) {
-      const target = await journey()
-      await prisma.journeyMember.create({
-        data: { journeyId: target.id, userId: member.userId },
-      })
-      const access = await authorize(target, memberCookie)
-      if (reason === "expired")
-        await prisma.agentGrant.update({
-          where: { id: access.identity.grant.id },
-          data: { expiresAt: new Date(0) },
-        })
-      if (reason === "removed")
-        await prisma.journeyMember.delete({
-          where: {
-            journeyId_userId: { journeyId: target.id, userId: member.userId },
-          },
-        })
-      if (reason === "banned")
-        await prisma.user.update({
-          where: { id: member.userId },
-          data: { banned: true },
-        })
-      try {
-        await expect(
-          authenticateAgent(
-            new Request(agentResource, {
-              headers: { authorization: `Bearer ${access.access_token}` },
-            })
-          )
-        ).rejects.toThrow()
-        expect(
-          (
-            await tokens({
-              grant_type: "refresh_token",
-              refresh_token: access.refresh_token!,
-            })
-          ).status
-        ).not.toBe(200)
-        expect((await sendPhoto(access.access_token, target)).status).toBe(401)
-      } finally {
-        if (reason === "banned")
-          await prisma.user.update({
-            where: { id: member.userId },
-            data: { banned: false },
-          })
+  it("rechecks membership at commit when it changes during a multipart upload", async () => {
+    const target = await journey()
+    const { apiKey, key } = await authorize(memberCookie)
+    await prisma.journeyMember.create({
+      data: { journeyId: target.id, userId: member.userId },
+    })
+    const request = new Request(
+      origin + "/api/agent/v1/journeys/" + target.id + "/photos",
+      {
+        method: "POST",
+        headers: { authorization: "Bearer " + apiKey },
       }
+    )
+    vi.spyOn(request, "formData").mockImplementation(async () => {
+      await prisma.journeyMember.delete({
+        where: {
+          journeyId_userId: { journeyId: target.id, userId: member.userId },
+        },
+      })
+      const form = new FormData()
+      form.set(
+        "file",
+        new File([new Uint8Array(png)], "image.png", { type: "image/png" })
+      )
+      form.set("uploadId", randomUUID())
+      return form
+    })
+    const response = await upload(request, {
+      params: Promise.resolve({ journeyId: target.id }),
+    })
+    expect(response.status).toBe(404)
+    expect(await prisma.asset.count({ where: { agentGrantId: key.id } })).toBe(
+      0
+    )
+  })
+
+  it("removes access to a shared journey without invalidating the account key", async () => {
+    const target = await journey()
+    await prisma.journeyMember.create({
+      data: { journeyId: target.id, userId: member.userId },
+    })
+    const { apiKey } = await authorize(memberCookie)
+    expect((await sendPhoto(apiKey, target)).status).toBe(201)
+    await prisma.journeyMember.delete({
+      where: {
+        journeyId_userId: { journeyId: target.id, userId: member.userId },
+      },
+    })
+    expect((await whoami(bearer(apiKey))).status).toBe(200)
+    expect((await sendPhoto(apiKey, target)).status).toBe(404)
+    const client = await connect(apiKey)
+    try {
+      const result = await client.callTool({
+        name: "periplus_get_journey",
+        arguments: { journeyId: target.id },
+      })
+      expect(result.structuredContent).toMatchObject({ code: "NOT_FOUND" })
+    } finally {
+      await client.close()
     }
   })
 
-  it("requires real bearer credentials, audience and the application Origin", async () => {
+  it("enforces expiry and account suspension on reads and in-flight writes", async () => {
+    const { apiKey, identity, key } = await authorize(memberCookie)
+    const target = await journey(member)
+    await prisma.user.update({
+      where: { id: member.userId },
+      data: { banned: true },
+    })
+    try {
+      const response = await whoami(bearer(apiKey))
+      expect(response.status).toBe(403)
+      expect(await response.json()).toMatchObject({
+        code: "AGENT_KEY_FORBIDDEN",
+      })
+      await expect(
+        mutateRecordingJourney(identity.context, target.id, {
+          expectedRevision: 1,
+          idempotencyKey: randomUUID(),
+          command: { name: "journey.update", patch: { title: "Denied" } },
+        })
+      ).rejects.toMatchObject({ code: "AGENT_KEY_FORBIDDEN" })
+    } finally {
+      await prisma.user.update({
+        where: { id: member.userId },
+        data: { banned: false },
+      })
+    }
+    await prisma.agentGrant.update({
+      where: { id: key.id },
+      data: { expiresAt: new Date(0) },
+    })
+    const response = await whoami(bearer(apiKey))
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: "AGENT_KEY_EXPIRED" })
+    expect(
+      (
+        await rotate(management(memberCookie, "POST"), {
+          params: Promise.resolve({ id: key.id }),
+        })
+      ).status
+    ).toBe(404)
+  })
+
+  it("requires real bearer credentials and the application Origin", async () => {
     const anonymous = await mcp(new Request(agentResource, { method: "POST" }))
     expect(anonymous.status).toBe(401)
-    expect(anonymous.headers.get("www-authenticate")).toContain(
-      "oauth-protected-resource/api/mcp"
-    )
+    expect(anonymous.headers.get("www-authenticate")).toBe("Bearer")
+    expect(await anonymous.json()).toMatchObject({ code: "AGENT_KEY_MISSING" })
     const target = await journey(),
-      access = await authorize(target)
+      access = await authorize()
     const foreignOrigin = await mcp(
       new Request(agentResource, {
         method: "POST",
         headers: {
-          authorization: `Bearer ${access.access_token}`,
+          authorization: `Bearer ${access.apiKey}`,
           origin: "https://elsewhere.example",
         },
       })
     )
     expect(foreignOrigin.status).toBe(403)
-    const invalidAudience = await tokens({
-      grant_type: "refresh_token",
-      refresh_token: access.refresh_token!,
-      resource: "https://elsewhere.example/api/mcp",
-    })
-    expect(invalidAudience.status).not.toBe(200)
     const badFormat = await sendPhoto(
-      access.access_token,
+      access.apiKey,
       target,
       randomUUID(),
       png,
@@ -1518,55 +1503,31 @@ describe("external Agent authorization and editing", () => {
     expect(badFormat.status).toBe(415)
   })
 
-  it("checks grant revocation inside the business write transaction and during refresh", async () => {
-    const target = await journey(),
-      access = await authorize(target)
-    await prisma.agentGrant.update({
-      where: { id: access.identity.grant.id },
-      data: { revokedAt: new Date() },
-    })
-    await expect(
-      mutateRecordingJourney(access.identity.context, target.id, {
-        expectedRevision: target.revision,
-        idempotencyKey: randomUUID(),
-        command: { name: "journey.update", patch: { title: "Late write" } },
+  it("rejects a write queued behind revocation under the same grant lock", async () => {
+    const target = await journey()
+    const access = await authorize()
+    let pending: Promise<unknown>
+    await prisma.$transaction(async (tx) => {
+      await tx.agentGrant.update({
+        where: { id: access.key.id },
+        data: { revokedAt: new Date() },
       })
-    ).rejects.toThrow("no longer active")
-    expect((await getRecordingJourney(owner, target.id)).revision).toBe(
-      target.revision
-    )
-    const refresh = await tokens({
-      grant_type: "refresh_token",
-      refresh_token: access.refresh_token!,
-    })
-    expect(refresh.status).not.toBe(200)
-    expect((await sendPhoto(access.access_token, target)).status).toBe(401)
-  })
-
-  it("rejects a changed selection for the same authorization flow", async () => {
-    const left = await journey(),
-      right = await journey(),
-      flow = await begin(ownerCookie)
-    const request = (journeyId: string) =>
-      new Request(`${origin}/api/agent/authorize`, {
-        method: "POST",
-        headers: {
-          ...Object.fromEntries(cookies(ownerCookie)),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          oauthQuery: flow.oauthQuery,
-          accept: true,
-          journeyId,
-          scopes: ["journey:read"],
-        }),
+      pending = expect(
+        mutateRecordingJourney(access.identity.context, target.id, {
+          expectedRevision: 1,
+          idempotencyKey: randomUUID(),
+          command: { name: "journey.update", patch: { title: "Late write" } },
+        })
+      ).rejects.toMatchObject({ code: "AGENT_KEY_REVOKED" })
+      await vi.waitFor(async () => {
+        const [{ blocked }] = await tx.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS(SELECT FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid))) AS blocked`
+        expect(blocked).toBe(true)
       })
-    await authorizeAgent(request(left.id))
-    await expect(authorizeAgent(request(right.id))).rejects.toThrow("已处理")
-    const grant = await prisma.agentGrant.findUnique({
-      where: { authorizationKey: authorizationKey(owner.userId, flow.query) },
     })
-    expect(grant?.journeyId).toBe(left.id)
+    await pending!
+    expect((await getRecordingJourney(owner, target.id)).revision).toBe(1)
+    expect((await sendPhoto(access.apiKey, target)).status).toBe(401)
   })
 
   it("rejects cross-Journey transit endpoints through the shared service", async () => {
