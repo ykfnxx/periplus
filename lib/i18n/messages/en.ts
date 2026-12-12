@@ -171,9 +171,9 @@ export const en = {
   writeTogether: "Write together",
   collaborationDescription:
     "Invite friends with a link valid for seven days. Everyone can add photos, notes and expenses under their own name. Private libraries stay private.",
-  lin: "Lin",
+  lin: "L",
   ownerEditAllEntries: "Owner · Edit all entries",
-  zhou: "Zhou",
+  zhou: "Z",
   contributorEditOwnEntries: "Contributor · Edit own entries",
   chooseWhatAiCanDo: "Choose what AI can do",
   agentDescription:

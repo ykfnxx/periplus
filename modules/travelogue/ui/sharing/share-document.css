@@ -366,6 +366,20 @@
 .share-footer p {
   margin-top: 7px;
 }
+.share-footer .btn-link {
+  align-self: flex-start;
+  padding: 2px 8px;
+  margin-inline: -8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-journal-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.share-footer .btn-link:hover {
+  background: var(--color-ink-5);
+}
 .share-empty {
   max-width: 600px;
   margin: 8vh auto;
@@ -517,7 +531,7 @@
     font-size: 11px;
     padding-top: 20px;
   }
-  .share-footer > div + div {
+  .share-footer > * + * {
     margin-top: 12px;
   }
 }
