@@ -193,7 +193,7 @@ export const zh = {
   shareAutoLang: "免登录 · 中 / EN 自适应",
   scanAReceipt: "票据拍下即归账",
   scanDescription:
-    "本地 OCR 提取金额、币种与商户，核对后直接挂入当前记录，小票原图随记留存。",
+    "OCR 提取金额、币种与商户，核对后直接挂入当前记录，小票原图随记留存。",
   longjingTeaHouse: "龙井山房茶舍",
   springLongjingTea: "明前龙井（壶）",
   bambooNoodles: "手剥春笋面",
@@ -254,7 +254,7 @@ export const zh = {
   visit: "游览",
   express: "高铁",
   hangzhouEast: "杭州东",
-  demoDuration: "41 分钟",
+  demoDuration: "32 分钟",
   tonglu: "桐庐",
   celadonCup: "青瓷茶盏",
   teaEntry: "靠窗听山涧雨声，点了明前龙井与竹笋面。",

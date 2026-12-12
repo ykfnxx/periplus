@@ -69,7 +69,7 @@ export default function JourneyShowcase() {
                 </div>
                 <div className="p-transit-route">
                   <div className="p-transit-end">
-                    <span className="p-transit-time tabular">10:12</span>
+                    <span className="p-transit-time tabular">10:34</span>
                     <span className="p-transit-place">{t("hangzhouEast")}</span>
                   </div>
                   <div className="p-transit-axis tabular">
@@ -81,7 +81,7 @@ export default function JourneyShowcase() {
                     </div>
                   </div>
                   <div className="p-transit-end is-right">
-                    <span className="p-transit-time tabular">10:53</span>
+                    <span className="p-transit-time tabular">11:06</span>
                     <span className="p-transit-place">{t("tonglu")}</span>
                   </div>
                 </div>

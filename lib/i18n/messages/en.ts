@@ -200,7 +200,7 @@ export const en = {
   shareAutoLang: "No sign-in · Auto ZH / EN",
   scanAReceipt: "Scan a receipt",
   scanDescription:
-    "Local OCR reads the amount, currency and merchant. Check the details, then attach them and the original receipt to your entry.",
+    "OCR reads the amount, currency and merchant. Check the details, then attach them and the original receipt to your entry.",
   longjingTeaHouse: "Longjing Tea House",
   springLongjingTea: "Spring Longjing tea",
   bambooNoodles: "Bamboo noodles",
@@ -265,7 +265,7 @@ export const en = {
   visit: "Visit",
   express: "Express",
   hangzhouEast: "Hangzhou East",
-  demoDuration: "41m",
+  demoDuration: "32m",
   tonglu: "Tonglu",
   celadonCup: "Celadon cup",
   teaEntry: "Rain fell over the stream as I ordered tea and noodles.",

@@ -62,7 +62,7 @@ export default function PlanningShowcase() {
                       <path d="M4 11h16" />
                       <path d="M12 3v8" />
                     </svg>
-                    <span className="tabular">G7302</span>
+                    <span className="tabular">G7313</span>
                   </span>
                   <span className="plan-meta tabular">
                     {t("planTrainMeta")}
@@ -70,7 +70,7 @@ export default function PlanningShowcase() {
                 </div>
                 <div className="p-transit-route">
                   <div className="p-transit-end">
-                    <span className="p-transit-time tabular">10:12</span>
+                    <span className="p-transit-time tabular">10:34</span>
                     <span className="p-transit-place">{t("hangzhouEast")}</span>
                   </div>
                   <div className="p-transit-axis tabular">
@@ -82,7 +82,7 @@ export default function PlanningShowcase() {
                     </div>
                   </div>
                   <div className="p-transit-end is-right">
-                    <span className="p-transit-time tabular">10:53</span>
+                    <span className="p-transit-time tabular">11:06</span>
                     <span className="p-transit-place">{t("tonglu")}</span>
                   </div>
                 </div>
