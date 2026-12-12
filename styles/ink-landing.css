@@ -79,26 +79,6 @@
     border-radius: 8px;
   }
 
-  .btn-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-journal-ink);
-    font-size: 14px;
-    font-weight: 500;
-    transition:
-      color 150ms ease,
-      background-color 150ms ease;
-  }
-
-  .btn-link:hover {
-    background: var(--color-ink-5);
-  }
-
   .btn-inline-link {
     display: inline;
     padding: 2px 4px;
