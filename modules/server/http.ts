@@ -81,7 +81,7 @@ export function mapServerError(error: unknown): Response | null {
     )
   if (error instanceof JourneyRevisionConflictError)
     return NextResponse.json(
-      { error: error.message, code: "REVISION_CONFLICT" },
+      { error: error.message, code: error.code },
       { status: 409 }
     )
   if (
@@ -89,7 +89,13 @@ export function mapServerError(error: unknown): Response | null {
     error instanceof AssetUploadConflictError
   )
     return NextResponse.json(
-      { error: error.message, code: "IDEMPOTENCY_CONFLICT" },
+      {
+        error: error.message,
+        code:
+          error instanceof JourneyIdempotencyConflictError
+            ? error.code
+            : "IDEMPOTENCY_CONFLICT",
+      },
       { status: 409 }
     )
   if (error instanceof AssetInUseError)
@@ -116,7 +122,10 @@ export function mapServerError(error: unknown): Response | null {
   }
   if (error instanceof JourneyInputError || error instanceof AssetInputError) {
     return NextResponse.json(
-      { error: (error as Error).message, code: "INVALID_INPUT" },
+      {
+        error: error.message,
+        code: error instanceof JourneyInputError ? error.code : "INVALID_INPUT",
+      },
       { status: 400 }
     )
   }

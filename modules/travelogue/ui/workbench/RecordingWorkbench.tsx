@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react"
 import dynamic from "next/dynamic"
@@ -86,6 +87,8 @@ export default function RecordingEditor({
   hasActiveUploads?: boolean
   hasPendingUploadsForEvent?: (eventId: string) => boolean
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const { journey, weather, loading, error, conflict, saving } = snapshot
   const { desktop, height, width } = useRecordingViewport()
   const [sheetObscuringTop, setSheetObscuringTop] = useState(false)
@@ -151,14 +154,14 @@ export default function RecordingEditor({
       className="planning-tabs"
       data-planning={model.planning}
       role="group"
-      aria-label="工作台模式"
+      aria-label={t("workspaceMode")}
     >
       <button
         type="button"
         aria-pressed={!model.planning}
         onClick={() => setMode(false)}
       >
-        行程
+        {t("trip")}{" "}
         {model.planning && !!planningDisplay?.added && (
           <small>+{planningDisplay.added}</small>
         )}
@@ -169,7 +172,7 @@ export default function RecordingEditor({
         aria-pressed={model.planning}
         onClick={() => setMode(true)}
       >
-        规划
+        {t("plan")}
       </button>
     </div>
   )
@@ -205,7 +208,7 @@ export default function RecordingEditor({
         <div
           className="gap-3 px-2 py-1 text-xs flex items-center text-journal-muted"
           role="group"
-          aria-label="规划图层"
+          aria-label={t("planLayer")}
         >
           <button
             type="button"
@@ -213,7 +216,7 @@ export default function RecordingEditor({
             aria-pressed={!comparison.current}
             onClick={() => void comparison.select(false)}
           >
-            实际行程
+            {t("actualTrip")}
           </button>
           <button
             type="button"
@@ -221,13 +224,17 @@ export default function RecordingEditor({
             aria-pressed={!!comparison.current}
             onClick={() => void comparison.select(true)}
           >
-            规划对照
+            {t("comparePlans")}
           </button>
           {comparison.current?.error ? (
-            <span role="alert">{comparison.current.error}</span>
+            <span role="alert">
+              {localizeMessage(comparison.current.error)}
+            </span>
           ) : (
             comparison.current &&
-            !comparison.current.snapshot && <span role="status">正在读取…</span>
+            !comparison.current.snapshot && (
+              <span role="status">{t("loading")}</span>
+            )
           )}
         </div>
       )}
@@ -238,7 +245,7 @@ export default function RecordingEditor({
     <div className="planning-folded">
       <button
         type="button"
-        aria-label="展开面板"
+        aria-label={t("expandPanel")}
         onClick={() => ui.setState({ collapsed: false, sheetRatio: 0.55 })}
       >
         <PanelLeftOpen size={16} />
@@ -246,7 +253,7 @@ export default function RecordingEditor({
       </button>
       <button
         type="button"
-        aria-label="打开路线规划"
+        aria-label={t("openPlanner")}
         data-pending={Boolean(
           planningDisplay?.pending || planningDisplay?.busy
         )}
@@ -332,7 +339,7 @@ export default function RecordingEditor({
       />
 
       <div>
-        {developerMode && <p className="sr-only">共用调试数据</p>}
+        {developerMode && <p className="sr-only">{t("sharedTestData")}</p>}
         <WorkbenchViewSwitch
           hidden={hideViewSwitch}
           timeline={model.timeline}
@@ -345,7 +352,10 @@ export default function RecordingEditor({
           allowPlanning &&
           journey &&
           panels.Planning && (
-            <aside className="planning-timeline" aria-label="时间轴规划">
+            <aside
+              className="planning-timeline"
+              aria-label={t("timelinePlanning")}
+            >
               <panels.Planning
                 journey={journey}
                 onClose={() => setMode(false)}

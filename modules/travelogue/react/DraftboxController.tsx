@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import { recordingApi } from "../adapters/recording-api-client"
 
 import { useEffect, useState } from "react"
@@ -18,6 +20,8 @@ import {
 } from "../application/draft-library"
 import DraftboxView from "../ui/drafts/Draftbox"
 export default function Draftbox() {
+  const { t, path, locale, localizeMessage } = useI18n()
+
   const [library] = useState(() =>
     createDraftLibrary(draftStorage, recordingApi)
   )
@@ -30,7 +34,7 @@ export default function Draftbox() {
   useEffect(() => {
     let disposed = false
     async function load() {
-      const result = await library.load()
+      const result = await library.load(locale)
       const items = result.drafts
       if (!disposed) {
         setContext(result.context)
@@ -54,12 +58,13 @@ export default function Draftbox() {
         if (!disposed) setOfflineReady(ready)
       })
       .catch((cause) => {
-        if (!disposed) setError(`离线资源准备失败：${draftError(cause)}`)
+        if (!disposed)
+          setError(t("offlineSetupFailed", localizeMessage(draftError(cause))))
       })
     return () => {
       disposed = true
     }
-  }, [library])
+  }, [library, t, locale, localizeMessage])
   async function refresh() {
     setSelected(null)
     setDrafts(await library.list(context!.userId))
@@ -94,7 +99,7 @@ export default function Draftbox() {
               void refresh().catch((cause) => setError(draftError(cause)))
             }}
             onSaved={(journeyId, eventId) =>
-              window.location.assign(journeyHref(journeyId, { eventId }))
+              window.location.assign(path(journeyHref(journeyId, { eventId })))
             }
           />
         )

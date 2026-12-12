@@ -5,12 +5,21 @@ import { motion } from "motion/react"
 import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
 import { INK_EASE, INK_SEGMENT_DURATION_SEC } from "./motion"
 
-const segmenter =
+import { useI18n } from "@/lib/i18n/react"
+import type { Locale } from "@/lib/i18n/locale"
+const segmenters =
   typeof Intl !== "undefined" && "Segmenter" in Intl
-    ? new Intl.Segmenter("zh-CN", { granularity: "word" })
+    ? {
+        "zh-CN": new Intl.Segmenter("zh-CN", { granularity: "word" }),
+        en: new Intl.Segmenter("en", { granularity: "word" }),
+      }
     : null
 
-export function segmentInkText(text: string): string[] {
+export function segmentInkText(
+  text: string,
+  locale: Locale = "zh-CN"
+): string[] {
+  const segmenter = segmenters?.[locale]
   if (!text) return []
   if (!segmenter) return Array.from(text)
   const segments: string[] = []
@@ -33,6 +42,7 @@ export default function InkSettleText({
   streaming?: boolean
   className?: string
 }) {
+  const { locale } = useI18n()
   const reducedMotion = usePrefersReducedMotion()
   const [bufferedText, setBufferedText] = useState(text)
   const frameRef = useRef<number | null>(null)
@@ -69,8 +79,9 @@ export default function InkSettleText({
       : text
 
   const segments = useMemo(
-    () => (streaming && !reducedMotion ? segmentInkText(activeText) : []),
-    [streaming, reducedMotion, activeText]
+    () =>
+      streaming && !reducedMotion ? segmentInkText(activeText, locale) : [],
+    [streaming, reducedMotion, activeText, locale]
   )
 
   if (!streaming || reducedMotion) {

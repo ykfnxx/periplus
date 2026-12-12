@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import type { JourneyEvent } from "@/modules/domain/contracts"
 import { Button } from "@/components/kumo/components/button/button"
@@ -14,6 +15,8 @@ export default function EventCover({
   onOpen: (index: number) => void
   showCount?: boolean
 }) {
+  const { t } = useI18n()
+
   const coverIndex = Math.max(
     0,
     event.photos.findIndex((photo) => photo.isCover)
@@ -24,7 +27,7 @@ export default function EventCover({
     <div className="journal-card-cover" data-photo-strip="">
       <Button
         variant="ghost"
-        aria-label={`查看${title}的照片 ${coverIndex + 1}`}
+        aria-label={t("viewPhotoOf", title, coverIndex + 1)}
         className="h-full! w-full! rounded-none! p-0!"
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => {

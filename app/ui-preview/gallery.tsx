@@ -3,6 +3,7 @@ import "@/styles/app.css"
 import "@/styles/moments-composer.css"
 import "@/styles/moments-wheel.css"
 import "@/styles/moments-map.css"
+import { LocaleProvider } from "@/lib/i18n/react"
 import { useState } from "react"
 import RecordingWorkbench from "@/modules/travelogue/ui/workbench/RecordingWorkbench.preview"
 import EventEditor from "@/modules/travelogue/ui/events/EventEditor.preview"
@@ -34,6 +35,7 @@ const scenes = {
 export default function PreviewGallery() {
   const [scene, setScene] = useState<keyof typeof scenes>("事件编辑")
   const [variant, setVariant] = useState<PreviewVariant>("ready")
+  const [english, setEnglish] = useState(false)
   const Scene = scenes[scene]
   return (
     <>
@@ -63,8 +65,13 @@ export default function PreviewGallery() {
             )
           )}
         </select>
+        <button onClick={() => setEnglish(!english)}>
+          {english ? "中文" : "EN"}
+        </button>
       </nav>
-      <Scene key={`${scene}:${variant}`} variant={variant} />
+      <LocaleProvider locale={english ? "en" : "zh-CN"}>
+        <Scene key={`${scene}:${variant}:${english}`} variant={variant} />
+      </LocaleProvider>
     </>
   )
 }

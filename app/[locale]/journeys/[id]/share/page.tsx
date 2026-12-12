@@ -1,3 +1,6 @@
+import { pageLocale } from "@/lib/i18n/server"
+import { translations } from "@/lib/i18n/translate"
+import { pagePath } from "@/lib/i18n/server"
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 import {
@@ -11,9 +14,11 @@ import {
 } from "@/modules/data/sharing/share-service"
 import ShareManager from "@/modules/travelogue/react/ShareController"
 export const dynamic = "force-dynamic"
-export const metadata: Metadata = {
-  title: "分享旅程 · Periplus",
-  robots: { index: false, follow: false },
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: translations[await pageLocale()].t("shareMeta"),
+    robots: { index: false, follow: false },
+  }
 }
 export default async function SharePage({
   params,
@@ -23,7 +28,7 @@ export default async function SharePage({
   searchParams: Promise<{ event?: string }>
 }) {
   const user = await getCurrentUser()
-  if (!user) redirect("/")
+  if (!user) redirect(await pagePath("/"))
   const { id } = await params
   let initial
   try {
@@ -39,7 +44,9 @@ export default async function SharePage({
     throw error
   }
   const { event } = await searchParams
-  const returnHref = `/journeys/${encodeURIComponent(id)}${event ? `?event=${encodeURIComponent(event)}` : ""}`
+  const returnHref = await pagePath(
+    `/journeys/${encodeURIComponent(id)}${event ? `?event=${encodeURIComponent(event)}` : ""}`
+  )
   return (
     <ShareManager
       key={`${user.userId}:${id}`}

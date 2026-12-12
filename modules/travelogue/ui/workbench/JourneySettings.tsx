@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useState, type ReactNode } from "react"
 import { ArrowLeft } from "lucide-react"
@@ -23,6 +24,8 @@ export default function JourneySettings({
   revisionNotice: ReactNode
   onClose: () => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const initial = {
     title: journey.title,
     description: journey.description,
@@ -49,7 +52,7 @@ export default function JourneySettings({
       await onSave(draft, cleanupRevision)
       setSaved(true)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "保存失败")
+      setError(cause instanceof Error ? cause.message : t("saveFailed"))
     } finally {
       setSaving(false)
     }
@@ -60,7 +63,7 @@ export default function JourneySettings({
     if (
       !saved &&
       JSON.stringify(draft) !== JSON.stringify(initial) &&
-      !(await ask("旅程信息尚未保存，放弃修改？"))
+      !(await ask(t("discardUnsavedJourneyDetails")))
     )
       return
     onClose()
@@ -70,7 +73,7 @@ export default function JourneySettings({
     <>
       <section
         className="journal-subpage"
-        aria-label="旅程信息"
+        aria-label={t("journeyDetails")}
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.defaultPrevented) {
             event.stopPropagation()
@@ -83,14 +86,14 @@ export default function JourneySettings({
             <Button
               variant="ghost"
               shape="square"
-              aria-label="返回"
+              aria-label={t("back")}
               disabled={saving}
               onClick={() => void attemptClose()}
             >
               <ArrowLeft size={16} />
             </Button>
             <h2 className="truncate font-editorial text-lg font-bold">
-              旅程信息
+              {t("journeyDetails")}
             </h2>
           </div>
         </header>
@@ -113,7 +116,7 @@ export default function JourneySettings({
             }}
           >
             <Input
-              label="名称"
+              label={t("name")}
               required
               maxLength={200}
               value={draft.title}
@@ -123,7 +126,7 @@ export default function JourneySettings({
               }}
             />
             <InputArea
-              label="简介"
+              label={t("description")}
               rows={3}
               maxLength={10000}
               value={draft.description}
@@ -133,12 +136,12 @@ export default function JourneySettings({
               }}
             />
             <Select
-              label="旅行状态"
+              label={t("status")}
               value={draft.status}
               items={[
-                { value: "DRAFT", label: "尚未出发" },
-                { value: "ACTIVE", label: "旅途中" },
-                { value: "COMPLETED", label: "旅行已结束" },
+                { value: "DRAFT", label: t("upcoming") },
+                { value: "ACTIVE", label: t("inProgress") },
+                { value: "COMPLETED", label: t("finished") },
               ]}
               onValueChange={(value) => {
                 setSaved(false)
@@ -149,38 +152,41 @@ export default function JourneySettings({
             {revisionNotice}
             {error && (
               <p role="alert" className="text-sm text-coral">
-                {error}
+                {localizeMessage(error)}
               </p>
             )}
             {saved && (
               <p role="status" className="text-sm text-olive">
-                已保存
+                {t("saved")}
               </p>
             )}
             <div className="flex justify-end pt-1">
               <Button variant="primary" type="submit" loading={saving}>
-                保存信息
+                {t("saveDetails")}
               </Button>
             </div>
           </form>
         </div>
       </section>
       {finishing && (
-        <Modal title="结束这段行程？" onClose={() => setFinishing(null)}>
+        <Modal
+          title={t("finishThisJourney")}
+          onClose={() => setFinishing(null)}
+        >
           {() => (
             <>
               <p className="mb-4 text-sm text-journal-muted">
-                还有 {finishing.count} 段计划尚未成行。
+                {t("remainingStops", finishing.count)}
               </p>
               <div className="gap-2 flex justify-end">
                 <Button variant="secondary" onClick={() => void save()}>
-                  保留计划并结束
+                  {t("keepPlansAndFinish")}
                 </Button>
                 <Button
                   variant="primary"
                   onClick={() => void save(finishing.revision)}
                 >
-                  清理计划并结束
+                  {t("clearPlansAndFinish")}
                 </Button>
               </div>
             </>

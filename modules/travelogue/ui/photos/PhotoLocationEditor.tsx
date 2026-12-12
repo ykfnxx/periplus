@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useState } from "react"
 import { MapPin } from "lucide-react"
@@ -18,13 +19,15 @@ export default function PhotoLocationEditor({
   onSave: (location: JourneyEvent["location"]) => Promise<unknown>
   onDirty: (id: string, dirty: boolean) => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const [open, setOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const { ask, confirmation } = useConfirmation()
   async function close() {
-    if (dirty && !(await ask("照片位置尚未保存，放弃修改？"))) return
+    if (dirty && !(await ask(t("discardUnsavedLocation")))) return
     setOpen(false)
     setDirty(false)
   }
@@ -42,7 +45,9 @@ export default function PhotoLocationEditor({
       setDirty(false)
       setOpen(false)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "照片地点保存失败")
+      setError(
+        cause instanceof Error ? cause.message : t("cannotSavePhotoLocation")
+      )
       throw cause
     } finally {
       setSaving(false)
@@ -53,7 +58,7 @@ export default function PhotoLocationEditor({
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="flex min-w-0 items-center gap-1.5 text-journal-muted">
           <MapPin size={14} className="shrink-0 text-journal-amber" />
-          <span className="truncate">{location?.name || "未添加地点"}</span>
+          <span className="truncate">{location?.name || t("noLocation")}</span>
         </span>
         <div className="flex shrink-0 items-center gap-1">
           {photo.location && !open && (
@@ -63,7 +68,7 @@ export default function PhotoLocationEditor({
               disabled={saving}
               onClick={() => void save(null).catch(() => {})}
             >
-              跟随记录
+              {t("useEntryLocation")}
             </Button>
           )}
           {!open && (
@@ -73,7 +78,7 @@ export default function PhotoLocationEditor({
               disabled={saving}
               onClick={() => setOpen(true)}
             >
-              位置
+              {t("location")}
             </Button>
           )}
         </div>
@@ -81,8 +86,8 @@ export default function PhotoLocationEditor({
       {open && (
         <LocationPanel
           initialLocation={location}
-          title="照片位置"
-          removeLabel="改回跟随记录"
+          title={t("photoLocation")}
+          removeLabel={t("resetToEntryLocation")}
           onDirtyChange={setDirty}
           onClose={() => void close()}
           onSave={save}
@@ -91,7 +96,7 @@ export default function PhotoLocationEditor({
       {confirmation}
       {error && (
         <p role="alert" className="text-xs text-coral">
-          {error}
+          {localizeMessage(error)}
         </p>
       )}
     </div>

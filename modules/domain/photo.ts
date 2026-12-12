@@ -5,6 +5,7 @@ export interface PhotoDto {
   id: string
   ownerId: string
   ownerName: string
+  ownerBanned?: boolean
   url: string
   lat: number | null
   lng: number | null

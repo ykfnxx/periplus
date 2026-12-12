@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { operationId } from "@/modules/travelogue/application/operation-id"
 import { createStore } from "zustand/vanilla"
 import {
@@ -60,7 +61,8 @@ export function receivePlanningEvent(
   switch (event.type) {
     case "status":
       state.setState({
-        activity: event.phase === "thinking" ? "正在规划" : "正在查询行程资料",
+        activity:
+          event.phase === "thinking" ? zh.planning : zh.checkingYourItinerary,
       })
       break
     case "tool_start":
@@ -68,9 +70,9 @@ export function receivePlanningEvent(
       const ending = event.type === "tool_end"
       const activity = ending
         ? event.isError
-          ? "正在调整查询"
-          : "正在整理结果"
-        : (toolLabels[event.toolName] ?? "正在处理行程")
+          ? zh.refiningTheSearch
+          : zh.preparingResults
+        : (toolLabels[event.toolName] ?? zh.processingItinerary)
       const step: PlanningToolStep = {
         toolName: event.toolName,
         callId: event.callId,
@@ -157,12 +159,12 @@ export function receivePlanningEvent(
 }
 
 const toolLabels: Record<string, string> = {
-  periplus_get_journey: "正在读取行程",
-  periplus_search_place: "正在查找地点",
-  periplus_plan_route: "正在查询路线",
-  periplus_plan_route_matrix: "正在比较路线",
-  periplus_search_trains: "正在查询列车",
-  periplus_search_flights: "正在查询航班",
-  periplus_batch_events: "正在更新行程",
-  periplus_present_options: "正在整理备选",
+  periplus_get_journey: zh.readingItinerary,
+  periplus_search_place: zh.findingPlaces,
+  periplus_plan_route: zh.findingRoutes,
+  periplus_plan_route_matrix: zh.comparingRoutes,
+  periplus_search_trains: zh.checkingTrains,
+  periplus_search_flights: zh.checkingFlights,
+  periplus_batch_events: zh.updatingItinerary,
+  periplus_present_options: zh.preparingOptions,
 }

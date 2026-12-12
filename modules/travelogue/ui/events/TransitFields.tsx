@@ -1,20 +1,10 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useState } from "react"
 import { ArrowUpDown, MapPin } from "lucide-react"
 import type { EventDraft } from "../../model/event-draft"
 import MomentPanelSheet from "./MomentPanelSheet"
-
-const TRANSPORT_MODES = [
-  ["TRAIN", "火车"],
-  ["FLIGHT", "飞机"],
-  ["SUBWAY", "地铁"],
-  ["BUS", "公交"],
-  ["WALK", "步行"],
-  ["CAR", "驾车"],
-  ["TAXI", "出租车"],
-  ["RENTAL", "租车"],
-] as const
 
 type Transit = NonNullable<EventDraft["transit"]>
 type TransitProps = { transit: Transit; onChange: (next: Transit) => void }
@@ -25,9 +15,25 @@ export default function TransitFields({
   busy,
   onPick,
 }: TransitProps & { busy: boolean; onPick?: (which: "from" | "to") => void }) {
+  const { t } = useI18n()
+  const TRANSPORT_MODES = [
+    ["TRAIN", t("train")],
+    ["FLIGHT", t("flight")],
+    ["SUBWAY", t("metro")],
+    ["BUS", t("bus")],
+    ["WALK", t("walk")],
+    ["CAR", t("drive")],
+    ["TAXI", t("taxi")],
+    ["RENTAL", t("rentalCar")],
+  ] as const
+
   return (
     <>
-      <div role="group" aria-label="交通方式" className="moments-transit-modes">
+      <div
+        role="group"
+        aria-label={t("transport")}
+        className="moments-transit-modes"
+      >
         {TRANSPORT_MODES.map(([mode, label]) => (
           <button
             key={mode}
@@ -42,7 +48,7 @@ export default function TransitFields({
       </div>
       <div className="moments-ticket">
         {(["from", "to"] as const).map((side) => {
-          const label = side === "from" ? "出发地" : "目的地"
+          const label = side === "from" ? t("origin") : t("destination")
           const nameKey = `${side}Name` as const
           const locationKey = `${side}Location` as const
           const location = transit[locationKey]
@@ -71,11 +77,11 @@ export default function TransitFields({
                 <button
                   type="button"
                   disabled={busy}
-                  aria-label={`${label}地图选点`}
+                  aria-label={t("pickOnMap", label)}
                   title={
                     location?.coordinates
-                      ? `更改${label}坐标`
-                      : `${label}地图选点`
+                      ? t("changeCoordinates", label)
+                      : t("pickOnMap", label)
                   }
                   data-picked={Boolean(location?.coordinates)}
                   onClick={() => onPick(side)}
@@ -89,8 +95,8 @@ export default function TransitFields({
         <button
           type="button"
           className="moments-transit-swap"
-          aria-label="互换出发地与目的地"
-          title="互换出发地与目的地"
+          aria-label={t("swapOriginAndDestination")}
+          title={t("swapOriginAndDestination")}
           disabled={busy}
           onClick={() =>
             onChange({
@@ -114,13 +120,15 @@ export function TransitDetailsSheet({
   onChange,
   onClose,
 }: TransitProps & { onClose: () => void }) {
+  const { t } = useI18n()
+
   const [line, setLine] = useState(transit.line || "")
   const [duration, setDuration] = useState(transit.durationText || "")
   const [km, setKm] = useState(
     transit.distanceMeters == null ? "" : String(transit.distanceMeters / 1000)
   )
   return (
-    <MomentPanelSheet label="班次与里程" onCancel={onClose}>
+    <MomentPanelSheet label={t("routeDetails")} onCancel={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -139,16 +147,16 @@ export function TransitDetailsSheet({
             type="button"
             onClick={onClose}
           >
-            取消
+            {t("cancel")}
           </button>
-          <strong>班次与里程</strong>
+          <strong>{t("routeDetails")}</strong>
           <button className="moments-wheel-done" type="submit">
-            完成
+            {t("done")}
           </button>
         </div>
         <div className="moments-transit-details">
           <label>
-            班次 / 线路
+            {t("serviceLine")}{" "}
             <input
               placeholder="G7302"
               value={line}
@@ -157,16 +165,16 @@ export function TransitDetailsSheet({
             />
           </label>
           <label>
-            耗时
+            {t("duration")}{" "}
             <input
-              placeholder="48 分钟"
+              placeholder={t("durationExample")}
               value={duration}
               maxLength={60}
               onChange={(e) => setDuration(e.target.value)}
             />
           </label>
           <label>
-            距离（公里）
+            {t("distanceKm")}{" "}
             <input
               type="number"
               placeholder="159"

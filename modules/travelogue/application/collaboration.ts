@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createStore } from "zustand/vanilla"
 import type {
   JourneyMember,
@@ -49,9 +50,7 @@ export function createMembersSession(
         if (request === generation)
           state.setState({
             error:
-              cause instanceof Error
-                ? cause.message
-                : "同行者读取失败，请重试。",
+              cause instanceof Error ? cause.message : zh.membersLoadFailed,
           })
       } finally {
         if (request === generation) state.setState({ loading: false })
@@ -70,8 +69,7 @@ export function createMembersSession(
         return result
       } catch (cause) {
         state.setState({
-          error:
-            cause instanceof Error ? cause.message : "邀请创建失败，请重试。",
+          error: cause instanceof Error ? cause.message : zh.inviteCreateFailed,
         })
       } finally {
         state.setState({ busy: false })
@@ -92,7 +90,7 @@ export function createMembersSession(
         return true
       } catch (cause) {
         state.setState({
-          error: cause instanceof Error ? cause.message : "撤销失败，请重试。",
+          error: cause instanceof Error ? cause.message : zh.revokeFailed,
         })
         return false
       } finally {

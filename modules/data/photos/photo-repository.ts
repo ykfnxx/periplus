@@ -16,9 +16,8 @@ export function photoDto(context: AuthContext, photo: AssetRecord): PhotoDto {
   return {
     id: photo.id,
     ownerId: photo.ownerId,
-    ownerName: photo.owner.banned
-      ? `${photo.owner.name}（已停用）`
-      : photo.owner.name,
+    ownerName: photo.owner.name,
+    ...(photo.owner.banned ? { ownerBanned: true } : {}),
     url: assetUrl(photo.id),
     lat: photo.lat,
     lng: photo.lng,

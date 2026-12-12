@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import dynamic from "next/dynamic"
 import { Dialog } from "@/components/kumo/components/dialog/dialog"
@@ -16,6 +17,8 @@ export default function StandaloneDraftMap({
 }: {
   picker: ReturnType<typeof useMapPicker>
 }) {
+  const { t } = useI18n()
+
   return (
     <Dialog.Root
       open
@@ -24,7 +27,7 @@ export default function StandaloneDraftMap({
       }}
     >
       <Dialog className="moments-standalone-map">
-        <Dialog.Title className="sr-only">在地图上选择地点</Dialog.Title>
+        <Dialog.Title className="sr-only">{t("chooseAPlace")}</Dialog.Title>
         <RecordMap
           points={emptyPoints}
           insets={fullMapInsets}

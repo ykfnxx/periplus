@@ -41,7 +41,10 @@ import {
 } from "./recording-access"
 
 export class JourneyInputError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code = "INVALID_INPUT"
+  ) {
     super(message)
     this.name = "JourneyInputError"
   }
@@ -53,13 +56,19 @@ export class RecordedEventProtectedError extends Error {
   }
 }
 export class JourneyRevisionConflictError extends Error {
-  constructor(message = "Journey was updated by another request") {
+  constructor(
+    message = "Journey was updated by another request",
+    readonly code = "REVISION_CONFLICT"
+  ) {
     super(message)
     this.name = "JourneyRevisionConflictError"
   }
 }
 export class JourneyIdempotencyConflictError extends Error {
-  constructor(message = "Journey idempotency key has another payload") {
+  constructor(
+    message = "Journey idempotency key has another payload",
+    readonly code = "IDEMPOTENCY_CONFLICT"
+  ) {
     super(message)
     this.name = "JourneyIdempotencyConflictError"
   }

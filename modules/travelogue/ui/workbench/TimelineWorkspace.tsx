@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
@@ -62,6 +63,8 @@ export default function TimelineWorkspace({
   onAddPhotos: (eventId: string) => void
   onAddReceipt: (eventId: string) => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const rail = (
     <EventTimeline
       events={journey?.events || []}
@@ -84,9 +87,9 @@ export default function TimelineWorkspace({
       <header className="journal-timeline-heading">{header}</header>
       {(error || conflict) && (
         <div role="alert" className="journal-timeline-notice">
-          <p>{error || "旅程已有其他修改，请重新读取。"}</p>
+          <p>{localizeMessage(error) || t("journeyChangedReload")}</p>
           <Button variant="secondary" onClick={onReload}>
-            重新读取
+            {t("reload")}
           </Button>
         </div>
       )}

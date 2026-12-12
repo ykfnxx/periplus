@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown, Trash2, Undo2 } from "lucide-react"
@@ -79,8 +80,13 @@ export default function PlanningDrawer({
   onViewItinerary: () => void
   onPreview: (preview: PlanningMapPreview | null) => void
   onUndoSelection: (messageId: string, groupId: string) => Promise<unknown>
-  onRetrySaveSelection?: (messageId: string, groupId: string) => Promise<unknown>
+  onRetrySaveSelection?: (
+    messageId: string,
+    groupId: string
+  ) => Promise<unknown>
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const [undoError, setUndoError] = useState("")
   const scroller = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -98,13 +104,13 @@ export default function PlanningDrawer({
     return (
       <div className="planning-change">
         <button type="button" onClick={onViewItinerary}>
-          查看行程
+          {t("viewItinerary")}
         </button>
         {undo && (
           <button
             type="button"
             disabled={!ready}
-            aria-label="撤销本次调整"
+            aria-label={t("undoChanges")}
             onClick={async () => {
               try {
                 setUndoError("")
@@ -115,7 +121,7 @@ export default function PlanningDrawer({
             }}
           >
             <Undo2 size={12} />
-            撤销
+            {t("revoke")}
           </button>
         )}
       </div>
@@ -150,14 +156,16 @@ export default function PlanningDrawer({
         {messageId && unsaved && onRetrySaveSelection && (
           <div className="planning-change">
             <button type="button" onClick={onViewItinerary}>
-              查看行程
+              {t("viewItinerary")}
             </button>
             <button
               type="button"
               disabled={!ready}
-              onClick={() => void onRetrySaveSelection(messageId, group.groupId)}
+              onClick={() =>
+                void onRetrySaveSelection(messageId, group.groupId)
+              }
             >
-              重试保存状态
+              {t("retrySaving")}
             </button>
           </div>
         )}
@@ -165,21 +173,25 @@ export default function PlanningDrawer({
     )
   }
   return (
-    <section className="planning-drawer" aria-label="路线规划">
+    <section className="planning-drawer" aria-label={t("tripPlanner")}>
       <div className="planning-tools">
-        <button type="button" aria-label="收起规划" onClick={onClose}>
+        <button
+          type="button"
+          aria-label={t("collapsePlanner")}
+          onClick={onClose}
+        >
           <ChevronDown size={16} />
         </button>
         {messages.length > 0 && (
           <button
             type="button"
             disabled={!ready}
-            aria-label="清空对话"
+            aria-label={t("clearChat")}
             onClick={async () => {
               if (
-                await ask("行程中的地点和路线会保留。", {
-                  title: "清空规划对话？",
-                  confirmLabel: "清空",
+                await ask(t("clearChatHint"), {
+                  title: t("clearPlanningChat"),
+                  confirmLabel: t("clear"),
                 })
               )
                 onClear()
@@ -198,10 +210,10 @@ export default function PlanningDrawer({
             node.scrollHeight - node.scrollTop - node.clientHeight < 60
         }}
       >
-        {phase === "loading" && <p role="status">正在读取对话…</p>}
+        {phase === "loading" && <p role="status">{t("loadingChat")}</p>}
         {ready && !messages.length && (
           <div className="planning-chips planning-cold">
-            {["轻松慢游", "城市漫步", "美食优先"].map((label) => (
+            {[t("takeItSlow"), t("cityWalk"), t("foodFirst")].map((label) => (
               <button type="button" key={label} onClick={() => send(label)}>
                 {label}
               </button>
@@ -248,12 +260,12 @@ export default function PlanningDrawer({
         {liveOptionGroups.map((group) => deck(null, group))}
         {(error || undoError) && (
           <p role="alert" className="text-walnut">
-            {error || undoError}
+            {localizeMessage(error || undoError)}
           </p>
         )}
         {phase === "unavailable" && (
           <button type="button" onClick={onReload}>
-            重新读取对话
+            {t("reloadChat")}
           </button>
         )}
       </div>

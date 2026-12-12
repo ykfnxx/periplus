@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useState, type ReactNode } from "react"
 import { ArrowLeft, PanelLeftClose, Plus, Waypoints } from "lucide-react"
@@ -58,6 +59,8 @@ export default function WorkbenchHeader({
   onOpenEditor: (request: EventWindowRequest) => void
   onOpenSubpage: (subpage: WorkbenchSubpage) => void
 }) {
+  const { t, path } = useI18n()
+
   const [directoryOpen, setDirectoryOpen] = useState(false)
 
   const title = (
@@ -66,7 +69,7 @@ export default function WorkbenchHeader({
         <JourneyMenu
           error={directoryError}
           onRetry={onRetryDirectory}
-          title={journey?.title || "游记"}
+          title={journey?.title || t("journalTitle")}
           journeys={journeys}
           open={directoryOpen}
           onOpenChange={(open) => {
@@ -78,7 +81,7 @@ export default function WorkbenchHeader({
         />
       ) : (
         <h1 className="text-lg font-bold truncate">
-          {journey?.title || "游记"}
+          {journey?.title || t("journalTitle")}
         </h1>
       )}
     </div>
@@ -90,7 +93,7 @@ export default function WorkbenchHeader({
           <button
             type="button"
             className="planning-fold"
-            aria-label="收起面板"
+            aria-label={t("collapsePanel")}
             onClick={onFold}
           >
             <PanelLeftClose size={17} />
@@ -105,7 +108,7 @@ export default function WorkbenchHeader({
             variant="ghost"
             shape="square"
             className="shrink-0 text-journal-muted!"
-            aria-label="返回全部游记"
+            aria-label={t("backToAllJourneys")}
             onClick={() => onLeave(onBack)}
           >
             <ArrowLeft size={16} />
@@ -116,7 +119,7 @@ export default function WorkbenchHeader({
               variant="ghost"
               size="sm"
               id="open-planning"
-              aria-label="规划"
+              aria-label={t("plan")}
               onClick={onPlan}
             >
               <Waypoints size={17} />
@@ -128,9 +131,9 @@ export default function WorkbenchHeader({
               variant="primary"
               shape="square"
               className="journal-write shrink-0"
-              title="添加记录"
+              title={t("addEntry")}
               disabled={!journey || loading}
-              aria-label="添加记录"
+              aria-label={t("addEntry")}
               onClick={() =>
                 onOpenEditor({
                   eventId: null,
@@ -152,11 +155,13 @@ export default function WorkbenchHeader({
                 isOwner
                   ? () => {
                       window.location.assign(
-                        `/journeys/${encodeURIComponent(journey.id)}/share${
-                          selectedEventId
-                            ? `?event=${encodeURIComponent(selectedEventId)}`
-                            : ""
-                        }`
+                        path(
+                          `/journeys/${encodeURIComponent(journey.id)}/share${
+                            selectedEventId
+                              ? `?event=${encodeURIComponent(selectedEventId)}`
+                              : ""
+                          }`
+                        )
                       )
                     }
                   : undefined

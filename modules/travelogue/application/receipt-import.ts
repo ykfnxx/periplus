@@ -1,3 +1,6 @@
+import { translations } from "@/lib/i18n/translate"
+import type { Locale } from "@/lib/i18n/locale"
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createStore } from "zustand/vanilla"
 import type { UploadProgress } from "../contracts"
 import { formatShortUploadError } from "../model/upload-error"
@@ -20,7 +23,11 @@ export interface ReceiptImportApi {
     saveKey: string
   ) => Promise<string>
 }
-export function createReceiptImport(api: ReceiptImportApi) {
+export function createReceiptImport(
+  api: ReceiptImportApi,
+  locale: Locale = "zh-CN"
+) {
+  const { t, localizeMessage } = translations[locale]
   const state = createStore(() => ({
     file: null as File | null,
     review: null as ReceiptReview | null,
@@ -59,7 +66,7 @@ export function createReceiptImport(api: ReceiptImportApi) {
             assetId: uploadedAssetId,
             values: emptyReceiptValues,
           },
-          error: `${message} 可以手动填写后加入记录，或重新识别。`,
+          error: t("manualReceipt", localizeMessage(message)),
         })
       else state.setState({ error: message })
     } finally {
@@ -96,10 +103,7 @@ export function createReceiptImport(api: ReceiptImportApi) {
         return await api.save(review, target, saveKey)
       } catch (cause) {
         state.setState({
-          error:
-            cause instanceof Error
-              ? cause.message
-              : "保存失败，核对内容已保留，请重试。",
+          error: cause instanceof Error ? cause.message : zh.receiptSaveFailed,
         })
       } finally {
         state.setState({ busy: null })

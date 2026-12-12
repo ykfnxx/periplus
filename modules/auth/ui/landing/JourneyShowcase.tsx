@@ -1,31 +1,42 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import Image from "next/image"
 import { useState } from "react"
 
-const WORKBENCH_EVENTS = [
-  { name: "孤山石桥听雨", coord: "30.251°N · 120.145°E · WGS84" },
-  {
-    name: "杭州东 → 桐庐 · 高铁 41 分钟",
-    coord: "29.793°N · 119.687°E · 交通段",
-  },
-  { name: "山房一盏雨前茶", coord: "29.812°N · 119.642°E · WGS84" },
-]
 export default function JourneyShowcase() {
+  const { t } = useI18n()
+  const WORKBENCH_EVENTS = [
+    { name: t("rainByTheBridge"), coord: "30.251°N · 120.145°E · WGS84" },
+    {
+      name: t("demoRoute"),
+      coord: t("demoCoordinates"),
+    },
+    { name: t("demoTea"), coord: "29.812°N · 119.642°E · WGS84" },
+  ]
+
   const [workbench, setWorkbench] = useState(true)
   const [selected, setSelected] = useState(0)
   return (
-    <section className="folio-section" aria-label="地图工作台与长文分享演示">
+    <section
+      className="folio-section"
+      aria-label={t("mapAndSharedJournalDemo")}
+    >
       <div className="folio-container">
         <div className="section-head-row">
-          <h2 className="section-heading">一卷事件流，两重阅读面</h2>
-          <div className="mode-switch" role="group" aria-label="切换产品表面">
+          <h2 className="section-heading">{t("oneTripTwoViews")}</h2>
+          <div
+            className="mode-switch"
+            role="group"
+            aria-label={t("switchView")}
+          >
             <button
               type="button"
               aria-pressed={workbench}
               className={"mode-switch-btn" + (workbench ? " is-active" : "")}
               onClick={() => setWorkbench(true)}
             >
-              地图工作台
+              {t("map")}
             </button>
             <button
               type="button"
@@ -33,7 +44,7 @@ export default function JourneyShowcase() {
               className={"mode-switch-btn" + (!workbench ? " is-active" : "")}
               onClick={() => setWorkbench(false)}
             >
-              公开长文分享
+              {t("sharedJournal")}
             </button>
           </div>
         </div>
@@ -42,12 +53,12 @@ export default function JourneyShowcase() {
           <div className="workbench-demo">
             <div className="demo-stream-panel">
               <div className="demo-panel-header">
-                <span className="demo-journey-name">江南春雨四日</span>
-                <span className="demo-date-pill tabular">04月12日</span>
+                <span className="demo-journey-name">{t("fourRainyDays")}</span>
+                <span className="demo-date-pill tabular">{t("demoDate")}</span>
               </div>
 
               <div className="demo-date-divider">
-                <span className="tabular">04月12日 · 杭州至桐庐</span>
+                <span className="tabular">{t("demoDayRoute")}</span>
               </div>
 
               <article
@@ -71,22 +82,20 @@ export default function JourneyShowcase() {
                     width={960}
                     height={536}
                     src="/ink/spot-westlake.webp"
-                    alt="西湖孤山石桥"
+                    alt={t("gushanBridgeWestLake")}
                   />
                   <span className="p-cover-count tabular">4</span>
                 </div>
                 <div className="p-card-content">
                   <div className="p-card-meta tabular">
                     <span>07:15</span>
-                    <span>小雨 16°C</span>
-                    <span className="p-card-city">杭州</span>
+                    <span>{t("demoWeather")}</span>
+                    <span className="p-card-city">{t("hangzhou")}</span>
                   </div>
-                  <h3 className="p-event-title">孤山石桥听雨</h3>
-                  <p className="p-card-body">
-                    趁游人未至沿白堤步行，雨点落进湖面很快化开，拍下四张雾里断桥。
-                  </p>
+                  <h3 className="p-event-title">{t("rainByTheBridge")}</h3>
+                  <p className="p-card-body">{t("bridgeEntry")}</p>
                   <div className="p-card-footer">
-                    <span className="p-chip">游览</span>
+                    <span className="p-chip">{t("visit")}</span>
                     <span className="p-expense-pill tabular">¥ 0</span>
                   </div>
                 </div>
@@ -128,7 +137,7 @@ export default function JourneyShowcase() {
                         <path d="m8 21 2-3" />
                         <path d="m16 21-2-3" />
                       </svg>
-                      <span>高铁</span>
+                      <span>{t("express")}</span>
                     </span>
                     <span className="p-expense-pill p-expense-pill-transit tabular">
                       ¥ 38
@@ -137,10 +146,12 @@ export default function JourneyShowcase() {
                   <div className="p-transit-route">
                     <div className="p-transit-end">
                       <span className="p-transit-time tabular">10:12</span>
-                      <span className="p-transit-place">杭州东</span>
+                      <span className="p-transit-place">
+                        {t("hangzhouEast")}
+                      </span>
                     </div>
                     <div className="p-transit-axis tabular">
-                      <span>41 分钟</span>
+                      <span>{t("demoDuration")}</span>
                       <div className="p-transit-line">
                         <span className="p-transit-dot"></span>
                         <span className="p-transit-rule"></span>
@@ -149,7 +160,7 @@ export default function JourneyShowcase() {
                     </div>
                     <div className="p-transit-end is-right">
                       <span className="p-transit-time tabular">10:53</span>
-                      <span className="p-transit-place">桐庐</span>
+                      <span className="p-transit-place">{t("tonglu")}</span>
                     </div>
                   </div>
                 </div>
@@ -177,27 +188,25 @@ export default function JourneyShowcase() {
                     width={720}
                     height={538}
                     src="/ink/spot-teahouse.webp"
-                    alt="青瓷茶盏"
+                    alt={t("celadonCup")}
                   />
                 </div>
                 <div className="p-card-content">
                   <div className="p-card-meta tabular">
                     <span>12:20</span>
-                    <span className="p-card-city">桐庐</span>
+                    <span className="p-card-city">{t("tonglu")}</span>
                   </div>
-                  <h3 className="p-event-title">山房一盏雨前茶</h3>
-                  <p className="p-card-body">
-                    靠窗听山涧雨声，点了明前龙井与竹笋面。
-                  </p>
+                  <h3 className="p-event-title">{t("demoTea")}</h3>
+                  <p className="p-card-body">{t("teaEntry")}</p>
                   <div className="p-card-footer">
-                    <span className="p-chip">餐饮</span>
+                    <span className="p-chip">{t("meal")}</span>
                     <span className="p-expense-pill tabular">¥ 168</span>
                   </div>
                 </div>
               </article>
             </div>
 
-            <div className="demo-map-stage" aria-label="同步足迹地图">
+            <div className="demo-map-stage" aria-label={t("syncedMap")}>
               <div className="demo-map-backdrop">
                 <svg
                   className="demo-map-svg"
@@ -270,7 +279,7 @@ export default function JourneyShowcase() {
                       width={960}
                       height={536}
                       src="/ink/spot-westlake.webp"
-                      alt="孤山石桥照片簇"
+                      alt={t("gushanBridgePhotos")}
                     />
                   </span>
                   <span className="polaroid-count tabular">4</span>
@@ -306,7 +315,7 @@ export default function JourneyShowcase() {
                       width={720}
                       height={538}
                       src="/ink/spot-teahouse.webp"
-                      alt="桐庐山房茶盏"
+                      alt={t("teaInTonglu")}
                     />
                   </span>
                   <span className="polaroid-anchor"></span>
@@ -334,38 +343,32 @@ export default function JourneyShowcase() {
         <div className="surface-stage" hidden={workbench}>
           <div className="share-preview-sheet">
             <div className="share-cover-folio">
-              <span className="share-date-range tabular">
-                2026.04.12 — 04.15 · 杭州 · 桐庐
-              </span>
-              <h3 className="share-folio-title">江南春雨四日</h3>
-              <p className="share-folio-intro">
-                不必提前排满行程表，沿途停下拍的照片、车票与小记，发布后自然成篇。
-              </p>
+              <span className="share-date-range tabular">{t("demoRange")}</span>
+              <h3 className="share-folio-title">{t("fourRainyDays")}</h3>
+              <p className="share-folio-intro">{t("journalDescription")}</p>
             </div>
             <div className="share-body-grid">
               <div className="share-day-rail tabular">
-                <span className="share-day-chip is-active">第 1 日</span>
-                <span className="share-day-chip">第 2 日</span>
-                <span className="share-day-chip">第 3 日</span>
+                <span className="share-day-chip is-active">
+                  {t("demoDayOne")}
+                </span>
+                <span className="share-day-chip">{t("demoDayTwo")}</span>
+                <span className="share-day-chip">{t("demoDayThree")}</span>
               </div>
               <div className="share-article-col">
                 <div className="share-entry-box">
                   <div className="share-entry-meta tabular">
-                    07:15 · 杭州 · 小雨 16°C
+                    {t("demoMorning")}
                   </div>
-                  <h4 className="share-entry-title">孤山石桥听雨</h4>
-                  <p className="share-entry-text">
-                    趁游人未至沿白堤步行，雨点落进湖面很快化开。远处宝俶塔在青灰水雾里只剩轮廓，停在桥头拍了四张照片，顺手记下出发时的安静。
-                  </p>
+                  <h4 className="share-entry-title">{t("rainByTheBridge")}</h4>
+                  <p className="share-entry-text">{t("bridgeParagraph")}</p>
                 </div>
                 <div className="share-entry-box">
                   <div className="share-entry-meta tabular">
-                    12:20 · 桐庐 · 餐饮 · ¥ 168
+                    {t("demoNoon")}
                   </div>
-                  <h4 className="share-entry-title">山房一盏雨前茶</h4>
-                  <p className="share-entry-text">
-                    出高铁站绕进山路，窗外是连片春茶与湿润青瓦。把茶单拍照识入账目，一并留在中午这一刻里。
-                  </p>
+                  <h4 className="share-entry-title">{t("demoTea")}</h4>
+                  <p className="share-entry-text">{t("teaParagraph")}</p>
                 </div>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/i18n/errors"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash } from "node:crypto"
 import { APIError, type BetterAuthOptions } from "better-auth"
@@ -31,7 +32,10 @@ export const requireRegistrationInvite = createAuthMiddleware(async (ctx) => {
     !ctx.headers?.get("x-journey-invitation-token") &&
     !normalizeInviteCode(ctx.headers?.get("x-invite-code") ?? "")
   ) {
-    throw new APIError("BAD_REQUEST", { message: "请填写邀请码。" })
+    throw new APIError("BAD_REQUEST", {
+      code: "INVITE_CODE_REQUIRED",
+      message: "请填写邀请码。",
+    })
   }
 })
 
@@ -49,23 +53,31 @@ export async function authorizeRegistration(headers?: Headers) {
       FOR SHARE OF i, j`
     if (!invitation.length)
       throw new APIError("BAD_REQUEST", {
+        code: "JOURNEY_INVITATION_INVALID",
         message: "共写邀请已失效，请联系旅程作者。",
       })
     return null
   }
   const code = normalizeInviteCode(headers?.get("x-invite-code") ?? "")
-  if (!code) throw new APIError("BAD_REQUEST", { message: "请填写邀请码。" })
+  if (!code)
+    throw new APIError("BAD_REQUEST", {
+      code: "INVITE_CODE_REQUIRED",
+      message: "请填写邀请码。",
+    })
   const redeemed = await tx.$queryRaw<{ id: string }[]>`
     UPDATE "InviteCode" SET "usedCount" = "usedCount" + 1
     WHERE code = ${code} AND "revokedAt" IS NULL AND "usedCount" < "maxUses"
       AND ("expiresAt" IS NULL OR "expiresAt" > clock_timestamp()) RETURNING id`
   if (redeemed[0]) return redeemed[0].id
   const invite = await tx.inviteCode.findUnique({ where: { code } })
-  let message = "邀请码不存在，请核对后重试。"
+  let reason = "INVITE_CODE_INVALID"
   if (invite)
-    message =
+    reason =
       invite.revokedAt || (invite.expiresAt && invite.expiresAt <= new Date())
-        ? "邀请码已过期或已撤销，请向邀请人索取新码。"
-        : "邀请码已用完，请向邀请人索取新码。"
-  throw new APIError("BAD_REQUEST", { message })
+        ? "INVITE_CODE_EXPIRED"
+        : "INVITE_CODE_USED"
+  throw new APIError("BAD_REQUEST", {
+    code: reason,
+    message: errorMessage(reason)!,
+  })
 }

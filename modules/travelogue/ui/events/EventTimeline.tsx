@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useRef, useState } from "react"
 import { ContextMenu } from "@base-ui/react/context-menu"
@@ -13,10 +14,7 @@ import {
 } from "lucide-react"
 import type { JourneyEvent } from "@/modules/domain/contracts"
 import { dateLabel, eventTitle } from "@/modules/domain/formatting"
-import {
-  eventCardTimes,
-  eventCategoryLabels,
-} from "@/modules/domain/formatting"
+import { eventCardTimes, categoryLabels } from "@/modules/domain/formatting"
 
 const categoryIcons = {
   VISIT: MapPin,
@@ -25,11 +23,14 @@ const categoryIcons = {
   TRANSIT: TrainFront,
 }
 
-function timelineEventTitle(event: JourneyEvent) {
+function timelineEventTitle(
+  event: JourneyEvent,
+  locale: ReturnType<typeof useI18n>["locale"]
+) {
   if (event.category === "TRANSIT" && event.transit) {
     return `${event.transit.fromName} → ${event.transit.toName}`
   }
-  return eventTitle(event)
+  return eventTitle(event, locale)
 }
 const ticks = Array.from({ length: 25 }, (_, index) => {
   const x = 24 + index * 31.75
@@ -58,6 +59,8 @@ export default function EventTimeline({
   onEdit: (event: JourneyEvent) => void
   onRemove: (event: JourneyEvent) => void
 }) {
+  const { t, locale } = useI18n()
+
   const root = useRef<HTMLElement>(null)
   const reduced = useReducedMotion()
   const [hovered, setHovered] = useState<string | null>(null)
@@ -101,7 +104,7 @@ export default function EventTimeline({
     <nav
       ref={root}
       className="journal-timeline"
-      aria-label="事件时间轴"
+      aria-label={t("timeline")}
       aria-busy={loading}
       onKeyDown={(event) => {
         if (
@@ -222,21 +225,23 @@ export default function EventTimeline({
             aria-atomic="true"
           >
             <span className="journal-timeline-title">
-              {timelineEventTitle(current)}
+              {timelineEventTitle(current, locale)}
             </span>
             <span className="journal-timeline-meta">
-              {eventCardTimes(current).departure && (
+              {eventCardTimes(current, locale).departure && (
                 <span className="journal-timeline-time">
-                  {eventCardTimes(current).departure}
+                  {eventCardTimes(current, locale).departure}
                 </span>
               )}
-              <time dateTime={current.date}>{dateLabel(current.date)}</time>
+              <time dateTime={current.date}>
+                {dateLabel(current.date, locale)}
+              </time>
             </span>
           </div>
         </>
       ) : (
         <p className="journal-timeline-empty">
-          {loading ? "正在读取记录…" : "还没有记录"}
+          {loading ? t("loadingEntries") : t("noEntriesYet")}
         </p>
       )}
     </nav>
@@ -272,6 +277,8 @@ function TimelineItem({
   onRemove: () => void
   onHover: () => void
 }) {
+  const { t, locale } = useI18n()
+
   const [menuOpen, setMenuOpen] = useState(false)
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pointer = useRef({ x: 0, y: 0 })
@@ -321,9 +328,9 @@ function TimelineItem({
         }}
         tabIndex={selected ? 0 : -1}
         aria-hidden={animation.opacity === 0 || undefined}
-        aria-label={`${eventCategoryLabels[entry.category]}：${timelineEventTitle(entry)}`}
+        aria-label={`${categoryLabels(locale)[entry.category]}${locale === "en" ? ": " : "："}${timelineEventTitle(entry, locale)}`}
         aria-current={selected ? "step" : undefined}
-        title={timelineEventTitle(entry)}
+        title={timelineEventTitle(entry, locale)}
         onKeyDown={(event) => {
           if (
             (!canEdit && !canRemove) ||
@@ -409,7 +416,7 @@ function TimelineItem({
                 onClick={onEdit}
               >
                 <Pencil size={16} />
-                编辑
+                {t("editAction")}
               </ContextMenu.Item>
             )}
             {canRemove && (
@@ -418,7 +425,7 @@ function TimelineItem({
                 onClick={onRemove}
               >
                 <Trash2 size={16} />
-                删除
+                {t("delete")}
               </ContextMenu.Item>
             )}
           </ContextMenu.Popup>

@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
       { key: "X-Robots-Tag", value: "noindex, nofollow" },
     ]
     return [
+      { source: "/:locale(zh|en)/s/:path*", headers },
+      { source: "/:locale(zh|en)/journeys/:id/share", headers },
       { source: "/s/:path*", headers },
       { source: "/journeys/:id/share", headers },
     ]

@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { createStore } from "zustand/vanilla"
 import type { AgentAccessApi } from "../ports"
 import type { AgentKey, AgentKeyInput, IssuedAgentKey } from "../contracts"
@@ -27,7 +28,7 @@ export function createAgentKeySession(
       await action()
     } catch (error) {
       state.setState({
-        error: error instanceof Error ? error.message : "保存失败，请重试。",
+        error: error instanceof Error ? error.message : zh.saveFailedRetry,
       })
     } finally {
       state.setState({ busy: false })
@@ -63,7 +64,7 @@ export function createAgentKeySession(
       } catch {
         if (!signal.aborted)
           state.setState({
-            error: "暂时无法查询连接状态，请检查网络或重新登录。",
+            error: zh.connectionCheckFailed,
           })
       }
     },

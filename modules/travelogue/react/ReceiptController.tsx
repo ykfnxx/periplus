@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 import { useState, useSyncExternalStore, type ReactNode } from "react"
 import { periplusPublicConfig } from "@/config/periplus"
 import {
@@ -16,12 +17,16 @@ export default function ReceiptController(
     onSaved: (eventId: string) => void
   }
 ) {
+  const { locale } = useI18n()
   const manual = periplusPublicConfig.receipts.manualEntry
   const [session] = useState(() =>
-    createReceiptImport({
-      ...props,
-      recognize: manual ? undefined : props.recognize,
-    })
+    createReceiptImport(
+      {
+        ...props,
+        recognize: manual ? undefined : props.recognize,
+      },
+      locale
+    )
   )
   const snapshot = useSyncExternalStore(
     session.subscribe,

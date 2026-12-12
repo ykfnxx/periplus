@@ -140,6 +140,7 @@
   }
 
   .ink-nav {
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1360,6 +1361,10 @@
       padding-right: 16px;
     }
 
+    .ink-nav .btn-link {
+      padding-inline: 4px;
+    }
+
     .ink-nav {
       gap: 6px;
     }
@@ -1377,6 +1382,10 @@
     .hero-grid {
       padding: 36px 16px 44px;
       gap: 24px;
+    }
+
+    :lang(en) .p-transit-place {
+      font-size: 14px;
     }
 
     .hero-title {

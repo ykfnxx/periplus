@@ -1,3 +1,5 @@
+import { pageLocale } from "@/lib/i18n/server"
+import { translations } from "@/lib/i18n/translate"
 import { cache } from "react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
@@ -11,7 +13,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const share = await load((await params).token)
   if (!share)
     return {
-      title: "这篇游记暂不可访问",
+      title: translations[await pageLocale()].t("shareUnavailable"),
       robots: { index: false, follow: false },
     }
   const photo = share.document.events.flatMap((event) => event.photos)[0]

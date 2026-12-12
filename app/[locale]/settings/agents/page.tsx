@@ -1,3 +1,4 @@
+import { pagePath } from "@/lib/i18n/server"
 import "@/styles/app.css"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
@@ -7,7 +8,7 @@ import AgentKeyManagerController from "@/modules/agent/react/AgentKeyManagerCont
 
 export default async function AgentKeysPage() {
   const session = await realSession(await headers())
-  if (!session) redirect("/")
+  if (!session) redirect(await pagePath("/"))
   return (
     <AgentKeyManagerController
       key={session.user.id}

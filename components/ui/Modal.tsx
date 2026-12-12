@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState, type ReactNode } from "react"
 import { Dialog } from "@/components/kumo/components/dialog/dialog"
@@ -27,6 +28,8 @@ export function Modal({
   backdropClassName?: string
   hideClose?: boolean
 }) {
+  const { t } = useI18n()
+
   const [closing, setClosing] = useState(false)
   const [checking, setChecking] = useState(false)
   async function close() {
@@ -66,7 +69,7 @@ export function Modal({
               <Button
                 variant="ghost"
                 shape="square"
-                aria-label="关闭"
+                aria-label={t("close")}
                 className={`absolute top-3 right-3 z-20 ${closeClassName}`}
               />
             }
@@ -83,6 +86,8 @@ export function Modal({
 }
 
 export function useConfirmation() {
+  const { t } = useI18n()
+
   const [question, setQuestion] = useState<{
     message: string
     title: string
@@ -92,7 +97,11 @@ export function useConfirmation() {
   const resolve = useRef<((answer: boolean) => void) | null>(null)
   function ask(
     message: string,
-    { title = "请确认", cancelLabel = "取消", confirmLabel = "继续" } = {}
+    {
+      title = t("pleaseConfirm"),
+      cancelLabel = t("cancel"),
+      confirmLabel = t("continue"),
+    } = {}
   ) {
     return new Promise<boolean>((done) => {
       resolve.current = done

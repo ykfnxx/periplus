@@ -1,3 +1,4 @@
+import { zh } from "@/lib/i18n/messages/zh-CN"
 import { uploadPhotos } from "./upload-photos"
 import { operationId } from "./operation-id"
 import { createStore } from "zustand/vanilla"
@@ -134,7 +135,8 @@ export function createRecordingStore(
             directory: {
               ...get().directory,
               loading: false,
-              error: cause instanceof Error ? cause.message : "目录打开失败",
+              error:
+                cause instanceof Error ? cause.message : zh.cannotOpenLibrary,
             },
           })
       }
@@ -173,7 +175,7 @@ export function createRecordingStore(
       }
       try {
         const snapshot = await api.revision(journeyId, revision, cache.userId)
-        if (disposed || !cache.active()) throw new Error("旅程页面已关闭。")
+        if (disposed || !cache.active()) throw new Error(zh.journeyClosed)
         await cache.saveRevision(snapshot)
         return snapshot
       } catch (cause) {
@@ -253,7 +255,8 @@ export function createRecordingStore(
           evictIfDenied(cause)
           set({
             loading: false,
-            error: cause instanceof Error ? cause.message : "旅程打开失败。",
+            error:
+              cause instanceof Error ? cause.message : zh.cannotOpenJourney,
           })
         }
       } finally {
@@ -269,11 +272,8 @@ export function createRecordingStore(
       set({ saving: get().saving + 1 })
       const operation = writes.then(async () => {
         try {
-          if (disposed) throw new Error("旅程页面已关闭。")
-          if (get().conflict)
-            throw new Error(
-              "记录已在别处更新，请先刷新最新版本。输入会保留在编辑区。"
-            )
+          if (disposed) throw new Error(zh.journeyClosed)
+          if (get().conflict) throw new Error(zh.editConflict)
           let supersedeIdempotencyKey: string | undefined
           // Confirm uncertain prior mutations before writing a follow-up, unless
           // an exclusive planning choice supersedes an abandoned attempt and lets
@@ -303,13 +303,13 @@ export function createRecordingStore(
               )
               unconfirmed = null
               set({ pendingMutationKey: null })
-              if (disposed) throw new Error("旅程页面已关闭。")
+              if (disposed) throw new Error(zh.journeyClosed)
               get().acceptSavedJourney(result.journey)
               if (previous.idempotencyKey === idempotencyKey) return result
             }
           }
           const journey = get().journey
-          if (!journey) throw new Error("旅程尚未打开。")
+          if (!journey) throw new Error(zh.journeyNotOpenYet)
           const command = typeof input === "function" ? input(journey) : input
           unconfirmed = {
             expectedRevision: journey.revision,
@@ -326,7 +326,7 @@ export function createRecordingStore(
           )
           unconfirmed = null
           set({ pendingMutationKey: null })
-          if (disposed) throw new Error("旅程页面已关闭。")
+          if (disposed) throw new Error(zh.journeyClosed)
           get().acceptSavedJourney(result.journey)
           return result
         } catch (cause) {
@@ -339,10 +339,10 @@ export function createRecordingStore(
             set({ pendingMutationKey: null })
           }
           const message = conflict
-            ? "这份记录已在别处修改。请刷新最新版本后再保存，当前输入仍保留。"
+            ? zh.recordingConflict
             : cause instanceof Error
               ? cause.message
-              : "保存失败，请重试。"
+              : zh.saveFailedRetry
           set({ error: message, conflict })
           if (
             cache &&
@@ -575,8 +575,7 @@ export function createRecordingStore(
         ) {
           await store.getState().mutate((journey) => {
             const event = journey.events.find((item) => item.id === eventId)
-            if (!event)
-              throw new Error("记录已被删除，照片素材已上传，请重新选择归属。")
+            if (!event) throw new Error(zh.entryDeletedAfterUpload)
             const photos = event.photos.map(({ assetId, caption }) => ({
               assetId,
               caption,

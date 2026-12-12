@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+import type { MessageKey } from "@/lib/i18n/messages/zh-CN"
 
 import { useState } from "react"
 import { Check, Copy } from "lucide-react"
@@ -13,14 +15,16 @@ import {
   type IssuedAgentKey,
 } from "../contracts"
 
-export const scopeLabels: Record<AgentScope, string> = {
-  "journey:read": "读取旅程与规划工具",
-  "journey:write": "编辑行程记录",
-  "photos:upload": "上传图片",
-  "journey:create": "新建旅程",
+export const scopeLabels: Record<AgentScope, MessageKey> = {
+  "journey:read": "readPermission",
+  "journey:write": "editEntries",
+  "photos:upload": "uploadPhotos",
+  "journey:create": "newJourney",
 }
 
 export function CopyButton({ label, value }: { label: string; value: string }) {
+  const { t } = useI18n()
+
   const [notice, setNotice] = useState("")
   return (
     <Button
@@ -31,14 +35,14 @@ export function CopyButton({ label, value }: { label: string; value: string }) {
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value)
-          setNotice("已复制")
+          setNotice(t("copied"))
         } catch {
-          setNotice("请手动复制")
+          setNotice(t("copyManually"))
         }
         setTimeout(() => setNotice(""), 2000)
       }}
     >
-      {notice === "已复制" ? <Check size={15} /> : <Copy size={15} />}
+      {notice === t("copied") ? <Check size={15} /> : <Copy size={15} />}
       {notice || label}
     </Button>
   )
@@ -55,6 +59,8 @@ function Connection({
   mcpUrl: string
   close: () => void
 }) {
+  const { t } = useI18n()
+
   const [cli, setCli] = useState(false)
   const { apiKey } = issued
   const origin = new URL(mcpUrl).origin
@@ -76,31 +82,29 @@ function Connection({
   return (
     <>
       <div className="gap-2 flex flex-wrap justify-between">
-        <strong className="text-journal-accent">
-          仅此一次展示，请先保存密钥。
-        </strong>
+        <strong className="text-journal-accent">{t("saveKeyNow")}</strong>
         <span
           role="status"
           className={current?.lastUsedAt ? "text-olive" : "text-journal-muted"}
         >
           {!current || current.revokedAt
-            ? "已失效"
+            ? t("inactive")
             : current.lastUsedAt
-              ? "已连接"
-              : "等待首次连接…"}
+              ? t("connected")
+              : t("waitingForFirstConnection")}
         </span>
       </div>
       <div className="my-4 gap-1 rounded-lg p-3 flex items-center bg-journal-chip">
         <code
-          aria-label="Agent 密钥"
+          aria-label={t("agentKeys")}
           className="min-w-0 text-sm flex-1 break-all select-all"
         >
           {apiKey}
         </code>
-        <CopyButton label="复制密钥" value={apiKey} />
+        <CopyButton label={t("copyKey")} value={apiKey} />
       </div>
       <div className="gap-1 flex flex-wrap items-center">
-        {["MCP JSON", "环境变量 / CLI"].map((label, index) => (
+        {["MCP JSON", t("environmentCli")].map((label, index) => (
           <Button
             key={label}
             type="button"
@@ -117,9 +121,13 @@ function Connection({
         {snippet}
       </pre>
       <div className="flex items-center justify-between">
-        <CopyButton key={String(cli)} label="复制片段" value={snippet} />
+        <CopyButton
+          key={String(cli)}
+          label={t("copySnippet")}
+          value={snippet}
+        />
         <Button variant="primary" className="min-h-10" onClick={close}>
-          完成
+          {t("done")}
         </Button>
       </div>
     </>
@@ -145,6 +153,8 @@ export default function CreateAgentKeyModal({
   onSubmit: (input: AgentKeyInput) => void
   onClose: () => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   const [name, setName] = useState(original?.name || "")
   const [scopes, setScopes] = useState<AgentScope[]>(
     original?.scopes ?? [...AGENT_SCOPES]
@@ -165,7 +175,11 @@ export default function CreateAgentKeyModal({
   return (
     <Modal
       title={
-        issued ? issued.key.name : original ? "轮换密钥" : "创建 Agent 密钥"
+        issued
+          ? issued.key.name
+          : original
+            ? t("rotateKey")
+            : t("createAgentKey")
       }
       className="w-[min(520px,calc(100vw-24px))] max-w-none! [overflow-wrap:anywhere]"
       beforeClose={() => !busy}
@@ -175,7 +189,7 @@ export default function CreateAgentKeyModal({
         <>
           {error && (
             <p role="alert" className="mb-3 text-coral">
-              {error}
+              {localizeMessage(error)}
             </p>
           )}
           {issued ? (
@@ -194,27 +208,23 @@ export default function CreateAgentKeyModal({
               className="space-y-5"
             >
               {original ? (
-                <p className="break-all">
-                  「{original.name}
-                  」的旧密钥将立即失效。新密钥保留原有权限，请在 Agent
-                  中更新配置。
-                </p>
+                <p className="break-all">{t("rotateWarning", original.name)}</p>
               ) : (
                 <>
                   <label className="block">
-                    名称
+                    {t("name")}{" "}
                     <Input
                       className="mt-2 w-full"
                       autoFocus
                       maxLength={100}
                       required
                       value={name}
-                      placeholder="例如，旅行规划助手"
+                      placeholder={t("agentNameExample")}
                       onChange={(event) => setName(event.target.value)}
                     />
                   </label>
                   <fieldset>
-                    <legend>权限 · 适用于所有旅程</legend>
+                    <legend>{t("permissionsForAllJourneys")}</legend>
                     <div className="mt-2 gap-x-2 sm:grid-cols-2 grid grid-cols-1">
                       {AGENT_SCOPES.map((scope) => (
                         <label
@@ -228,31 +238,31 @@ export default function CreateAgentKeyModal({
                             disabled={needsRead && scope === "journey:read"}
                             onChange={() => toggle(scope)}
                           />
-                          {scopeLabels[scope]}
+                          {t(scopeLabels[scope])}
                         </label>
                       ))}
                     </div>
                     {needsRead && (
                       <p className="mt-1 text-xs text-journal-muted">
-                        编辑记录或上传图片需要读取旅程。
+                        {t("readRequired")}
                       </p>
                     )}
                   </fieldset>
                 </>
               )}
               <fieldset>
-                <legend>有效期</legend>
+                <legend>{t("expiresIn")}</legend>
                 <div className="mt-2 gap-1.5 flex flex-wrap">
                   {([30, 90, null] as const).map((days) => (
                     <Button
                       type="button"
-                      className="min-h-10 flex-1 justify-center! whitespace-nowrap"
+                      className="min-h-10 flex-1 justify-center! whitespace-nowrap max-sm:px-2!"
                       key={String(days)}
                       aria-pressed={expiresInDays === days}
                       variant={expiresInDays === days ? "primary" : "secondary"}
                       onClick={() => setExpiry(days)}
                     >
-                      {days ? days + " 天" : "永不过期"}
+                      {days ? t("days", days) : t("neverExpires")}
                     </Button>
                   ))}
                 </div>
@@ -265,7 +275,7 @@ export default function CreateAgentKeyModal({
                   disabled={busy}
                   onClick={close}
                 >
-                  取消
+                  {t("cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -273,7 +283,11 @@ export default function CreateAgentKeyModal({
                   className="min-h-10"
                   disabled={busy || !name.trim() || !scopes.length}
                 >
-                  {busy ? "生成中…" : original ? "确认轮换" : "生成密钥"}
+                  {busy
+                    ? t("generating")
+                    : original
+                      ? t("confirmRotation")
+                      : t("generateKey")}
                 </Button>
               </div>
             </form>

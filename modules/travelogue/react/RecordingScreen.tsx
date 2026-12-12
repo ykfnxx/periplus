@@ -1,4 +1,5 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -31,6 +32,8 @@ export default function RecordingPage({
   developerMode?: boolean
   initialJourney?: JourneySnapshot
 }) {
+  const { t, path } = useI18n()
+
   const router = useRouter()
   useEffect(() => onOtherTabSignOut(() => window.location.reload()), [])
   const query = useSearchParams()
@@ -51,7 +54,7 @@ export default function RecordingPage({
       ...(hasCoordinate
         ? {
             location: {
-              name: "所选位置",
+              name: t("selectedPlace"),
               address: null,
               coordinates: { lat, lng, coordinateSystem: "WGS84" as const },
             },
@@ -95,12 +98,14 @@ export default function RecordingPage({
       onRetryDirectory={() => void store.getState().loadDirectory()}
       initialRequest={initialRequest}
       onRequestHandled={() =>
-        router.replace(journeyHref(journeyId), { scroll: false })
+        router.replace(path(journeyHref(journeyId)), { scroll: false })
       }
-      onOpenJourney={(id, request) => router.push(journeyHref(id, request))}
+      onOpenJourney={(id, request) =>
+        router.push(path(journeyHref(id, request)))
+      }
       developerMode={developerMode}
       store={store}
-      onBack={() => router.push("/journeys")}
+      onBack={() => router.push(path("/journeys"))}
     />
   )
 }

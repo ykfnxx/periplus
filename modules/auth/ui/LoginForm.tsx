@@ -1,4 +1,6 @@
 "use client"
+import { useI18n } from "@/lib/i18n/react"
+
 import PasswordField from "./PasswordField"
 import type { FormEvent } from "react"
 import { Button } from "@/components/kumo/components/button/button"
@@ -22,10 +24,12 @@ export default function LoginForm({
   setPassword: (value: string) => void
   onSwitchToRegister: () => void
 }) {
+  const { t, localizeMessage } = useI18n()
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <Input
-        label="邮箱"
+        label={t("email")}
         type="email"
         value={email}
         onChange={(event) => setEmail(event.target.value)}
@@ -39,7 +43,7 @@ export default function LoginForm({
       />
       {error && (
         <p role="alert" className="text-sm text-coral">
-          {error}
+          {localizeMessage(error)}
         </p>
       )}
       <Button
@@ -48,12 +52,12 @@ export default function LoginForm({
         type="submit"
         loading={isSubmitting}
       >
-        登录
+        {t("signIn")}
       </Button>
       <p className="flex items-center justify-center text-sm text-walnut">
-        没有账号？
+        {t("newHere")}{" "}
         <Button type="button" variant="ghost" onClick={onSwitchToRegister}>
-          注册
+          {t("register")}
         </Button>
       </p>
     </form>
