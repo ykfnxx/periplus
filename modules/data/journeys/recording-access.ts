@@ -28,7 +28,7 @@ export async function assertJourneyCommandAccess(
   journey: JourneySnapshot,
   command: JourneyCommand
 ) {
-  await checkAgentWrite(tx, context, journey.id, "journey:write")
+  await checkAgentWrite(tx, context, "journey:write")
   if (isJourneyManager(context, journey.ownerId)) return
   if (
     !(await tx.journeyMember.findUnique({

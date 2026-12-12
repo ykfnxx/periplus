@@ -1675,7 +1675,7 @@
     },
     {
       "id": "headless-byoa-http-mcp-parity",
-      "title": "Full HTTP /api/mcp parity planning and refinement over OAuth bearer token",
+      "title": "Full HTTP /api/mcp parity planning and refinement over an account API key",
       "category": "headless_byoa_parity",
       "region": "cn",
       "multiTrial": true,
@@ -1719,7 +1719,7 @@
         "requireHttpMcpTransport": true,
         "maxStepsPerTurn": 8,
         "maxLatencyMsPerTurn": 30000,
-        "rubricFocus": "Verifies full BYOA parity: every MCP read/write executes through real HTTP /api/mcp with OAuth token and produces identical grounded itinerary quality."
+        "rubricFocus": "Verifies full BYOA parity: every MCP read/write executes through real HTTP /api/mcp with an account API key and produces identical grounded itinerary quality."
       }
     }
   ]

@@ -28,7 +28,7 @@ afterEach(async () => {
     await client.end()
   }
 })
-async function saved() {
+async function saved(agentGrantId: string | null = null) {
   const journey = journeyFixture()
   await client.query("BEGIN")
   await client.query(
@@ -36,8 +36,8 @@ async function saved() {
     [journey.id, journey.ownerId, journey.title, JSON.stringify(journey)]
   )
   await client.query(
-    `INSERT INTO "JourneyRevision"("id","journeyId","revision","operation","snapshotJson","patchJson","inversePatchJson","actorUserId","idempotencyKey") VALUES ('rev','journey',1,'create',$1,'[]','[]','owner','create')`,
-    [JSON.stringify(journey)]
+    `INSERT INTO "JourneyRevision"("id","journeyId","revision","operation","snapshotJson","patchJson","inversePatchJson","actorUserId","idempotencyKey","agentGrantId") VALUES ('rev','journey',1,'create',$1,'[]','[]','owner','create',$2)`,
+    [JSON.stringify(journey), agentGrantId]
   )
   await client.query("COMMIT")
   return journey
@@ -167,6 +167,68 @@ describe("fresh PostgreSQL single-event baseline", () => {
     ).toBe(1)
   })
 
+  it("archives both historical grant types without rewriting revision or asset attribution", async () => {
+    await client.query(
+      readFileSync(
+        "prisma/migrations/20261207000000_agent_creation_grants/migration.sql",
+        "utf8"
+      )
+    )
+    await client.query(`INSERT INTO "OauthClient"(id,"clientId",name) VALUES ('old','client','Travel bot');
+      INSERT INTO "AgentGrant"(id,"userId","clientId","authorizationKey",scopes,"expiresAt")
+      VALUES ('creator','owner','client','create',ARRAY['journey:create'],now())`)
+    await saved("creator")
+    await client.query(`INSERT INTO "AgentGrant"(id,"userId","clientId","journeyId","authorizationKey",scopes,"expiresAt","revokedAt")
+      VALUES ('writer','owner','missing','journey','write',ARRAY['journey:write'],now(),'2026-01-01');
+      INSERT INTO "Asset"(id,"ownerId",kind,"storageKey","mimeType","sizeBytes",checksum,"agentGrantId")
+      VALUES ('photo','owner','IMAGE','photo','image/png',1,'a','writer')`)
+    const before = await client.query('SELECT * FROM "JourneyRevision"')
+    await client.query(
+      readFileSync(
+        "prisma/migrations/20261212000000_agent_api_keys_replace_oauth/migration.sql",
+        "utf8"
+      )
+    )
+    expect(
+      (await client.query('SELECT * FROM "JourneyRevision"')).rows
+    ).toEqual(before.rows)
+    const grants = await client.query(
+      `SELECT id,name,"revokedAt","keyPrefix","keyHmac" FROM "AgentGrant" ORDER BY id`
+    )
+    expect(grants.rows).toEqual([
+      {
+        id: "creator",
+        name: "Travel bot",
+        revokedAt: expect.any(Date),
+        keyPrefix: null,
+        keyHmac: null,
+      },
+      {
+        id: "writer",
+        name: "missing",
+        revokedAt: new Date("2026-01-01T00:00:00"),
+        keyPrefix: null,
+        keyHmac: null,
+      },
+    ])
+    for (const id of ["writer", "creator"])
+      await expect(
+        client.query('DELETE FROM "AgentGrant" WHERE id=$1', [id])
+      ).rejects.toThrow(/foreign key/)
+    expect(
+      (
+        await client.query(
+          "SELECT table_name FROM information_schema.tables WHERE table_schema=$1 AND table_name LIKE 'Oauth%'",
+          [schema]
+        )
+      ).rowCount
+    ).toBe(0)
+    await expect(
+      client.query(
+        `INSERT INTO "AgentGrant"(id,"userId",name,scopes) VALUES ('bad','owner','bad',ARRAY['journey:read'])`
+      )
+    ).rejects.toThrow("agent_grant_active_key_check")
+  })
   it("has no old container, graph link or type detail tables", async () => {
     const rows = (
       await client.query(

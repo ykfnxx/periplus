@@ -1,131 +1,79 @@
 # External Agent access
 
-Periplus exposes Streamable HTTP MCP at `https://beta.periplus.cc/api/mcp`.
-Use that URL in a remote MCP client. Clients discover OAuth through:
+Open the Journey library, select **账号设置 → Agent 密钥** and create a key at
+`/settings/agents`. Give each integration its own name and select the permissions
+it needs. The full key appears only at creation or rotation. Copy it or the
+generated MCP JSON into the client’s private configuration before closing the dialog.
 
-- `/.well-known/oauth-protected-resource/api/mcp`
-- `/.well-known/oauth-authorization-server/api/auth`
+The Streamable HTTP endpoint is `https://beta.periplus.cc/api/mcp` on Beta.
+Use the MCP address displayed by your own instance. Send
+`Authorization: Bearer <key>` to that endpoint and to `/api/agent/v1/*`.
+`GET /api/agent/v1/whoami` returns the key ID, name, account ID and name,
+scopes, expiry and MCP URL. The first successful request updates the connection
+indicator. Subsequent usage timestamps update at most once every five minutes.
 
-The existing browser consent page selects an existing Journey. Headless clients
-can also obtain explicit consent through the HTTP endpoints below. No UI change
-is required. Granting permission and creating a Journey are separate operations.
+## Permissions and lifetime
 
-## Clients and permissions
-
-Use OAuth authorization code with PKCE S256. Access tokens last 15 minutes.
-Request `offline_access` to receive a rotating refresh token. Grants expire after
-30 days; expiry, revocation, account suspension, and removal from a Journey
-invalidate access, including refresh.
-
-A client needs either an administrator-created native client registration or an
-HTTPS Client ID Metadata Document (CIMD). The server does not advertise dynamic
-client registration. Register the exact redirect URI, use
-`token_endpoint_auth_method: "none"`, and allow the requested scopes and
-`resource: <origin>/api/mcp`. A client supporting only dynamic registration
-needs a pre-registered client ID. Do not assume every MCP host supports CIMD.
+A key covers all Journeys the user owns or joins, including future ones.
+It follows current membership and author permissions, even for administrators.
+Account suspension blocks access. Leaving a shared Journey removes access to
+that Journey. Keys cannot administer accounts, invitations, shares or other keys.
 
 | Permission | What it permits |
 | --- | --- |
-| `journey:create` | Create private Journeys owned by the user; no access to existing Journeys and no content editing |
-| `journey:read` | Read the one authorized Journey, events, confirmed receipts, and linked image bytes |
-| `journey:write` | Edit that Journey subject to the user's existing owner/member permissions; requires read permission at consent |
-| `photos:upload` | Stage images under that Journey grant; attaching them also needs write permission |
-| `offline_access` | Refresh the granted access |
+| `journey:read` | List accessible Journeys, read events, receipts and linked images, and use planning tools |
+| `journey:write` | Edit accessible content under owner/member rules. Requires read permission |
+| `photos:upload` | Stage images using this key. Requires read permission. Attaching requires write permission |
+| `journey:create` | Explicitly create a private Journey owned by the user |
 
-Creation grants and Journey grants are separate. A creation-only token discovers
-only `periplus_create_journey`. It does not acquire editing access merely because
-it created a Journey. Authorize the returned Journey ID separately before writing.
-A Journey token cannot create additional Journeys.
+Issuing a key creates no Journey. A creation-only key discovers only
+`periplus_create_journey`. A key with create, read and write permissions
+can immediately edit the returned Journey ID.
 
-An administrator can register the example using their login session with
-`POST /api/auth/oauth2/create-client` (JSON, application `Origin`):
-
-```json
-{
-  "client_name": "Periplus headless example",
-  "application_type": "native",
-  "token_endpoint_auth_method": "none",
-  "redirect_uris": ["http://localhost:49871/callback"],
-  "grant_types": ["authorization_code", "refresh_token"],
-  "scope": "journey:create journey:read journey:write photos:upload offline_access"
-}
-```
-
-Use the response's `client_id`. The server assigns its configured default MCP
-resource; do not send a `resources` field to this HTTP endpoint. The
-`adminCreateOAuthClient` API is server-only and has no public HTTP route.
-Registration permits the client to request scopes; only the user's later consent
-grants access. The configured client-registration privilege requires an administrator.
-
-On upgrade, the server synchronizes the supported scopes of its own MCP resource.
-Existing client registrations and user grants retain their original scopes.
-For creation access, register a client allowing `journey:create` and obtain a new
-creation grant; existing Journey grants remain valid for their original operations.
+Keys expire after 90 days by default. The other options are 30 days and no
+expiry. Up to 20 active keys may coexist per user. Rotation keeps the name and
+permissions, revokes the previous key immediately and returns a new one.
+Update the client configuration after rotation. Revocation is permanent.
 
 ## Runnable Node client
 
-The repository includes `scripts/agent-client.mjs`, using the MCP TypeScript
-client installed by `npm ci`. It performs PKCE, explicit consent, token exchange,
-refresh, tool calls and multipart upload over real HTTP. It does not import
-application routes or bypass authorization.
-
-First obtain a native client ID from your administrator, registered with
-`http://localhost:49871/callback` (or supply `--redirect-uri`). CIMD clients may
-instead pass their metadata URL as `--client-id`.
-
-Sign in as the user using the existing authentication API. Store the user's
-email/password JSON in a local private `login.json`; do not commit that file,
-the cookie jar, or token files. This step is performed by the user, not by an
-Agent possessing only a Journey token.
+Run `npm ci` and load the key into `PERIPLUS_AGENT_KEY` from your secret
+manager or a private prompt. The client reads it from the environment.
+Do not put the key in arguments, logs or version control.
 
 ```bash
-umask 077
-ORIGIN=http://127.0.0.1:3239
-curl --fail-with-body --silent --show-error \
-  --cookie-jar session.cookies \
-  -H "Origin: $ORIGIN" -H 'Content-Type: application/json' \
-  --data-binary @login.json "$ORIGIN/api/auth/sign-in/email" >/dev/null
+ORIGIN=https://beta.periplus.cc
+read -rs PERIPLUS_AGENT_KEY
+export PERIPLUS_AGENT_KEY
+node scripts/agent-client.mjs whoami --origin "$ORIGIN"
+node scripts/agent-client.mjs call --origin "$ORIGIN" --name tools/list
+node scripts/agent-client.mjs call --origin "$ORIGIN" --name periplus_list_journeys
 ```
 
-Use the deployment origin instead when connecting to a deployed server. The
-`--origin` passed to every command must match the token's resource.
-
-### Grant creation permission, then explicitly create
+### Create a Journey on request
 
 ```bash
-node scripts/agent-client.mjs authorize --origin "$ORIGIN" \
-  --client-id "$CLIENT_ID" --cookies session.cookies \
-  --creation --tokens create.tokens.json
-
 node scripts/agent-client.mjs call --origin "$ORIGIN" \
-  --tokens create.tokens.json --name periplus_create_journey \
+  --name periplus_create_journey \
   --args '{"title":"Singapore weekend","idempotencyKey":"weekend-create-1"}'
 ```
 
-The first command creates **zero Journeys**. The second returns
-`structuredContent.journey.id`, revision 1, and `replayed: false`. Repeating
-the identical second command returns the same Journey with `replayed: true`.
-Reusing its key with a different title or description returns
-`IDEMPOTENCY_CONFLICT`. Choose a new key for a different user-requested Journey.
+The result contains `structuredContent.journey.id`, revision 1 and
+`replayed: false`. Repeating the same call with the same API key returns
+the same Journey with `replayed: true`. Reusing the idempotency key with a
+different title or description returns `IDEMPOTENCY_CONFLICT`.
 
-### Grant editing permission and write a record
+### Write a record
 
-Set `JOURNEY_ID` to that returned ID. This is a second explicit authorization.
+Set `JOURNEY_ID` to the chosen Journey ID.
 
 ```bash
-node scripts/agent-client.mjs authorize --origin "$ORIGIN" \
-  --client-id "$CLIENT_ID" --cookies session.cookies \
-  --journey "$JOURNEY_ID" --tokens journey.tokens.json
-
 node scripts/agent-client.mjs call --origin "$ORIGIN" \
-  --tokens journey.tokens.json --name tools/list
-
-node scripts/agent-client.mjs call --origin "$ORIGIN" \
-  --tokens journey.tokens.json --name periplus_get_journey \
+  --name periplus_get_journey \
   --args "{\"journeyId\":\"$JOURNEY_ID\"}"
 
 node scripts/agent-client.mjs call --origin "$ORIGIN" \
-  --tokens journey.tokens.json --name periplus_create_event \
+  --name periplus_create_event \
   --args "{\"journeyId\":\"$JOURNEY_ID\",\"expectedRevision\":1,\"idempotencyKey\":\"lunch-1\",\"afterEventId\":null,\"content\":{\"category\":\"MEAL\",\"date\":\"2026-12-07\",\"title\":\"Lunch\"}}"
 ```
 
@@ -141,7 +89,7 @@ revision or attach the photo.
 
 ```bash
 node scripts/agent-client.mjs upload --origin "$ORIGIN" \
-  --tokens journey.tokens.json --journey "$JOURNEY_ID" \
+  --journey "$JOURNEY_ID" \
   --file lunch.png --mime image/png --upload-id lunch-photo-1
 ```
 
@@ -149,19 +97,19 @@ Set `ASSET_ID` to the response's `assetId`, then attach it:
 
 ```bash
 node scripts/agent-client.mjs call --origin "$ORIGIN" \
-  --tokens journey.tokens.json --name periplus_set_event_photos \
+  --name periplus_set_event_photos \
   --args "{\"journeyId\":\"$JOURNEY_ID\",\"eventId\":\"$EVENT_ID\",\"expectedRevision\":2,\"idempotencyKey\":\"attach-lunch-1\",\"photos\":[{\"assetId\":\"$ASSET_ID\",\"caption\":\"Lunch\"}],\"coverAssetId\":\"$ASSET_ID\"}"
 
 node scripts/agent-client.mjs call --origin "$ORIGIN" \
-  --tokens journey.tokens.json --name periplus_get_photo \
+  --name periplus_get_photo \
   --args "{\"journeyId\":\"$JOURNEY_ID\",\"assetId\":\"$ASSET_ID\"}"
 ```
 
 `periplus_get_photo` returns an MCP image content block. HTTP clients can also
 `GET /api/agent/v1/journeys/{journeyId}/photos/{assetId}` with the same bearer
-token; HEAD and byte ranges are supported. Storage may redirect to a short-lived
+key. HEAD and byte ranges are supported. Storage may redirect to a short-lived
 signed file URL. Reading requires a current photo or receipt association with
-the authorized Journey: an upload alone does not make an image readable here.
+the specified Journey. an upload alone does not make an image readable here.
 
 `periplus_set_event_photos` replaces the event's **complete ordered photo list**.
 Read it first and preserve other photos. Omitting a photo detaches it. New or
@@ -171,13 +119,13 @@ rejects oversized new or edited values. A non-null cover must appear in the
 submitted list.
 Uploads accept JPEG, PNG, WebP or GIF, at most 64 MiB. Reuse the same `uploadId`
 and bytes after a lost response; the upload is stored once. Staged uploads from
-another grant cannot be attached.
+another key cannot be attached.
 
 ### Confirm a receipt
 
 Upload its image with the same upload endpoint. Optionally call
 `periplus_extract_receipt` with `journeyId` and `assetId`. OCR accepts linked
-images or images staged by the current grant, supports JPEG/PNG/WebP up to
+images or images staged by the current key, supports JPEG/PNG/WebP up to
 20 MiB, and returns candidate `fields` plus recognized `lines`. It does not save
 a receipt. Confirm the candidate values with the user before writing.
 
@@ -212,12 +160,12 @@ own receipts. Removal detaches the receipt without deleting the stored asset.
 ## Tool reference and errors
 
 All names below have the `periplus_` prefix. Discover exact machine-readable
-input schemas with `tools/list`; tools without the token's scope are omitted.
+input schemas with `tools/list`. Tools without the key's scope are omitted.
 
 | Scope | Tools |
 | --- | --- |
 | create | `create_journey` |
-| read | `list_journeys`, `get_journey`, `get_event`, `get_photo`, `extract_receipt`, `search_place`, `plan_route`, `plan_route_matrix`, `search_trains`, `search_flights` |
+| read | `list_journeys`, `get_journey`, `get_event`, `get_photo`, `extract_receipt`, `present_options`, `search_place`, `plan_route`, `plan_route_matrix`, `search_trains`, `search_flights` |
 | write | `update_journey`, `create_event`, `update_event`, `move_event`, `remove_event`, `set_event_photos`, `update_photo`, `move_photo`, `add_receipt`, `update_receipt`, `remove_receipt`, `batch_events`, `revert_revision` |
 
 Successful data is in `structuredContent`, except image content from
@@ -236,7 +184,7 @@ photo list or increment the version without reading it.
 
 ## Planning batches and revision undo
 
-`periplus_batch_events` uses the existing Journey write grant and accepts
+`periplus_batch_events` uses the journey:write scope and accepts
 `journeyId`, `expectedRevision`, `idempotencyKey`, and 1–100 ordered `operations`.
 Operations are `journey.update`, `event.add`, `event.update`, `event.move`, and
 `event.remove`, with the same fields as the individual commands. One batch
@@ -258,7 +206,7 @@ Save a request such as this in `batch.json`, replacing the Journey ID and revisi
 
 ```bash
 node scripts/agent-client.mjs call --origin "$ORIGIN" \
-  --tokens edit.tokens.json --name periplus_batch_events --args-file batch.json
+  --name periplus_batch_events --args-file batch.json
 ```
 
 Adds default to `PLANNED`. A unique `clientRef` may be referenced by later
@@ -291,64 +239,44 @@ created together). It stays pinned across subsequent edits and undo. Sharing an
 ACTIVE or COMPLETED Journey includes only recorded events and their photos;
 DRAFT plans remain shareable in full.
 
-## Headless consent and revocation APIs
+## Key management and upgrade
 
-These endpoints require the user's real login session, not an Agent bearer
-token. Mutation requests must send the application's `Origin`.
+Key management requires a fresh browser session and same-origin requests.
+Send the application's `Origin` on mutations. Agent credentials cannot call
+these endpoints.
 
-1. Start `GET /api/auth/oauth2/authorize` with client ID, redirect URI, resource,
-   scopes, state and PKCE challenge. Retain the signed OAuth query returned in
-   the redirect to `/agent/authorize` (a JSON `url` from the Next.js adapter or
-   an HTTP Location header).
-2. For creation, `POST /api/agent/authorize-creation` with
-   `{"oauthQuery":"<signed-query>","accept":true}`. The request must have asked for
-   `journey:create`; only creation and optional offline access are granted.
-   There is no Journey selector and no Journey is created.
-3. For an existing Journey, `POST /api/agent/authorize` with `oauthQuery`,
-   `accept`, `journeyId`, and selected Journey scopes, including
-   `journey:read`.
-4. Exchange the returned authorization code at `POST /api/auth/oauth2/token`
-   with the verifier. `accept:false` denies either consent request.
-5. List creation grants using `GET /api/agent/creation-grants`; revoke one using
-   `DELETE /api/agent/creation-grants` with `{"grantId":"<id>"}`. Only the
-   granting user can list or revoke these account-level grants. Journey grants
-   retain the existing UI and
-   `DELETE /api/journeys/{journeyId}/agent-grants/{grantId}`.
+| Request | Result |
+| --- | --- |
+| `GET /api/agent/keys` | Masked key metadata for the signed-in account and its MCP URL |
+| `POST /api/agent/keys` | Send `name` (1–100 characters), `scopes` (at least one) and optional `expiresInDays` (30, 90 or null). Returns `{ key, apiKey }` once with status 201 |
+| `POST /api/agent/keys/{id}/rotate` | Optionally supply `expiresInDays` (default 90). Returns the replacement once with status 201 |
+| `DELETE /api/agent/keys/{id}` | Revokes an owned key. Repeating the request succeeds |
 
-Authorization never creates content. Creation never silently expands a grant.
+A 409 with `AGENT_KEY_LIMIT_REACHED` means the active-key limit is full.
+Rotation still works at the limit. Authentication errors identify missing,
+invalid, expired or revoked keys with HTTP 401 and `AGENT_KEY_MISSING`,
+`AGENT_KEY_INVALID`, `AGENT_KEY_EXPIRED` or `AGENT_KEY_REVOKED`. A forbidden
+origin, suspended account or missing upload permission returns 403 with
+`AGENT_KEY_FORBIDDEN`.
 
-## Validation and deployment
+The migration retires all previous external authorizations, retains their
+revision and asset references and drops the old provider tables. Coordinate
+the cutover with the application upgrade. Old clients must switch to a newly
+issued key. The previous application cannot run against the upgraded schema.
 
-The external-Agent test suite covers OAuth, creation versus consent, replay,
-separate edit permission, receipt operations, linked-image reads, revocation and
-existing member restrictions. Run it against an isolated configured PostgreSQL
-database:
+Key verification uses HMAC-SHA-256 with a dedicated secret derived from
+`BETTER_AUTH_SECRET` by default. An optional `PERIPLUS_AGENT_KEY_HMAC_SECRET`
+of at least 32 characters overrides it. Changing the effective secret
+invalidates existing keys. Use the same value on every instance.
+
+Run the upgrade and access tests against a disposable PostgreSQL database.
 
 ```bash
 npx prisma generate
 npx prisma migrate deploy
+npm run test:schema
 npm run test:unit -- --run tests/unit/modules/agent/external-agent.test.ts
 ```
-
-The executable example was verified against an isolated production build on the
-development server: administrator client registration through the public HTTP
-endpoint, sign-in, PKCE, creation consent with zero Journeys, creation
-and replay, separate editing consent, event/photo writes, image bytes, manual
-receipt readback, and rotating refresh. OCR success/failure used mocked provider
-responses in the Agent tests. This does not assert a Beta write or live OCR test;
-Beta runs only features included in its deployed commit.
-
-The `20261207000000_agent_creation_grants` migration makes
-`AgentGrant.journeyId` nullable for creation grants without changing existing
-grants. The standard `prisma migrate deploy` step applies it on both fresh and
-existing databases before the new application starts; no manual database edit
-is required. The planning feature branch extends the fresh-development baseline; use a fresh
-isolated database for this branch. Its planning schema is not an existing-site
-upgrade migration.
-
-Sharing, invitations, cross-Journey maps, weather, offline browser drafts and
-account administration are not exposed through these Agent tools.
-
 
 ## Route-planning tools and built-in sessions
 

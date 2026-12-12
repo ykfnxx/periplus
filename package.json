@@ -20,8 +20,6 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
-    "@better-auth/cimd": "1.7.20",
-    "@better-auth/oauth-provider": "1.7.20",
     "@dnd-kit/react": "0.5.1",
     "@earendil-works/pi-agent-core": "1.8.0",
     "@earendil-works/pi-ai": "1.8.0",

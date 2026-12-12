@@ -26,7 +26,7 @@ it.each([true, false])(
   async (redirect) => {
     const authenticated = vi.fn()
     signIn.mockResolvedValue({
-      data: { redirect, url: redirect ? "/agent/authorize" : undefined },
+      data: { redirect },
       error: null,
     })
     render(

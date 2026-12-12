@@ -5,6 +5,10 @@ import {
   agentAuthResponse,
 } from "@/modules/agent/server/access"
 import { AgentAuthorizationError } from "@/modules/agent/contracts"
+import {
+  getRecordingJourney,
+  RecordingNotFoundError,
+} from "@/modules/data/journeys/recording-service"
 import { uploadPhotoResource } from "@/modules/data/photos/photo-repository"
 import { PHOTO_MAX_BYTES, PHOTO_SIZE_ERROR } from "@/modules/domain/photo"
 import {
@@ -23,12 +27,8 @@ export async function POST(
       "journey:read",
       "photos:upload",
     ])
-    if ((await params).journeyId !== identity.grant.journeyId) {
-      throw new AgentAuthorizationError(
-        "Journey is outside this authorization",
-        403
-      )
-    }
+    const { journeyId } = await params
+    await getRecordingJourney(identity.context, journeyId)
     let form: FormData
     try {
       form = await request.formData()
@@ -64,10 +64,10 @@ export async function POST(
       )
     }
     const key = createHash("sha256")
-      .update(JSON.stringify([identity.grant.id, uploadId]))
+      .update(JSON.stringify([identity.grant.id, journeyId, uploadId]))
       .digest("hex")
     const result = await uploadPhotoResource(
-      identity.context,
+      { ...identity.context, agentUploadJourneyId: journeyId },
       file,
       `agent-${key}`,
       {},
@@ -88,6 +88,11 @@ export async function POST(
   } catch (error) {
     if (error instanceof AgentAuthorizationError)
       return agentAuthResponse(error)
+    if (error instanceof RecordingNotFoundError)
+      return Response.json(
+        { code: "NOT_FOUND", message: error.message },
+        { status: 404 }
+      )
     if (error instanceof z.ZodError || error instanceof AssetInputError) {
       return Response.json(
         { code: "INVALID_INPUT", message: error.message },

@@ -15,8 +15,7 @@ import JourneyMembers from "@/modules/travelogue/ui/collaboration/JourneyMembers
 import InkLanding from "@/modules/auth/ui/InkLanding"
 import LoginForm from "@/modules/auth/ui/LoginForm.preview"
 import RegisterForm from "@/modules/auth/ui/RegisterForm.preview"
-import AuthorizeForm from "@/modules/agent/ui/AuthorizeForm.preview"
-import GrantList from "@/modules/agent/ui/GrantList.preview"
+import AgentKeyManager from "@/modules/agent/ui/AgentKeyManager.preview"
 import type { PreviewVariant } from "@/modules/travelogue/ui/workbench/fixtures.preview"
 const scenes = {
   工作台: RecordingWorkbench,
@@ -30,8 +29,7 @@ const scenes = {
   首页: InkLanding,
   登录: LoginForm,
   注册: RegisterForm,
-  授权: AuthorizeForm,
-  已有授权: GrantList,
+  Agent密钥: AgentKeyManager,
 }
 export default function PreviewGallery() {
   const [scene, setScene] = useState<keyof typeof scenes>("事件编辑")

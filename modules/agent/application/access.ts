@@ -1,36 +1,70 @@
 import { createStore } from "zustand/vanilla"
 import type { AgentAccessApi } from "../ports"
-import type { AgentGrant } from "../contracts"
-export function createGrantSession(
-  journeyId: string,
-  grants: AgentGrant[],
+import type { AgentKey, AgentKeyInput, IssuedAgentKey } from "../contracts"
+
+export function createAgentKeySession(
+  initial: AgentKey[],
   api: AgentAccessApi
 ) {
   const state = createStore(() => ({
-    grants,
-    busy: null as string | null,
-    error: null as string | null,
+    keys: initial,
+    dialog: null as "create" | AgentKey | null,
+    issued: null as IssuedAgentKey | null,
+    error: "",
+    busy: false,
   }))
+
+  function markRevoked(id: string) {
+    state.setState(({ keys }) => ({
+      keys: keys.map((key) =>
+        key.id === id ? { ...key, revokedAt: new Date().toISOString() } : key
+      ),
+    }))
+  }
+  async function save(action: () => Promise<void>) {
+    state.setState({ busy: true, error: "" })
+    try {
+      await action()
+    } catch (error) {
+      state.setState({
+        error: error instanceof Error ? error.message : "保存失败，请重试。",
+      })
+    } finally {
+      state.setState({ busy: false })
+    }
+  }
   return {
-    getState: state.getState,
-    subscribe: state.subscribe,
-    async revoke(id: string) {
-      state.setState({ busy: id, error: null })
+    state,
+    open(dialog: "create" | AgentKey | null) {
+      state.setState({ dialog, issued: null, error: "" })
+    },
+    submit(input: AgentKeyInput) {
+      const { dialog } = state.getState()
+      if (!dialog) return
+      return save(async () => {
+        const issued =
+          dialog === "create"
+            ? await api.create(input)
+            : await api.rotate(dialog.id, input.expiresInDays)
+        if (dialog !== "create") markRevoked(dialog.id)
+        state.setState(({ keys }) => ({ keys: [issued.key, ...keys], issued }))
+      })
+    },
+    revoke(id: string) {
+      return save(async () => {
+        await api.revoke(id)
+        markRevoked(id)
+      })
+    },
+    async refresh(signal: AbortSignal) {
       try {
-        await api.revoke(journeyId, id)
-        state.setState(({ grants }) => ({
-          grants: grants.map((grant) =>
-            grant.id === id
-              ? { ...grant, revokedAt: new Date().toISOString() }
-              : grant
-          ),
-        }))
-      } catch (cause) {
-        state.setState({
-          error: cause instanceof Error ? cause.message : "撤销失败，请重试。",
-        })
-      } finally {
-        state.setState({ busy: null })
+        const { keys } = await api.list(signal)
+        if (!signal.aborted) state.setState({ keys, error: "" })
+      } catch {
+        if (!signal.aborted)
+          state.setState({
+            error: "暂时无法查询连接状态，请检查网络或重新登录。",
+          })
       }
     },
   }

@@ -1,59 +1,75 @@
-import { isAPIError } from "better-auth/api"
+import { timingSafeEqual } from "node:crypto"
+import type { AgentGrant } from "@prisma/client"
 import { prisma } from "@/modules/data/db/prisma"
-import { auth } from "@/modules/auth/server/auth"
 import { AgentAuthorizationError, type AgentScope } from "../contracts"
-import { requireAgentGrant } from "./grants"
-import { agentIssuer, agentResource } from "./oauth"
+import { requireActiveGrant, type GrantState } from "./grants"
+import { agentResource, keyHmac, prefixLength } from "./api-keys"
+
+type Candidate = GrantState &
+  Pick<AgentGrant, "id" | "userId" | "name" | "lastUsedAt"> & {
+    keyHmac: string
+    userName: string
+  }
 
 export async function authenticateAgent(
   request: Request,
-  required: readonly (AgentScope | "journey:create")[] = []
+  required: readonly AgentScope[] = []
 ) {
   const origin = request.headers.get("origin")
-  if (origin && origin !== new URL(agentResource).origin) {
-    throw new AgentAuthorizationError("Origin is not allowed", 403)
-  }
-  const authorization = request.headers.get("authorization")
-  const match = authorization?.match(/^Bearer (\S+)$/i)
-  if (!match)
-    throw new AgentAuthorizationError("Bearer access token is required")
-  let claims
-  try {
-    claims = await auth.api.verifyAgentAccessToken({
-      body: { token: match[1] },
-    })
-  } catch (error) {
-    if (isAPIError(error) && error.statusCode < 500) {
-      throw new AgentAuthorizationError("Access token is not active")
-    }
-    throw error
-  }
-  const audience = typeof claims.aud === "string" ? [claims.aud] : claims.aud
-  if (
-    claims.iss !== agentIssuer ||
-    !audience?.includes(agentResource) ||
-    typeof claims.sub !== "string" ||
-    typeof claims.grant_id !== "string"
-  ) {
-    throw new AgentAuthorizationError("Access token is not for this resource")
-  }
-  const scopes = typeof claims.scope === "string" ? claims.scope.split(" ") : []
-  if (required.some((scope) => !scopes.includes(scope))) {
+  if (origin && origin !== new URL(agentResource).origin)
     throw new AgentAuthorizationError(
-      "Additional permission is required",
+      "Origin is not allowed",
       403,
-      required
+      "AGENT_KEY_FORBIDDEN"
+    )
+  const authorization = request.headers.get("authorization")
+  if (!authorization)
+    throw new AgentAuthorizationError(
+      "Bearer key required",
+      401,
+      "AGENT_KEY_MISSING"
+    )
+  const token = authorization.match(/^Bearer (\S+)$/i)?.[1]
+  if (!token || !/^sk_periplus_[0-9a-f]{64}$/.test(token))
+    throw new AgentAuthorizationError(
+      "Invalid agent key",
+      401,
+      "AGENT_KEY_INVALID"
+    )
+  const prefix = token.slice(0, prefixLength)
+  const digest = keyHmac(token)
+  // Prefixes are not unique. Only a full digest match identifies a grant.
+  const matches = ({ keyHmac }: { keyHmac: string }) =>
+    timingSafeEqual(digest, Buffer.from(keyHmac, "hex"))
+  const candidates = await prisma.$queryRaw<Candidate[]>`
+    SELECT g.id, g."userId", g.name, g."keyHmac", g.scopes, g."lastUsedAt",
+      g."expiresAt", g."revokedAt", u.banned, u.name AS "userName"
+    FROM "AgentGrant" g JOIN "user" u ON u.id = g."userId"
+    WHERE g."keyPrefix" = ${prefix} AND g."revokedAt" IS NULL`
+  const grant = candidates.find(matches)
+  if (!grant) {
+    const revoked = await prisma.$queryRaw<{ keyHmac: string }[]>`
+      SELECT "keyHmac" FROM "AgentGrant" WHERE "keyPrefix" = ${prefix} AND "revokedAt" IS NOT NULL`
+    if (revoked.some(matches))
+      throw new AgentAuthorizationError(
+        "Agent key is no longer active",
+        401,
+        "AGENT_KEY_REVOKED"
+      )
+    throw new AgentAuthorizationError(
+      "Invalid agent key",
+      401,
+      "AGENT_KEY_INVALID"
     )
   }
-  const grant = await requireAgentGrant(claims.grant_id, claims.sub, required)
-  if (grant.clientId !== claims.client_id)
-    throw new AgentAuthorizationError("Client does not match authorization")
+  requireActiveGrant(grant, required)
   const now = new Date()
   const cutoff = new Date(now.getTime() - 5 * 60_000)
   if (!grant.lastUsedAt || grant.lastUsedAt <= cutoff) {
     await prisma.agentGrant.updateMany({
       where: {
         id: grant.id,
+        revokedAt: null,
         OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: cutoff } }],
       },
       data: { lastUsedAt: now },
@@ -65,32 +81,20 @@ export async function authenticateAgent(
       role: "user" as const,
       agentGrantId: grant.id,
     },
-    grant,
-    scopes,
-    token: match[1],
+    grant: { id: grant.id, name: grant.name, expiresAt: grant.expiresAt },
+    user: { id: grant.userId, name: grant.userName },
+    scopes: grant.scopes,
+    token,
   }
 }
 export type AgentIdentity = Awaited<ReturnType<typeof authenticateAgent>>
 
 export function agentAuthResponse(error: AgentAuthorizationError) {
-  const metadata = new URL(
-    "/.well-known/oauth-protected-resource/api/mcp",
-    agentResource
-  ).href
-  const challenge = [`Bearer resource_metadata="${metadata}"`]
-  if (error.scopes.length)
-    challenge.push(
-      'error="insufficient_scope"',
-      `scope="${error.scopes.join(" ")}"`
-    )
   return Response.json(
-    { error: error.message },
+    { error: error.message, code: error.code },
     {
       status: error.status,
-      headers: {
-        "WWW-Authenticate": challenge.join(", "),
-        "Cache-Control": "no-store",
-      },
+      headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" },
     }
   )
 }

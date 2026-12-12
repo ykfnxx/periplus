@@ -488,7 +488,7 @@ export async function createJourney(
   if (!isJourneyManager(context, write.journey.ownerId))
     throw new PermissionDeniedError("Journey must belong to its writer")
   const run = async (transaction: Tx) => {
-    await checkAgentWrite(transaction, context, undefined, "journey:create")
+    await checkAgentWrite(transaction, context, "journey:create")
     const existing = await transaction.journeyRevision.findUnique({
       where: {
         journeyId_idempotencyKey: {

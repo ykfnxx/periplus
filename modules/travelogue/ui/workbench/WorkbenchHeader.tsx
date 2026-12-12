@@ -143,11 +143,6 @@ export default function WorkbenchHeader({
           )}
           {canEdit && journey && (
             <RecordingMenu
-              onAgents={() =>
-                window.location.assign(
-                  `/journeys/${encodeURIComponent(journey.id)}/agents`
-                )
-              }
               onReceipt={() =>
                 onOpenSubpage({ kind: "receipt-import", eventId: null })
               }

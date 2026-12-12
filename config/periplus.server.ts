@@ -85,6 +85,14 @@ export const periplusServerConfig = {
     },
   },
   agent: {
+    get keyHmacSecret() {
+      const secret = envString("PERIPLUS_AGENT_KEY_HMAC_SECRET")
+      if (secret && secret.length < 32)
+        throw new Error(
+          "PERIPLUS_AGENT_KEY_HMAC_SECRET must have at least 32 characters"
+        )
+      return secret
+    },
     get provider() {
       return envString("PERIPLUS_AGENT_PROVIDER", "deepseek")
     },

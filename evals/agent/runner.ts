@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { z } from "zod"
@@ -318,111 +318,15 @@ export async function seedEvalTrial(scenario: EvalScenario) {
   })
   return { context, journeyId, idMap }
 }
-async function httpTrialTransport(
-  userId: string,
-  journeyId: string
-): Promise<PlanningTransport> {
-  const { hashPassword } = await import("better-auth/crypto")
-  const { auth } = await import("@/modules/auth/server/auth")
-  const { agentIssuer, agentResource } =
-    await import("@/modules/agent/server/oauth")
-  const { authorizeAgent, signedOAuthQuery } =
-    await import("@/modules/agent/server/authorization")
-  const password = randomUUID()
-  await prisma.account.create({
-    data: {
-      id: randomUUID(),
-      userId,
-      accountId: userId,
-      providerId: "credential",
-      password: await hashPassword(password),
-    },
+async function httpTrialTransport(userId: string): Promise<PlanningTransport> {
+  const { agentResource, createAgentKey } =
+    await import("@/modules/agent/server/api-keys")
+  const { apiKey } = await createAgentKey(userId, {
+    name: "Ephemeral evaluation",
+    scopes: ["journey:read", "journey:write"],
+    expiresInDays: 30,
   })
-  await prisma.user.update({ where: { id: userId }, data: { role: "admin" } })
-  const signedIn = await auth.api.signInEmail({
-    body: { email: `${userId}@example.test`, password },
-    asResponse: true,
-  })
-  if (!signedIn.ok)
-    throw new Error(`Evaluation sign-in failed: ${signedIn.status}`)
-  const cookie = signedIn.headers
-    .getSetCookie()
-    .map((value) => value.split(";")[0])
-    .join("; ")
-  const headers = new Headers({ cookie, origin: new URL(agentResource).origin })
-  const redirect = "http://localhost:49871/eval-callback"
-  const scopes = ["journey:read", "journey:write"]
-  const client = await auth.api.adminCreateOAuthClient({
-    headers,
-    body: {
-      client_name: "Ephemeral evaluation",
-      application_type: "native",
-      token_endpoint_auth_method: "none",
-      redirect_uris: [redirect],
-      grant_types: ["authorization_code"],
-      scope: scopes.join(" "),
-      resources: [agentResource],
-    },
-  })
-  await prisma.user.update({ where: { id: userId }, data: { role: "user" } })
-  const verifier = randomBytes(32).toString("base64url")
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: client.client_id!,
-    redirect_uri: redirect,
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-    state: randomUUID(),
-    resource: agentResource,
-    scope: scopes.join(" "),
-  })
-  const authorization = await auth.handler(
-    new Request(`${agentIssuer}/oauth2/authorize?${query}`, { headers })
-  )
-  if (authorization.status !== 302)
-    throw new Error(`Evaluation authorization failed: ${authorization.status}`)
-  const params = new URL(authorization.headers.get("location")!, agentResource)
-    .searchParams
-  const consent = await authorizeAgent(
-    new Request(new URL("/api/agent/authorize", agentResource), {
-      method: "POST",
-      headers: {
-        ...Object.fromEntries(headers),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        oauthQuery: signedOAuthQuery(
-          Object.fromEntries(
-            [...new Set(params.keys())].map((key) => [key, params.getAll(key)])
-          )
-        ),
-        accept: true,
-        journeyId,
-        scopes,
-      }),
-    })
-  )
-  const token = await auth.handler(
-    new Request(`${agentIssuer}/oauth2/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: client.client_id!,
-        resource: agentResource,
-        grant_type: "authorization_code",
-        code: new URL(consent.url).searchParams.get("code")!,
-        code_verifier: verifier,
-        redirect_uri: redirect,
-      }),
-    })
-  )
-  if (!token.ok)
-    throw new Error(`Evaluation token exchange failed: ${token.status}`)
-  return {
-    mode: "http_mcp",
-    url: agentResource,
-    token: (await token.json()).access_token,
-  }
+  return { mode: "http_mcp", url: agentResource, token: apiKey }
 }
 
 export function faultInterceptor(
@@ -511,7 +415,7 @@ export async function runEvalTrial(
   }
   const transport =
     options.transport === "http_mcp"
-      ? await httpTrialTransport(context.userId, journeyId)
+      ? await httpTrialTransport(context.userId)
       : { mode: "in_process" as const }
   const history: PlanningHistoryMessage[] = []
   const geo = geoSnapshotInterceptor(options.mode, snapshot)
