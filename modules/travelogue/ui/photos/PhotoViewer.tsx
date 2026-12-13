@@ -9,15 +9,20 @@ import MediaGallery from "./MediaGallery"
 import { Modal } from "../../../../components/ui/Modal"
 import UserSource from "../workbench/UserSource"
 
+type ViewerPhoto = Pick<PhotoItem, "id" | "url" | "caption"> &
+  Partial<
+    Pick<PhotoItem, "location" | "source" | "journeyTitle" | "eventTitle">
+  >
+
 export default function PhotoViewer({
   photos,
   initialIndex = 0,
   onClose,
   onOpenEvent,
 }: {
-  photos: PhotoItem[]
+  photos: ViewerPhoto[]
   initialIndex?: number
-  onOpenEvent?: (photo: PhotoItem) => void
+  onOpenEvent?: (photo: ViewerPhoto) => void
   onClose: () => void
 }) {
   const { t } = useI18n()

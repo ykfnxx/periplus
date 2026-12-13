@@ -1,5 +1,18 @@
 import type { MessageKey } from "./zh-CN"
 export const en = {
+  mineTab: "Mine",
+  savedTab: "Saved",
+  mapEncounters: "Toggle drifted journeys",
+  publicOnMap: "Drift onto others’ maps",
+  privateOnMap: "Private to you and collaborators",
+  journeyLikes: "Like",
+  journeyComments: "Comments",
+  saveBookmark: "Save journey",
+  notePrompt: "Leave a note…",
+  sendNote: "Send",
+  noBookmarks: "Open a drifted journey on the map and save it to keep it here.",
+  encounterError: "Could not load shared journeys.",
+  viewReactions: "View reactions · {0}",
   close: "Close",
   pleaseConfirm: "Please confirm",
   cancel: "Cancel",

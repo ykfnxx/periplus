@@ -1,3 +1,4 @@
+import { seedEncounters, travelers } from "./seed-encounters"
 import { PrismaClient } from "@prisma/client"
 import { hashPassword } from "better-auth/crypto"
 import { loadProjectEnv } from "@/config/env.server"
@@ -11,6 +12,7 @@ async function main() {
     throw new Error("Seed requires a fresh reset database")
   const password = await hashPassword("periplus123")
   for (const user of [
+    ...travelers,
     {
       id: "dev-admin",
       email: "admin@periplus.local",
@@ -86,7 +88,8 @@ async function main() {
     patch: [],
     inversePatch: [],
   })
-  console.log("Seeded three users and one Journey")
+  await seedEncounters(prisma)
+  console.log("Seeded eight users and eleven journeys")
 }
 main()
   .catch((error) => {

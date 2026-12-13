@@ -52,17 +52,19 @@ const orderedPhotos = z
   )
   .max(100)
 
+const journeyFields = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(10_000).optional(),
+    status: z.enum(["DRAFT", "ACTIVE", "COMPLETED"]).optional(),
+  })
+  .strict()
 const singleCommandSchema = z.discriminatedUnion("name", [
   z
     .object({
       name: z.literal("journey.update"),
-      patch: z
-        .object({
-          title: z.string().trim().min(1).max(200).optional(),
-          description: z.string().max(10_000).optional(),
-          status: z.enum(["DRAFT", "ACTIVE", "COMPLETED"]).optional(),
-        })
-        .strict()
+      patch: journeyFields
+        .extend({ visibility: z.enum(["PRIVATE", "PUBLIC"]).optional() })
         .refine((value) => Object.keys(value).length > 0),
     })
     .strict(),
@@ -158,7 +160,9 @@ const singleCommandSchema = z.discriminatedUnion("name", [
 ])
 
 export const journeyBatchOperationSchema = z.discriminatedUnion("name", [
-  singleCommandSchema.options[0],
+  singleCommandSchema.options[0].extend({
+    patch: journeyFields.refine((value) => Object.keys(value).length > 0),
+  }),
   singleCommandSchema.options[1].extend({
     clientRef: z.string().min(1).max(64).optional(),
   }),

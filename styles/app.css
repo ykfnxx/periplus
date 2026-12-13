@@ -1,5 +1,6 @@
 @import "./tailwind-app.css";
 @import "./planning-workbench.css";
+@import "./encounters.css";
 
 @media (prefers-reduced-motion: reduce) {
   .journal-workbench *,
@@ -1561,22 +1562,21 @@
   transition: transform 180ms ease;
 }
 
-.journal-photo-print img {
+.journal-photo-print > img,
+.journal-mini-print > img {
   display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 4 / 3;
   object-fit: cover;
 }
 
-.journal-photo-print--note {
-  padding: 5px 5px 6px;
-}
-
-.journal-photo-note-frame {
+.journal-photo-note-frame,
+.journal-mini-note-frame {
   display: grid;
   place-items: center;
   width: 100%;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 4 / 3;
   border: 1px solid var(--color-journal-paper-line);
   background: var(--color-journal-paper-soft);
   color: var(--color-journal-amber);
@@ -1591,19 +1591,6 @@
   border-color: var(--color-journal-transit-line);
   background: var(--color-journal-transit);
   color: var(--color-map-route-selected);
-}
-
-.journal-photo-note-label {
-  display: block;
-  margin-top: 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: center;
-  color: var(--color-journal-muted);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 15px;
 }
 
 .journal-photo-print--back-1 {
@@ -1713,13 +1700,6 @@
   transition: transform 160ms ease;
 }
 
-.journal-mini-print img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-}
-
 .journal-mini-print--back {
   transform: translate(3px, 2px) rotate(6deg);
 }
@@ -1743,16 +1723,6 @@
 .journal-map-photo--compact.journal-map-photo--transit[aria-pressed="true"]
   .journal-mini-print--front {
   outline: 2px solid var(--color-map-route-selected);
-}
-
-.journal-mini-note-frame {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border: 1px solid var(--color-journal-paper-line);
-  background: var(--color-journal-paper-soft);
-  color: var(--color-journal-amber);
 }
 
 .journal-mini-note-frame--transit {
@@ -1953,6 +1923,7 @@
     max-height: calc(100dvh - 340px);
     border-radius: 18px;
   }
+  .journal-library .journal-map-controls,
   .journal-map-controls {
     bottom: auto;
     top: 24px;

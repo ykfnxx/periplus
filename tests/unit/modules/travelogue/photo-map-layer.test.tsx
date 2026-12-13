@@ -220,9 +220,7 @@ it("renders no-photo points as default note prints in the same layer and uses mi
   expect(noteBtn).toBeDefined()
   expect(noteBtn?.querySelector(".journal-photo-print--note")).not.toBeNull()
   expect(noteBtn?.querySelector(".journal-photo-note-frame svg")).not.toBeNull()
-  expect(noteBtn?.querySelector(".journal-photo-note-label")?.textContent).toBe(
-    "楼外楼午饭"
-  )
+  expect(noteBtn?.textContent).toBe("")
   unmount()
 
   // Short exposed viewport forces compact mode -> mini Polaroid prints, no numeric dot.

@@ -99,6 +99,7 @@ export function snapMobileSheetRatio({
 
 export default function ResizableMapPanel({
   children,
+  overlay,
   width = 428,
   onWidth,
   sheetRatio = MOBILE_PARTIAL_SHEET_RATIO,
@@ -112,6 +113,7 @@ export default function ResizableMapPanel({
   desktopCollapsed = false,
 }: {
   children: ReactNode
+  overlay?: ReactNode
   recording?: boolean
   picking?: boolean
   hideDragHandle?: boolean
@@ -336,7 +338,8 @@ export default function ResizableMapPanel({
               : "opacity-100"
           }`}
         >
-          {children}
+          <div className={overlay ? "hidden" : "contents"}>{children}</div>
+          {overlay}
         </div>
       </section>
     </>

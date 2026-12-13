@@ -15,7 +15,16 @@ import { setTestAuthContext } from "@/modules/auth/server/context"
 import { createJourney } from "@/modules/data/journeys/journey-repository"
 import { mutateRecordingJourney } from "@/modules/data/journeys/recording-service"
 import { uploadResource } from "@/modules/data/assets/asset-service"
-import { deleteAsset } from "@/modules/data/assets/asset-repository"
+import {
+  mapJourneys,
+  readEncounter,
+  savedJourneys,
+} from "@/modules/data/social/encounters"
+import { deleteNote, interact } from "@/modules/data/social/interactions"
+import {
+  deleteAsset,
+  getAssetRecord,
+} from "@/modules/data/assets/asset-repository"
 import { assetOperator } from "@/modules/data/assets/object-storage"
 import {
   getSharePreview,
@@ -26,7 +35,11 @@ import { GET as publicPhoto } from "@/app/api/shares/[token]/photos/[assetId]/ro
 import { GET as privatePhoto } from "@/app/api/assets/[id]/file/route"
 import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
 import { eventWeatherInput } from "@/modules/data/weather/weather-input"
-import type { JourneySnapshot, ShareStatus } from "@/modules/domain/contracts"
+import type {
+  JourneyCommand,
+  JourneySnapshot,
+  ShareStatus,
+} from "@/modules/domain/contracts"
 
 const owner = { userId: `share-owner-${randomUUID()}`, role: "user" as const }
 const member = { userId: `share-member-${randomUUID()}`, role: "user" as const }
@@ -452,5 +465,206 @@ describe("Journey sharing with PostgreSQL and real object storage", () => {
     expect((await PUT(request(write(empty)), params(empty.id))).status).toBe(
       400
     )
+  })
+})
+
+describe("Map encounters with PostgreSQL and real object storage", () => {
+  it("admits smaller routes at each zoom and ranks coincident stops across the date line", async () => {
+    async function route(lng: number, distance: number) {
+      const journey = journeyFixture(owner.userId, randomUUID())
+      journey.visibility = "PUBLIC"
+      journey.events = [0, distance].map((offset) => ({
+        ...eventFixture(randomUUID(), owner.userId),
+        location: {
+          name: "Stop",
+          address: null,
+          coordinates: {
+            lat: -40 + offset,
+            lng,
+            coordinateSystem: "WGS84" as const,
+          },
+        },
+      }))
+      await createJourney(owner, {
+        journey,
+        operation: "test",
+        idempotencyKey: randomUUID(),
+        patch: [],
+        inversePatch: [],
+      })
+      return journey.id
+    }
+    const far = await route(164, 0.3)
+    const province = await route(170, 0.05)
+    const city = await route(176, 0.02)
+    const street = await route(-179, 0.001)
+    const sameCell = await route(-179, 0.001)
+    try {
+      await interact(outsider.userId, street, { kind: "like", active: true })
+      const ids = async (zoom: number, east = -175) => {
+        const markers = await mapJourneys(
+          outsider.userId,
+          new URLSearchParams(
+            `west=162&east=${east}&south=-41&north=-39&zoom=${zoom}`
+          )
+        )
+        return markers.map((item) => item.id).sort()
+      }
+      expect(await ids(4.8)).toEqual([far])
+      expect(await ids(8.2)).toEqual([far, province].sort())
+      expect(await ids(11.4)).toEqual([far, province, city].sort())
+      expect(await ids(14.4)).toEqual([far, province, city, street].sort())
+      expect(await ids(14.4, 185)).toEqual(await ids(14.4))
+    } finally {
+      await prisma.journey.updateMany({
+        where: { id: { in: [far, province, city, street, sameCell] } },
+        data: { deletedAt: new Date() },
+      })
+    }
+  })
+  it("indexes only recorded stops, excludes collaborators, and revokes both the file and social read paths", async () => {
+    const { journey, photo, receipt } = await saved()
+    const id = journey.id
+    const change = (
+      expectedRevision: number,
+      command: JourneyCommand,
+      actor = owner
+    ) =>
+      mutateRecordingJourney(actor, id, {
+        expectedRevision,
+        idempotencyKey: randomUUID(),
+        command,
+      })
+    const publish: JourneyCommand = {
+      name: "journey.update",
+      patch: { visibility: "PUBLIC" },
+    }
+    await expect(change(1, publish, member)).rejects.toThrow()
+    await expect(change(1, publish, outsider)).rejects.toThrow()
+    const planned = await image()
+    const added = await change(1, {
+      name: "event.add",
+      afterEventId: null,
+      content: {
+        date: "2026-10-25",
+        title: "secret-plan",
+        stage: "PLANNED",
+        location: {
+          name: "secret-place",
+          address: null,
+          coordinates: { lat: 25, lng: 100, coordinateSystem: "WGS84" },
+        },
+      },
+      photos: [{ assetId: planned.id, caption: "secret-image" }],
+    })
+    // Adding a photo marks the stop recorded. Return it to the plan before publishing.
+    await change(2, {
+      name: "event.update",
+      eventId: added.eventId!,
+      patch: { stage: "PLANNED" },
+    })
+    await change(3, publish)
+    const map = (userId: string, zoom = 14) =>
+      mapJourneys(
+        userId,
+        new URLSearchParams(
+          "west=120.14&east=120.16&south=30.24&north=30.26&zoom=" + zoom
+        )
+      )
+    const markers = await map(outsider.userId)
+    expect(markers.find((m) => m.id === id)).toMatchObject({
+      spanKm: 0,
+      route: [{ lat: 30.25, lng: 120.15 }],
+    })
+    for (const actor of [owner, member])
+      expect((await map(actor.userId)).map((m) => m.id)).not.toContain(id)
+    expect((await map(outsider.userId, 11)).map((m) => m.id)).not.toContain(id)
+    const detail = await readEncounter(outsider.userId, id)
+    expect(detail.events).toHaveLength(2)
+    const payload = JSON.stringify({ markers, detail })
+    for (const text of [
+      "secret-",
+      "receipts",
+      "planBaselineRevision",
+      "private-",
+      receipt.id,
+      planned.id,
+      "canEdit",
+      "canRemove",
+    ])
+      expect(payload).not.toContain(text)
+    const file = (assetId: string) =>
+      privatePhoto(new NextRequest("http://localhost/image"), params(assetId))
+    setTestAuthContext(outsider)
+    expect((await file(photo.id)).status).toBe(200)
+    expect((await file(receipt.id)).status).toBe(403)
+    expect((await file(planned.id)).status).toBe(403)
+    await expect(getAssetRecord(outsider, photo.id)).rejects.toThrow()
+    await interact(outsider.userId, id, { kind: "bookmark", active: true })
+    expect((await savedJourneys(outsider.userId)).map((j) => j.id)).toContain(
+      id
+    )
+    await change(4, {
+      name: "journey.update",
+      patch: { visibility: "PRIVATE" },
+    })
+    await change(5, { name: "journey.revert", targetRevision: 4 })
+    expect((await file(photo.id)).status).toBe(403)
+    expect(
+      (await savedJourneys(outsider.userId)).map((j) => j.id)
+    ).not.toContain(id)
+    await expect(readEncounter(outsider.userId, id)).rejects.toThrow(
+      "Journey not found"
+    )
+    await expect(
+      interact(outsider.userId, id, { kind: "like", active: true })
+    ).rejects.toThrow("Journey not found")
+  })
+  it("keeps per-user interactions idempotent and out of journey history", async () => {
+    const {
+      journey: { id },
+    } = await saved()
+    await mutateRecordingJourney(owner, id, {
+      expectedRevision: 1,
+      idempotencyKey: randomUUID(),
+      command: { name: "journey.update", patch: { visibility: "PUBLIC" } },
+    })
+    const viewer = outsider.userId
+    await expect(
+      interact(owner.userId, id, { kind: "bookmark", active: true })
+    ).rejects.toThrow()
+    for (const body of ["   ", "x".repeat(501)])
+      await expect(
+        interact(viewer, id, { kind: "comment", input: { body } })
+      ).rejects.toThrow()
+    await Promise.all(
+      [true, true].map((active) =>
+        interact(viewer, id, { kind: "like", active })
+      )
+    )
+    await interact(viewer, id, { kind: "comment", input: { body: " Hi " } })
+    const detail = await readEncounter(owner.userId, id)
+    expect(detail).toMatchObject({
+      likeCount: 1,
+      commentCount: 1,
+      viewerLiked: false,
+    })
+    expect(detail.comments[0].body).toBe("Hi")
+    await expect(deleteNote(owner, detail.comments[0].id)).rejects.toThrow()
+    expect(await deleteNote(outsider, detail.comments[0].id)).toEqual({
+      commentCount: 0,
+    })
+    for (let i = 0; i < 2; i++)
+      expect(
+        await interact(viewer, id, { kind: "like", active: false })
+      ).toEqual({ liked: false, likeCount: 0 })
+    expect(
+      (await prisma.journey.findUniqueOrThrow({ where: { id } })).revision
+    ).toBe(2)
+    await mutateRecordingJourney(owner, id, {
+      expectedRevision: 2,
+      idempotencyKey: randomUUID(),
+      command: { name: "journey.update", patch: { visibility: "PRIVATE" } },
+    })
   })
 })

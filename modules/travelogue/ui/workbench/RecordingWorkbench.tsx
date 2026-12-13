@@ -1,4 +1,6 @@
 "use client"
+import type { EncounterPanel } from "../../contracts"
+import EncounterReader from "../encounters/EncounterReader"
 import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react"
@@ -34,6 +36,7 @@ const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
 })
 
 export default function RecordingEditor({
+  encounters,
   snapshot,
   actions,
   panels,
@@ -55,6 +58,7 @@ export default function RecordingEditor({
   hasActiveUploads,
   hasPendingUploadsForEvent,
 }: {
+  encounters?: EncounterPanel
   snapshot: RecordingSnapshot
   actions: RecordingActions
   panels: RecordingPanels
@@ -110,6 +114,22 @@ export default function RecordingEditor({
   })
 
   const { ui } = model
+  const panel =
+    encounters &&
+    journey &&
+    !readOnly &&
+    !model.showTimeline &&
+    !picking &&
+    !model.photoViewer &&
+    !planningDisplay?.preview
+      ? {
+          ...encounters,
+          open: (story: Parameters<EncounterPanel["open"]>[0]) => {
+            ui.setState({ collapsed: false, sheetRatio: 0.55 })
+            encounters.open(story)
+          },
+        }
+      : undefined
   const allowPlanning =
     !!panels.Planning &&
     model.canEdit &&
@@ -120,7 +140,7 @@ export default function RecordingEditor({
     ui,
     desktop,
     mainRef,
-    allowPlanning,
+    allowPlanning: allowPlanning && !panel?.selected,
     showTimeline: model.showTimeline,
     planning: model.planning,
     hasDetails: model.hasDetails,
@@ -284,6 +304,7 @@ export default function RecordingEditor({
       }
     >
       <WorkbenchMapStage
+        encounters={panel}
         baseline={comparison.current?.snapshot}
         planningPreview={
           model.planning &&
@@ -317,7 +338,11 @@ export default function RecordingEditor({
         focusMode={model.focusMode}
         picker={picker}
         canAddAtLocation={Boolean(
-          model.canEdit && journey && !model.editorOpen && !picking
+          model.canEdit &&
+          journey &&
+          !model.editorOpen &&
+          !picking &&
+          !panel?.selected
         )}
         hideMapControls={hideMapControls}
         mapPreview={mapPreview}
@@ -341,7 +366,7 @@ export default function RecordingEditor({
       <div>
         {developerMode && <p className="sr-only">{t("sharedTestData")}</p>}
         <WorkbenchViewSwitch
-          hidden={hideViewSwitch}
+          hidden={hideViewSwitch || !!panel?.selected}
           timeline={model.timeline}
           onChangeView={model.changeView}
         />
@@ -392,6 +417,12 @@ export default function RecordingEditor({
           />
         ) : (
           <WorkbenchListPanel
+            overlay={
+              panel?.selected && (
+                <EncounterReader key={panel.selected.id} panel={panel} />
+              )
+            }
+            canPublish={encounters?.userId === journey?.ownerId}
             model={model}
             desktop={desktop}
             collapsedEntry={foldedEntry}

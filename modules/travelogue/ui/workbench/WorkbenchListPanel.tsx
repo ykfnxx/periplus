@@ -10,6 +10,8 @@ import type { useWorkbenchModel } from "./useWorkbenchModel"
 import WorkbenchSubpageRouter from "./WorkbenchSubpageRouter"
 
 export default function WorkbenchListPanel({
+  overlay,
+  canPublish,
   model,
   desktop,
   snapshot,
@@ -24,6 +26,8 @@ export default function WorkbenchListPanel({
   savedScrollTopRef,
   onObscuringTopChange,
 }: {
+  overlay: ReactNode
+  canPublish: boolean
   model: ReturnType<typeof useWorkbenchModel>
   desktop: boolean
   snapshot: RecordingSnapshot
@@ -43,6 +47,7 @@ export default function WorkbenchListPanel({
 
   return (
     <ResizableMapPanel
+      overlay={overlay}
       recording
       picking={picking}
       width={model.panelWidth}
@@ -57,6 +62,7 @@ export default function WorkbenchListPanel({
     >
       {model.hasManagementSubpage || model.details ? (
         <WorkbenchSubpageRouter
+          canPublish={canPublish}
           subpage={model.subpage}
           details={model.details}
           detailsIndex={model.detailsIndex}

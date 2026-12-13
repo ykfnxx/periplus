@@ -174,7 +174,8 @@ export async function listAssetRecords(
 export async function getAssetRecord(
   context: AuthContext,
   id: string,
-  kind?: AssetRecord["kind"]
+  kind?: AssetRecord["kind"],
+  allowPublicPhoto = false
 ) {
   const asset = await prisma.asset.findUnique({
     where: { id },
@@ -187,7 +188,18 @@ export async function getAssetRecord(
     !(await prisma.eventAssetLink.findFirst({
       where: {
         assetId: id,
-        journey: { deletedAt: null, ...journeyReadScope(context) },
+        OR: [
+          { journey: { deletedAt: null, ...journeyReadScope(context) } },
+          ...(allowPublicPhoto
+            ? [
+                {
+                  role: { in: ["COVER", "GALLERY"] },
+                  event: { stage: "RECORDED" },
+                  journey: { deletedAt: null, visibility: "PUBLIC" },
+                } satisfies Prisma.EventAssetLinkWhereInput,
+              ]
+            : []),
+        ],
       },
       select: { id: true },
     }))

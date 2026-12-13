@@ -1,3 +1,9 @@
+import type {
+  Encounter,
+  EncounterDetail,
+  EncounterViewport,
+  JourneyNote,
+} from "@/modules/domain/encounters"
 import { browserLocale } from "@/lib/i18n/browser"
 import { errorMessage } from "@/lib/i18n/errors"
 import { zh } from "@/lib/i18n/messages/zh-CN"
@@ -320,4 +326,49 @@ export const recordingApi: RecordingApi = {
       `/api/journey-invitations/${encodeURIComponent(token)}/accept`,
       { method: "POST" }
     ),
+}
+
+export function encounterApi(userId: string) {
+  const headers = accountHeaders(userId)
+  const journey = (id: string) =>
+    "/api/social/journeys/" + encodeURIComponent(id)
+  return {
+    map: (view: EncounterViewport, signal: AbortSignal) => {
+      const query = new URLSearchParams()
+      for (const [key, value] of Object.entries(view))
+        query.set(key, String(value))
+      return request<Encounter[]>("/api/social/map-journeys?" + query, {
+        headers,
+        signal,
+      })
+    },
+    saved: (signal: AbortSignal) =>
+      request<Encounter[]>("/api/social/bookmarks", { headers, signal }),
+    read: (id: string, signal: AbortSignal) =>
+      request<EncounterDetail>(journey(id), { headers, signal }),
+    like: (id: string, active: boolean) =>
+      request<{ liked: boolean; likeCount: number }>(journey(id) + "/like", {
+        headers,
+        method: active ? "PUT" : "DELETE",
+      }),
+    bookmark: (id: string, active: boolean) =>
+      request<{ bookmarked: boolean; bookmarkCount: number }>(
+        journey(id) + "/bookmark",
+        { headers, method: active ? "PUT" : "DELETE" }
+      ),
+    comment: (id: string, body: string) =>
+      request<{ comment: JourneyNote; commentCount: number }>(
+        journey(id) + "/comments",
+        {
+          headers: { ...headers, "Content-Type": "application/json" },
+          method: "POST",
+          body: JSON.stringify({ body }),
+        }
+      ),
+    remove: (id: string) =>
+      request<{ commentCount: number }>(
+        "/api/social/comments/" + encodeURIComponent(id),
+        { headers, method: "DELETE" }
+      ),
+  }
 }

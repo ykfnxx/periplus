@@ -5,6 +5,7 @@ import {
 } from "@/modules/domain/planning-selection"
 import { planBaselineRevision } from "@/modules/domain/plan-baseline"
 import { isJourneyManager, journeyPermissions } from "./journey-permissions"
+import { publication } from "../social/projection"
 import { persistIndex } from "./journey-index"
 import { z } from "zod"
 import { checkAgentWrite } from "@/modules/agent/server/grants"
@@ -393,6 +394,14 @@ async function writeRevision(
         })
       ).id)
     : undefined
+  if (
+    before &&
+    before.visibility !== journey.visibility &&
+    (context.userId !== journey.ownerId || context.agentGrantId)
+  )
+    throw new PermissionDeniedError(
+      "Only the journey owner can change map visibility"
+    )
   const serializedSnapshot = serializeStoredJourneySnapshot(journey)
   if (!before)
     await tx.journey.create({
@@ -405,6 +414,7 @@ async function writeRevision(
         status: journey.status,
         planBaselineRevision: journey.planBaselineRevision,
         visibility: journey.visibility,
+        ...publication(journey, before),
         snapshotJson: serializedSnapshot,
         createdAt: new Date(journey.createdAt),
         updatedAt: new Date(journey.updatedAt),
@@ -437,6 +447,7 @@ async function writeRevision(
         status: journey.status,
         planBaselineRevision: journey.planBaselineRevision,
         visibility: journey.visibility,
+        ...publication(journey, before),
         snapshotJson: serializedSnapshot,
         updatedAt: new Date(journey.updatedAt),
       },

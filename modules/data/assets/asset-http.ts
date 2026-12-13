@@ -139,7 +139,7 @@ export async function resourceFile(
 ) {
   return resourceResponse(async (context) => {
     // Check access before serving bytes, revalidating ETag, or signing a download URL.
-    const asset = await getAssetRecord(context, id, kind)
+    const asset = await getAssetRecord(context, id, kind, true)
     if (!asset)
       return NextResponse.json(
         { error: "Resource not found" },
@@ -150,7 +150,10 @@ export async function resourceFile(
       asset,
       asset.kind === "IMAGE"
         ? {
-            cacheControl: "private, max-age=300",
+            cacheControl:
+              asset.ownerId === context.userId
+                ? "private, max-age=300"
+                : "private, no-cache",
             extraHeaders: { Vary: "Cookie" },
           }
         : {}

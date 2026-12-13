@@ -206,12 +206,6 @@ function paperButton(
         frame.className = "journal-photo-note-frame"
         frame.append(createCategoryIcon(item.category))
         paper.append(frame)
-        if (isFront) {
-          const label = document.createElement("span")
-          label.className = "journal-photo-note-label"
-          label.textContent = item.title
-          paper.append(label)
-        }
       }
       button.append(paper)
     })

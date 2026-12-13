@@ -66,6 +66,10 @@ model User {
   agentGrants        AgentGrant[]
   planningSessions   PlanningSession[]
 
+  likes     JourneyLike[]
+  bookmarks JourneyBookmark[]
+  comments  JourneyComment[]
+
   @@map("user")
 }
 
@@ -165,6 +169,21 @@ model Journey {
   share            JourneyShare?
   planningSessions PlanningSession[]
 
+  likes     JourneyLike[]
+  bookmarks JourneyBookmark[]
+  comments  JourneyComment[]
+
+  minLat      Float?
+  maxLat      Float?
+  minLng      Float?
+  maxLng      Float?
+  centerLat   Float?
+  centerLng   Float?
+  spanKm      Float     @default(0)
+  publishedAt DateTime?
+  mapPreview  Json?
+
+  @@index([visibility, deletedAt, minLat, maxLat, minLng, maxLng], map: "Journey_map_bounds")
   @@index([ownerId])
   @@index([deletedAt])
 }
@@ -368,4 +387,39 @@ model PlanningMessage {
   session          PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
+}
+
+model JourneyLike {
+  journeyId String
+  userId    String
+  createdAt DateTime @default(now())
+  journey   Journey  @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([journeyId, userId])
+  @@index([userId, createdAt])
+}
+
+model JourneyBookmark {
+  journeyId String
+  userId    String
+  createdAt DateTime @default(now())
+  journey   Journey  @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([journeyId, userId])
+  @@index([userId, createdAt])
+}
+
+model JourneyComment {
+  journeyId String
+  userId    String
+  createdAt DateTime @default(now())
+  journey   Journey  @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @id @default(cuid())
+  body      String
+
+  @@index([journeyId, createdAt])
+  @@index([userId])
 }

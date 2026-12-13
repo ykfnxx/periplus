@@ -1,4 +1,5 @@
 "use client"
+import { useEncounters } from "./useEncounters"
 import { useI18n } from "@/lib/i18n/react"
 import { useCallback, useEffect, useMemo, type ComponentProps } from "react"
 import dynamic from "next/dynamic"
@@ -65,6 +66,7 @@ export default function RecordingController({
   ...props
 }: Omit<
   ComponentProps<typeof RecordingWorkbench>,
+  | "encounters"
   | "snapshot"
   | "actions"
   | "panels"
@@ -73,6 +75,7 @@ export default function RecordingController({
   | "hasPendingUploadsForEvent"
 > & { userId: string; store: RecordingStore }) {
   const { t } = useI18n()
+  const encounters = useEncounters(userId)
   const { journey, weather, loading, error, conflict, saving, hasUploads } =
     useStore(
       store,
@@ -183,6 +186,7 @@ export default function RecordingController({
     <RecordingWorkbench
       {...props}
       snapshot={snapshot}
+      encounters={encounters}
       planningDisplay={planningDisplay}
       onReadPlan={planner?.markSeen}
       onClearPreview={planner?.clearPreview}
