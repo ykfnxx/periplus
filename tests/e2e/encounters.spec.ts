@@ -94,6 +94,7 @@ test("reads a public journey in place, pins the route, and respects each account
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true })
     await expect(marker).toHaveAttribute("data-tier", "0", { timeout: 15000 })
+    await expect(marker.locator(".encounter-paper")).toHaveText("")
     await marker.click()
     const reader = page.locator(".encounter-reader")
     await expect(reader.getByRole("heading", { name: title })).toBeVisible()

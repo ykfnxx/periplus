@@ -13,6 +13,18 @@ import type { EncounterPanel } from "../../contracts"
 import type { RecordMapInsets } from "../map/types"
 import { buildCameraPadding } from "../map/camera"
 
+// Key the tint to the journey so panning, reordering and changing the author photo never recolor a print.
+function journeyTint(id: string) {
+  let hash = 2166136261
+  for (const char of id) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+  }
+  return {
+    "--journey-hue": (hash >>> 0) % 360,
+    "--journey-tint": `${15 + ((hash >>> 16) % 5)}%`,
+  } as React.CSSProperties
+}
+
 function project(map: LibreMap, point: MapPosition) {
   const copy = Math.round((map.getCenter().lng - point.lng) / 360)
   return map.project([point.lng + 360 * copy, point.lat])
@@ -255,49 +267,29 @@ export default function EncounterLayer({
                         panel.open(item)
                       }}
                     >
-                      <span className={`encounter-paper ${printClass}`}>
-                        <span className="relative block">
-                          {item.coverUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              alt=""
-                              className="encounter-cover"
-                              src={item.coverUrl}
-                            />
-                          ) : (
-                            <span
-                              className={
-                                expanded
-                                  ? "journal-photo-note-frame"
-                                  : "journal-mini-note-frame"
-                              }
-                            >
-                              <BookOpen />
-                            </span>
-                          )}
-                          <span className="encounter-stamp">
-                            {item.author.image ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={item.author.image}
-                                className="size-full object-cover"
-                                alt=""
-                              />
-                            ) : (
-                              Array.from(item.author.name)[0]
-                            )}
+                      <span
+                        className={`encounter-paper ${printClass}`}
+                        style={journeyTint(item.id)}
+                      >
+                        {item.coverUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img alt="" src={item.coverUrl} />
+                        ) : (
+                          <span
+                            className={
+                              expanded
+                                ? "journal-photo-note-frame"
+                                : "journal-mini-note-frame"
+                            }
+                          >
+                            <BookOpen />
                           </span>
-                          {item.viewerBookmarked && (
-                            <Bookmark
-                              className="-top-1 right-0 size-4 absolute fill-olive text-olive"
-                              aria-hidden
-                            />
-                          )}
-                        </span>
-                        {expanded && (
-                          <span className="journal-photo-note-label">
-                            {item.title}
-                          </span>
+                        )}
+                        {item.viewerBookmarked && (
+                          <Bookmark
+                            className="top-0 right-1 size-4 absolute fill-olive text-white"
+                            aria-hidden
+                          />
                         )}
                       </span>
                     </button>

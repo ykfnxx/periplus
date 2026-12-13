@@ -33,52 +33,29 @@
   bottom: 25px;
   left: 50%;
   translate: -50% 0;
-  background: var(--color-bluegray);
-  color: var(--color-white);
+  background: color-mix(
+    in srgb,
+    hsl(var(--journey-hue) 74% 50%) var(--journey-tint),
+    var(--color-journal-paper)
+  );
 }
 .encounter-paper[data-below] {
   bottom: auto;
   top: 25px;
 }
-.encounter-cover {
+.encounter-paper > img {
   filter: saturate(0.84);
 }
-.encounter-marker:is(:hover, :focus-visible) .encounter-cover {
+.encounter-marker:is(:hover, :focus-visible) .encounter-paper > img {
   filter: none;
 }
 .encounter-marker[data-tier="0"]:not(:hover, :focus-visible) .encounter-paper {
   display: none;
 }
-.encounter-paper .journal-photo-note-label {
-  color: inherit;
-  font-family: var(--font-editorial);
-}
 .encounter-paper :is(.journal-photo-note-frame, .journal-mini-note-frame) {
-  background: var(--color-journal-transit);
-  border-color: var(--color-journal-transit-line);
+  background: var(--color-journal-paper-glass);
+  border-color: var(--color-ink-5);
   color: var(--color-bluegray);
-}
-.encounter-paper .journal-mini-note-frame {
-  padding-left: 12px;
-}
-.encounter-stamp {
-  position: absolute;
-  bottom: 2px;
-  left: 2px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  overflow: hidden;
-  background: var(--color-bluegray);
-  border: 1px solid var(--color-journal-canvas);
-  color: var(--color-white);
-  font: 600 11px var(--font-editorial);
-}
-.journal-mini-print .encounter-stamp {
-  width: 16px;
-  height: 16px;
 }
 .encounter-layer[data-reading="false"] > svg {
   opacity: 0.65;
