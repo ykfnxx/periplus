@@ -87,17 +87,23 @@ function Trace({ map, route }: { map: LibreMap; route: MapPosition[] }) {
 export default function EncounterLayer({
   map,
   panel,
+  photoMode,
   insets,
   reduced,
 }: {
   map: LibreMap
   panel: EncounterPanel
+  photoMode?: boolean
   insets: RecordMapInsets
   reduced: boolean
 }) {
   const { viewport, markers, enabled, zoom, selected, detail, focus } = panel
   const [hover, setHover] = useState<Encounter | null>(null)
   const tier = encounterTier(zoom)
+  const expanded = photoMode ?? tier !== 1
+  const printClass = expanded
+    ? "journal-photo-print journal-photo-print--front"
+    : "journal-mini-print journal-mini-print--front"
   const layer = useRef<HTMLDivElement>(null)
   // Keep the anchor at the exact stop. Flip the print below it if a personal photo occupies the space above.
   useLayoutEffect(() => {
@@ -125,7 +131,7 @@ export default function EncounterLayer({
         card.dataset.below = ""
       occupied.push(card.getBoundingClientRect())
     }
-  }, [map, enabled, markers, tier, insets.bottom])
+  }, [map, enabled, markers, tier, expanded, insets.bottom])
   // Keep the route at its real coordinates, suppressing only labels that overlap at this zoom.
   const stops = detail?.route
   useLayoutEffect(() => {
@@ -249,7 +255,7 @@ export default function EncounterLayer({
                         panel.open(item)
                       }}
                     >
-                      <span className="encounter-paper">
+                      <span className={`encounter-paper ${printClass}`}>
                         <span className="relative block">
                           {item.coverUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -259,7 +265,15 @@ export default function EncounterLayer({
                               src={item.coverUrl}
                             />
                           ) : (
-                            <BookOpen className="encounter-cover p-2" />
+                            <span
+                              className={
+                                expanded
+                                  ? "journal-photo-note-frame"
+                                  : "journal-mini-note-frame"
+                              }
+                            >
+                              <BookOpen />
+                            </span>
                           )}
                           <span className="encounter-stamp">
                             {item.author.image ? (
@@ -280,7 +294,11 @@ export default function EncounterLayer({
                             />
                           )}
                         </span>
-                        <span className="encounter-title">{item.title}</span>
+                        {expanded && (
+                          <span className="journal-photo-note-label">
+                            {item.title}
+                          </span>
+                        )}
                       </span>
                     </button>
                   </Pin>

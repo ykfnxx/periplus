@@ -631,6 +631,7 @@ export default function RecordMap({
         <EncounterLayer
           map={map}
           panel={encounters}
+          photoMode={photos.length || points.length ? photoMode : undefined}
           insets={insets}
           reduced={reducedMotion}
         />

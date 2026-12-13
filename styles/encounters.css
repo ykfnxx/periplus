@@ -28,29 +28,19 @@
   box-shadow: none;
   border-width: 1px;
 }
-.encounter-paper {
-  position: absolute;
+.encounter-marker .encounter-paper {
+  top: auto;
   bottom: 25px;
   left: 50%;
-  transform: translateX(-50%);
-  display: block;
-  width: 90px;
-  padding: 4px;
-  background: color-mix(in srgb, var(--color-journal-canvas) 90%, transparent);
-  backdrop-filter: blur(6px);
-  border: 1px solid color-mix(in srgb, var(--color-bluegray) 34%, transparent);
-  border-radius: 4px;
-  box-shadow: var(--shadow-photo-paper);
+  translate: -50% 0;
+  background: var(--color-bluegray);
+  color: var(--color-white);
 }
 .encounter-paper[data-below] {
   bottom: auto;
   top: 25px;
 }
 .encounter-cover {
-  width: 100%;
-  aspect-ratio: 1.42;
-  height: auto;
-  object-fit: cover;
   filter: saturate(0.84);
 }
 .encounter-marker:is(:hover, :focus-visible) .encounter-cover {
@@ -59,25 +49,17 @@
 .encounter-marker[data-tier="0"]:not(:hover, :focus-visible) .encounter-paper {
   display: none;
 }
-.encounter-marker[data-tier="1"] .encounter-paper {
-  width: 50px;
-  padding: 3px;
+.encounter-paper .journal-photo-note-label {
+  color: inherit;
+  font-family: var(--font-editorial);
 }
-.encounter-marker[data-tier="1"] .encounter-title {
-  display: none;
+.encounter-paper :is(.journal-photo-note-frame, .journal-mini-note-frame) {
+  background: var(--color-journal-transit);
+  border-color: var(--color-journal-transit-line);
+  color: var(--color-bluegray);
 }
-.encounter-marker[data-tier="1"] .encounter-cover {
-  aspect-ratio: 1.15;
-}
-.encounter-marker[data-tier="3"] .encounter-paper {
-  width: 108px;
-}
-.encounter-title {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 600 11px/18px var(--font-editorial);
+.encounter-paper .journal-mini-note-frame {
+  padding-left: 12px;
 }
 .encounter-stamp {
   position: absolute;
@@ -94,7 +76,7 @@
   color: var(--color-white);
   font: 600 11px var(--font-editorial);
 }
-[data-tier="1"] .encounter-stamp {
+.journal-mini-print .encounter-stamp {
   width: 16px;
   height: 16px;
 }
