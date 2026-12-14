@@ -16,7 +16,11 @@ import {
   getRecordingJourney,
   mutateRecordingJourney,
 } from "@/modules/data/journeys/recording-service"
-import { agentResource, createAgentKey } from "@/modules/agent/server/api-keys"
+import {
+  agentDocsUrl,
+  agentResource,
+  createAgentKey,
+} from "@/modules/agent/server/api-keys"
 import { authenticateAgent } from "@/modules/agent/server/access"
 import {
   AGENT_SCOPES,
@@ -191,6 +195,7 @@ describe("external Agent authorization and editing", () => {
       scopes: key.scopes,
       expiresAt: key.expiresAt,
       mcpUrl: agentResource,
+      docsUrl: agentDocsUrl,
     })
     expect((await listKeys(bearer(apiKey))).status).toBe(401)
     const mixed = create()
@@ -324,6 +329,7 @@ describe("external Agent authorization and editing", () => {
     })
     const client = await connect(apiKey)
     try {
+      expect(client.getInstructions()).toContain(agentDocsUrl)
       const created = await client.callTool({
         name: "periplus_create_journey",
         arguments: { idempotencyKey: randomUUID() },

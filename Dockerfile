@@ -28,6 +28,7 @@ COPY --from=build --chown=node:node /app/modules/data/db/prisma.ts ./modules/dat
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.next ./.next
+COPY --from=build --chown=node:node /app/content ./content
 COPY --from=build --chown=node:node /app/public ./public
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
