@@ -24,6 +24,9 @@ export default function InkLanding() {
           </a>
 
           <nav className="ink-nav" aria-label={t("mainNavigation")}>
+            <Link className="btn-link" href={path("/docs/welcome")}>
+              {t("docs")}
+            </Link>
             <LanguageSwitch />
             <Link className="btn-link" href={path("/login")}>
               {t("signIn")}
@@ -95,9 +98,14 @@ export default function InkLanding() {
       <footer className="ink-footer">
         <div className="ink-footer-inner">
           <span className="brand-wordmark is-sm">Periplus</span>
-          <span className="footer-note tabular">
-            MapLibre · OpenFreeMap · MIT
-          </span>
+          <div className="footer-meta">
+            <Link className="footer-link" href={path("/docs/welcome")}>
+              {t("docs")}
+            </Link>
+            <span className="footer-note tabular">
+              MapLibre · OpenFreeMap · MIT
+            </span>
+          </div>
         </div>
       </footer>
     </div>

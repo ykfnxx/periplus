@@ -78,6 +78,12 @@ export default function AgentKeyManager({
           <code className="min-w-0 max-sm:order-last sm:flex-1 basis-full text-[13px] break-all text-journal-muted select-all">
             {mcpUrl}
           </code>
+          <Link
+            href={path("/docs/developers/mcp")}
+            className="min-h-10 inline-flex items-center text-[13px] text-journal-muted hover:text-journal-accent hover:underline"
+          >
+            {t("developerDocs")}
+          </Link>
           <CopyButton label={t("copy")} value={mcpUrl} />
         </div>
         {full && (

@@ -13,6 +13,10 @@ export const agentResource = new URL(
   "/api/mcp",
   periplusServerConfig.app.baseUrl
 ).href
+export const agentDocsUrl = new URL(
+  "/llms.txt",
+  periplusServerConfig.app.baseUrl
+).href
 export const prefixLength = 20
 
 export function keyHmac(key: string) {

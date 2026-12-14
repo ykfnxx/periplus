@@ -12,6 +12,7 @@ import Link from "next/link"
 import { Popover } from "@base-ui/react/popover"
 import {
   ArrowLeft,
+  BookOpen,
   Images,
   KeyRound,
   LogOut,
@@ -183,7 +184,7 @@ export default function JourneyLibrary({
       : undefined
   return (
     <main
-      className="journal-workbench journal-library fixed inset-0 isolate overflow-hidden bg-map-land text-journal-ink"
+      className="journal-workbench journal-library inset-0 fixed isolate overflow-hidden bg-map-land text-journal-ink"
       style={
         {
           "--journal-map-bottom": !desktop ? `${sheetHeight}px` : "0px",
@@ -191,7 +192,7 @@ export default function JourneyLibrary({
         } as CSSProperties
       }
     >
-      <div className="absolute inset-0">
+      <div className="inset-0 absolute">
         <RecordMap
           encounters={panel}
           points={emptyPoints}
@@ -249,7 +250,7 @@ export default function JourneyLibrary({
         {form ? (
           <div className="journal-subpage">
             <header className="journal-subpage-header">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="min-w-0 gap-2 flex items-center">
                 <Button
                   variant="ghost"
                   shape="square"
@@ -259,14 +260,14 @@ export default function JourneyLibrary({
                 >
                   <ArrowLeft size={16} />
                 </Button>
-                <h1 className="truncate font-editorial text-lg font-bold">
+                <h1 className="text-lg font-bold truncate font-editorial">
                   {form.id ? t("journeyName") : t("newJourney")}
                 </h1>
               </div>
             </header>
             <div className="journal-subpage-body">
               <form
-                className="space-y-4 rounded-2xl border border-journal-line bg-journal-card p-4 shadow-journal-card"
+                className="space-y-4 rounded-2xl p-4 border border-journal-line bg-journal-card shadow-journal-card"
                 onSubmit={async (event) => {
                   event.preventDefault()
                   if (!form.title.trim()) {
@@ -319,8 +320,8 @@ export default function JourneyLibrary({
           </div>
         ) : (
           <>
-            <header className="journal-dates flex shrink-0 items-center gap-1.5">
-              <h1 className="min-w-0 flex-1 truncate font-editorial text-xl font-bold text-journal-ink">
+            <header className="journal-dates gap-1.5 flex shrink-0 items-center">
+              <h1 className="min-w-0 text-xl font-bold flex-1 truncate font-editorial text-journal-ink">
                 {destination ? t("chooseAJourney") : t("library")}
               </h1>
               {destination && (
@@ -385,22 +386,29 @@ export default function JourneyLibrary({
                     collisionPadding={12}
                     className="z-30"
                   >
-                    <Popover.Popup className="journal-directory flex w-56 flex-col gap-1 rounded-2xl border border-journal-line bg-journal-card p-2.5 shadow-journal outline-none">
-                      <div className="border-b border-journal-line px-2.5 pt-1 pb-2">
-                        <p className="truncate text-sm font-semibold text-journal-ink">
+                    <Popover.Popup className="journal-directory w-56 gap-1 rounded-2xl p-2.5 flex flex-col border border-journal-line bg-journal-card shadow-journal outline-none">
+                      <div className="px-2.5 pt-1 pb-2 border-b border-journal-line">
+                        <p className="text-sm font-semibold truncate text-journal-ink">
                           {account?.name || t("currentAccount")}
                         </p>
                         {account?.email && (
-                          <p className="truncate text-xs text-journal-muted">
+                          <p className="text-xs truncate text-journal-muted">
                             {account.email}
                           </p>
                         )}
                       </div>
                       <LanguageSwitch menu />
+                      <Link
+                        href={path("/docs/welcome")}
+                        className="min-h-11 gap-2.5 px-3 text-sm font-medium flex items-center hover:text-journal-accent focus-visible:outline-journal-accent"
+                      >
+                        <BookOpen size={16} />
+                        {t("docs")}
+                      </Link>
                       {!developerMode && (
                         <Link
                           href={path("/settings/agents")}
-                          className="flex min-h-11 items-center gap-2.5 px-3 text-sm font-medium hover:text-journal-accent focus-visible:outline-journal-accent"
+                          className="min-h-11 gap-2.5 px-3 text-sm font-medium flex items-center hover:text-journal-accent focus-visible:outline-journal-accent"
                         >
                           <KeyRound size={16} />
                           {t("externalAgents")}
@@ -409,7 +417,7 @@ export default function JourneyLibrary({
                       <Button
                         variant="ghost"
                         disabled={signingOut}
-                        className="justify-start! gap-2.5! text-coral!"
+                        className="gap-2.5! justify-start! text-coral!"
                         onClick={async () => {
                           setSigningOut(true)
                           try {
@@ -452,7 +460,7 @@ export default function JourneyLibrary({
                 {error && (
                   <div
                     role="alert"
-                    className="my-3 rounded-2xl border border-journal-line bg-journal-card p-4 text-sm text-coral"
+                    className="my-3 rounded-2xl p-4 text-sm border border-journal-line bg-journal-card text-coral"
                   >
                     <p>{localizeMessage(error)}</p>
                     <Button
@@ -466,14 +474,14 @@ export default function JourneyLibrary({
                 )}
 
                 {!loading && !error && journeys.length === 0 && (
-                  <div className="mt-3 rounded-3xl border border-journal-line bg-journal-card px-5 py-8 text-center shadow-journal-card">
-                    <p className="font-editorial text-base font-bold text-journal-ink">
+                  <div className="mt-3 rounded-3xl px-5 py-8 border border-journal-line bg-journal-card text-center shadow-journal-card">
+                    <p className="text-base font-bold font-editorial text-journal-ink">
                       {t("noJourneysYet")}
                     </p>
                   </div>
                 )}
 
-                <div className="mt-2 flex flex-col gap-3">
+                <div className="mt-2 gap-3 flex flex-col">
                   {journeys.map((item) => {
                     const span = journeyDateRange(item, locale)
                     return (
@@ -517,7 +525,7 @@ export default function JourneyLibrary({
                           </div>
                         )}
                         <div className="journal-card-content">
-                          <div className="flex items-start justify-between gap-2">
+                          <div className="gap-2 flex items-start justify-between">
                             <h2 className="journal-event-title min-w-0 flex-1">
                               <button
                                 type="button"
@@ -550,7 +558,7 @@ export default function JourneyLibrary({
                               </Button>
                             )}
                           </div>
-                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-journal-muted tabular-nums">
+                          <div className="mt-2 gap-x-3 gap-y-1 text-xs flex flex-wrap items-center text-journal-muted tabular-nums">
                             {panel &&
                               (item.visibility === "PUBLIC" ? (
                                 <button
@@ -581,7 +589,7 @@ export default function JourneyLibrary({
                               <span>{t("photoCount", item.photoCount)}</span>
                             )}
                             {item.role === "MEMBER" && (
-                              <span className="rounded-full bg-journal-chip px-2 py-0.5 text-journal-ink">
+                              <span className="px-2 py-0.5 rounded-full bg-journal-chip text-journal-ink">
                                 {t("shared")}
                               </span>
                             )}

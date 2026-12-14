@@ -25,6 +25,8 @@ it.each([
   ["/journeys", false],
   ["/journeys/id", false],
   ["/journeys/id/share?event=a", true],
+  ["/docs", false],
+  ["/docs/features/planning", false],
 ] as const)("redirects neutral %s exactly once", (path, privateLink) => {
   const result = route(path)
   expect(result.status).toBe(307)
@@ -56,6 +58,34 @@ it.each([
   "/journeys/id/agents",
   "/s/a/b",
   "/ink/image.webp",
+  "/docs/agent",
+  "/docs/agent/unknown",
 ])("does not redirect %s", (path) => {
   expect(route(path).headers.get("location")).toBeNull()
+})
+
+it("attaches machine-discovery Link headers to valid localized docs pages", () => {
+  const planning = route("/zh/docs/features/planning", "zh-CN")
+  expect(planning.headers.get("link")).toBe(
+    '</docs/agent/planning.md>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/plain"'
+  )
+  const welcome = route("/en/docs/welcome", "en")
+  expect(welcome.headers.get("link")).toBe(
+    '</en/docs/welcome.md>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/plain"'
+  )
+  expect(route("/en/docs/does-not-exist", "en").headers.get("link")).toBeNull()
+  expect(route("/en/login", "en").headers.get("link")).toBeNull()
+})
+
+it.each([
+  ["/docs/agent/planning.md", "/api/docs/raw/agent/planning"],
+  ["/zh/docs/welcome.md", "/api/docs/raw/zh/welcome"],
+  ["/en/docs/developers/mcp.md", "/api/docs/raw/en/developers/mcp"],
+  ["/docs/features/sharing.md", "/api/docs/raw/en/features/sharing"],
+] as const)("rewrites markdown doc %s to %s", (path, expectedRewrite) => {
+  const res = route(path)
+  expect(res.headers.get("location")).toBeNull()
+  const rewrite = res.headers.get("x-middleware-rewrite")
+  expect(rewrite).not.toBeNull()
+  expect(new URL(rewrite!).pathname).toBe(expectedRewrite)
 })

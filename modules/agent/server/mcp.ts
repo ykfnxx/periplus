@@ -60,6 +60,7 @@ import {
   type PlanningOptionAdoption,
 } from "../planning-contracts"
 import { type AgentIdentity } from "./access"
+import { agentDocsUrl } from "./api-keys"
 
 import {
   placeInput,
@@ -461,8 +462,7 @@ export function createAgentMcpServer(identity: AgentIdentity) {
   const server = new McpServer(
     { name: "periplus", version: "1.0.0" },
     {
-      instructions:
-        "Create a Journey only when the user requests it and journey:create is granted. Use periplus_list_journeys to find owned and shared Journeys. Editing requires journey:write and follows the account’s collaboration permissions. Read its current revision before writing. Dates do not control event order. Replay an uncertain write with the identical idempotencyKey and arguments, then read latest state. Upload images with multipart POST /api/agent/v1/journeys/{journeyId}/photos using file and uploadId and the same API key, then attach assetId with periplus_set_event_photos. Never invent provider hotels, coordinates or resolved routes.",
+      instructions: `Create a Journey only when the user requests it and journey:create is granted. Use periplus_list_journeys to find owned and shared Journeys. Editing requires journey:write and follows the account’s collaboration permissions. Read its current revision before writing. Dates do not control event order. Replay an uncertain write with the identical idempotencyKey and arguments, then read latest state. Upload images with multipart POST /api/agent/v1/journeys/{journeyId}/photos using file and uploadId and the same API key, then attach assetId with periplus_set_event_photos. Never invent provider hotels, coordinates or resolved routes. Full documentation index: ${agentDocsUrl}`,
     }
   )
   const definitions: (Tool & { scope: string })[] = []

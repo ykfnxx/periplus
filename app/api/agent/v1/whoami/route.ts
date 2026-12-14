@@ -3,7 +3,7 @@ import {
   agentAuthResponse,
   authenticateAgent,
 } from "@/modules/agent/server/access"
-import { agentResource } from "@/modules/agent/server/api-keys"
+import { agentDocsUrl, agentResource } from "@/modules/agent/server/api-keys"
 
 export async function GET(request: Request) {
   try {
@@ -16,6 +16,7 @@ export async function GET(request: Request) {
         scopes,
         expiresAt: grant.expiresAt,
         mcpUrl: agentResource,
+        docsUrl: agentDocsUrl,
       },
       { headers: { "Cache-Control": "no-store" } }
     )
