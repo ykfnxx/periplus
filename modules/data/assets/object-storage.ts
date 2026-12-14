@@ -15,7 +15,8 @@ export interface ObjectStorageConfig {
 
 export function createAssetOperator(config: ObjectStorageConfig) {
   const options: Record<string, string> = {}
-  if (config.scheme === "fs") options.root = resolve(config.root ?? "uploads")
+  if (config.scheme === "fs")
+    options.root = resolve(/* turbopackIgnore: true */ config.root ?? "uploads")
   if (config.scheme === "s3") {
     if (!config.bucket) throw new Error("PERIPLUS_STORAGE_BUCKET is required")
     options.bucket = config.bucket
