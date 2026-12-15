@@ -39,7 +39,10 @@ export function loadProjectEnv() {
 
   const fromFiles: Record<string, string> = {}
   for (const fileName of [".env", ".env.local"]) {
-    const filePath = resolve(process.cwd(), fileName)
+    const filePath = resolve(
+      /* turbopackIgnore: true */ process.cwd(),
+      fileName
+    )
     if (!existsSync(filePath)) continue
     Object.assign(fromFiles, parseEnvFile(readFileSync(filePath, "utf8")))
   }

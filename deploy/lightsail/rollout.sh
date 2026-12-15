@@ -95,8 +95,9 @@ restore_after_failure() {
   fi
   printf '%s\n' "$image" > "$failed_release"
   if $start_attempted; then
-    compose "$candidate_project" "$candidate_port" stop web
+    compose "$candidate_project" "$candidate_port" rm -f -s web
   fi
+  docker image prune -f >/dev/null || true
 }
 trap restore_after_failure EXIT
 trap 'exit 143' TERM
@@ -105,7 +106,7 @@ trap 'exit 130' INT
 # The previous app must remain compatible with the new schema during rollout and rollback.
 compose "$candidate_project" "$candidate_port" run --rm --no-deps web sh -ec '
   : "${DATABASE_URL_UNPOOLED:?Set the direct database URL for migrations}"
-  exec node node_modules/prisma/build/index.js migrate deploy
+  exec env DATABASE_URL="$DATABASE_URL_UNPOOLED" node node_modules/prisma/build/index.js migrate deploy
 '
 start_attempted=true
 compose "$candidate_project" "$candidate_port" up -d --no-deps web
@@ -123,4 +124,6 @@ fi
 trap - EXIT
 compose "$active_project" "$active_port" stop --timeout 30 web
 rm -f "$failed_release"
+# Keep the stopped previous container's image for instant rollback, and prune older dangling releases.
+docker image prune -f >/dev/null || true
 printf 'Deployed %s (%s) to port %s\n' "$revision" "$image" "$candidate_port"
