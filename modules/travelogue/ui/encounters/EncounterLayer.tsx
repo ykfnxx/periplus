@@ -169,10 +169,20 @@ export default function EncounterLayer({
   }, [map, stops])
   const pinned = detail ?? (panel.failed ? null : selected)
   const route = pinned?.route ?? markers.find((m) => m.id === hover?.id)?.route
-  const { left, right, top, bottom } = insets
+  // Frame once per open. A viewport response or reaction must not move the reader's camera.
+  const padding = useRef(insets)
+  useLayoutEffect(() => {
+    padding.current = insets
+  }, [insets])
+  const reading = useRef(Boolean(selected))
+  useLayoutEffect(() => {
+    reading.current = Boolean(selected)
+  }, [selected])
   useEffect(() => {
     if (!enabled) return
     const update = () => {
+      if (reading.current) return
+      const { left, right, top, bottom } = padding.current
       const { clientWidth: w, clientHeight: h } = map.getContainer()
       if (w <= left + right || h <= top + bottom) return
       const sw = map.unproject([left, h - bottom]),
@@ -191,13 +201,7 @@ export default function EncounterLayer({
       map.off("moveend", update)
       viewport(null)
     }
-  }, [map, viewport, enabled, left, right, top, bottom])
-
-  // Frame once per open. A viewport response or reaction must not move the reader's camera.
-  const padding = useRef(insets)
-  useLayoutEffect(() => {
-    padding.current = insets
-  }, [insets])
+  }, [map, viewport, enabled])
   useEffect(() => {
     if (!selected?.route.length) return
     const center = map.getCenter(),

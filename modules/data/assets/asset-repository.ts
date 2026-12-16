@@ -179,7 +179,6 @@ export async function getAssetRecord(
 ) {
   const asset = await prisma.asset.findUnique({
     where: { id },
-    include: assetOwnerInclude,
   })
   if (!asset || asset.deletedAt || (kind && asset.kind !== kind)) return null
   if (

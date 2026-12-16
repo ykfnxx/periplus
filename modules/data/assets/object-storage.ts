@@ -59,9 +59,19 @@ export function isObjectNotFound(error: unknown) {
   return error instanceof Error && /\bNotFound\b/.test(error.message)
 }
 
+function privateMaxAgeSeconds(cacheControl?: string) {
+  if (!cacheControl || !/\bprivate\b/i.test(cacheControl)) return 0
+  const match = /\bmax-age=(\d+)\b/i.exec(cacheControl)
+  return match ? Number(match[1]) : 0
+}
+
 export async function directPhotoResponse(
   asset: { kind: string; storageKey: string },
-  method: string
+  method: string,
+  options: {
+    cacheControl?: string
+    extraHeaders?: Record<string, string>
+  } = {}
 ) {
   if (
     method !== "GET" ||
@@ -71,12 +81,17 @@ export async function directPhotoResponse(
   )
     return null
 
-  const signed = await assetOperator().presignRead(asset.storageKey, 60)
+  const maxAge = privateMaxAgeSeconds(options.cacheControl)
+  const signed = await assetOperator().presignRead(
+    asset.storageKey,
+    maxAge > 0 ? maxAge + 60 : 60
+  )
   return new Response(null, {
     status: 307,
     headers: {
+      ...(maxAge > 0 ? options.extraHeaders : {}),
       Location: signed.url,
-      "Cache-Control": "private, no-store",
+      "Cache-Control": maxAge > 0 ? options.cacheControl! : "private, no-store",
       "Referrer-Policy": "no-referrer",
     },
   })

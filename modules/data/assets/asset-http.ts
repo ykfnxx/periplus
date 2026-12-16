@@ -82,7 +82,10 @@ export async function streamAssetFile(
 
   // Skip an extra object-storage HEAD round-trip when delegating GET directly to S3/R2.
   try {
-    const redirect = await directPhotoResponse(asset, request.method)
+    const redirect = await directPhotoResponse(asset, request.method, {
+      cacheControl: options.cacheControl,
+      extraHeaders: options.extraHeaders,
+    })
     if (redirect) return redirect
   } catch {
     throw new AssetStorageError()

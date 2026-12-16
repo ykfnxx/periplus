@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto"
-import { afterAll, expect, it, vi } from "vitest"
+import { afterAll, afterEach, expect, it, vi } from "vitest"
 import { setTestAuthContext } from "@/modules/auth/server/context"
 import { GET as readJourney } from "@/app/api/journeys/[id]/route"
 import { GET as live } from "@/app/api/livez/route"
+import { getAssetRecord } from "@/modules/data/assets/asset-repository"
 import { prisma } from "@/modules/data/db/prisma"
 import {
   createRecordingJourney,
@@ -18,14 +19,46 @@ vi.mock("@/modules/data/db/prisma", async () => {
   return { prisma }
 })
 
+afterEach(() => vi.unstubAllEnvs())
 afterAll(() => prisma.$disconnect())
 
-it("keeps process liveness independent of PostgreSQL", async () => {
+it("keeps process liveness and release version independent of PostgreSQL", async () => {
+  vi.stubEnv("PERIPLUS_RELEASE_SHA", "verified-image")
   queries.length = 0
   const response = live()
   expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ status: "alive" })
+  expect(await response.json()).toEqual({
+    status: "alive",
+    version: "verified-image",
+  })
   expect(queries).toHaveLength(0)
+})
+
+it("reads an owner asset without querying the user table", async () => {
+  const id = randomUUID(),
+    assetId = randomUUID(),
+    owner = { userId: id, role: "user" as const }
+  await prisma.user.create({
+    data: { id, name: "Owner", email: id + "@example.test" },
+  })
+  await prisma.asset.create({
+    data: {
+      id: assetId,
+      ownerId: id,
+      kind: "IMAGE",
+      visibility: "PRIVATE",
+      storageKey: "private/assets/" + assetId,
+      mimeType: "image/png",
+      checksum: assetId,
+      sizeBytes: 1,
+    },
+  })
+  queries.length = 0
+  const asset = await getAssetRecord(owner, assetId, "IMAGE", true)
+  expect(asset?.id).toBe(assetId)
+  expect(queries).toHaveLength(1)
+  expect(queries[0]).toContain('"Asset"')
+  expect(queries[0]).not.toContain('"user"')
 })
 
 it("validates a warm detail in one scoped read without fetching snapshots or author profiles", async () => {
