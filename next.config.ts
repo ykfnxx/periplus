@@ -7,6 +7,7 @@ const projectRoot = dirname(fileURLToPath(import.meta.url))
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   productionBrowserSourceMaps: false,
   experimental: {
     serverSourceMaps: false,
