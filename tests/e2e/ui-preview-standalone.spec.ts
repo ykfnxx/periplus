@@ -1,51 +1,24 @@
-import { createServer, type Server } from "node:http"
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { expect, test } from "@playwright/test"
 import { buildUiPreview } from "../../scripts/build-ui-preview.mjs"
 
-let server: Server
-let previewOrigin: string
 let distDir: string
-
-const mimeTypes: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-}
+let previewFileUrl: string
 
 test.beforeAll(async () => {
   distDir = mkdtempSync(path.join(tmpdir(), "periplus-ui-preview-"))
   await buildUiPreview(distDir)
-  server = createServer((req, res) => {
-    const pathname = (req.url || "/").split("?")[0]
-    const fileName = pathname === "/" ? "index.html" : pathname.slice(1)
-    if (!["index.html", "preview.css", "preview.js"].includes(fileName)) {
-      res.writeHead(404)
-      res.end("Not found")
-      return
-    }
-    const ext = path.extname(fileName)
-    res.writeHead(200, { "Content-Type": mimeTypes[ext] })
-    res.end(readFileSync(path.join(distDir, fileName)))
-  })
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", () => resolve())
-  })
-  const address = server.address()
-  if (!address || typeof address === "string") {
-    throw new Error("Failed to bind standalone UI preview server")
-  }
-  previewOrigin = `http://127.0.0.1:${address.port}`
+  previewFileUrl = pathToFileURL(path.join(distDir, "index.html")).href
 })
 
 test.afterAll(async () => {
-  await new Promise<void>((resolve) => server?.close(() => resolve()))
   if (distDir) rmSync(distDir, { recursive: true, force: true })
 })
 
-test("Scenario C (standalone): runs EventTimeline, EventCard, PlanningOptionDeck, and Modal without Next.js, network, or DB", async ({
+test("Scenario C (standalone): opens generated local HTML directly while offline without Next.js, HTTP server, or DB", async ({
   page,
   isMobile,
 }) => {
@@ -54,7 +27,7 @@ test("Scenario C (standalone): runs EventTimeline, EventCard, PlanningOptionDeck
   page.on("pageerror", (error) => pageErrors.push(error.message))
   page.on("request", (req) => {
     const url = req.url()
-    if (!url.startsWith(previewOrigin) && !url.startsWith("data:")) {
+    if (!url.startsWith("file://") && !url.startsWith("data:")) {
       unexpectedRequests.push(url)
     }
   })
@@ -62,11 +35,12 @@ test("Scenario C (standalone): runs EventTimeline, EventCard, PlanningOptionDeck
   await page.setViewportSize(
     isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }
   )
-  await page.goto(previewOrigin)
 
-  // Go offline immediately after static assets load to prove zero runtime network dependency.
+  // Go offline before opening local HTML via file:// to prove zero HTTP server or network dependency.
   await page.context().setOffline(true)
   try {
+    await page.goto(previewFileUrl)
+
     await expect(page.getByTestId("output-selected-id")).toHaveText(
       "preview-stop-1"
     )
