@@ -31,6 +31,7 @@ import {
   getPublicShare,
 } from "@/modules/data/sharing/share-service"
 import { GET, PUT, DELETE } from "@/app/api/journeys/[id]/share/route"
+import { GET as getManagement } from "@/app/api/journeys/[id]/share/management/route"
 import { GET as publicPhoto } from "@/app/api/shares/[token]/photos/[assetId]/route"
 import { GET as privatePhoto } from "@/app/api/assets/[id]/file/route"
 import { eventFixture, journeyFixture } from "@/tests/fixtures/journey"
@@ -186,6 +187,26 @@ afterAll(() => {
 })
 
 describe("Journey sharing with PostgreSQL and real object storage", () => {
+  it("returns the owner's sharing status and preview with costs after authenticating", async () => {
+    const { journey } = await saved()
+    const read = () =>
+      getManagement(request(undefined, "GET"), params(journey.id))
+    const response = await read()
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store")
+    expect(await response.json()).toMatchObject({
+      userId: owner.userId,
+      status: { currentRevision: journey.revision },
+      preview: { revision: journey.revision, includeCosts: true },
+    })
+
+    setTestAuthContext(member)
+    expect((await read()).status).toBe(403)
+    setTestAuthContext(null)
+    expect((await read()).status).toBe(401)
+  })
+
   it("publishes ordered, minimal data with costs and internal fields removed", async () => {
     const { journey, photo, receipt } = await saved()
     const status = await publish(journey)
