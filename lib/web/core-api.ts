@@ -27,7 +27,7 @@ export interface WebAgentKeysPayload {
 }
 
 export type WebShareManagementResult =
-  | { kind: "ok"; status: ShareStatus; preview: SharePreview }
+  | { kind: "ok"; userId: string; status: ShareStatus; preview: SharePreview }
   | { kind: "unauthorized" }
   | { kind: "not_found" }
 
@@ -73,42 +73,28 @@ export const getWebPublicShare = cache(
 export async function getWebShareManagement(
   journeyId: string
 ): Promise<WebShareManagementResult> {
-  const requestHeaders = await forwardedHeaders(["cookie"])
-  const encodedId = encodeURIComponent(journeyId)
-  const [statusRes, previewRes] = await Promise.all([
-    fetch(coreApiUrl(`/api/journeys/${encodedId}/share`), {
-      headers: requestHeaders,
+  const response = await fetch(
+    coreApiUrl(`/api/journeys/${encodeURIComponent(journeyId)}/share/management`),
+    {
+      headers: await forwardedHeaders(["cookie"]),
       cache: "no-store",
-    }),
-    fetch(
-      coreApiUrl(`/api/journeys/${encodedId}/share/preview?includeCosts=true`),
-      {
-        headers: requestHeaders,
-        cache: "no-store",
-      }
-    ),
-  ])
-  if (statusRes.status === 401 || previewRes.status === 401) {
+    }
+  )
+  if (response.status === 401) {
     return { kind: "unauthorized" }
   }
-  if (
-    statusRes.status === 403 ||
-    statusRes.status === 404 ||
-    previewRes.status === 403 ||
-    previewRes.status === 404
-  ) {
+  if (response.status === 403 || response.status === 404) {
     return { kind: "not_found" }
   }
-  if (!statusRes.ok || !previewRes.ok) {
-    throw new Error(
-      `Core API share management failed (${statusRes.status}, ${previewRes.status})`
-    )
+  if (!response.ok) {
+    throw new Error(`Core API share management failed (${response.status})`)
   }
-  const [status, preview] = (await Promise.all([
-    statusRes.json(),
-    previewRes.json(),
-  ])) as [ShareStatus, SharePreview]
-  return { kind: "ok", status, preview }
+  const { userId, status, preview } = (await response.json()) as {
+    userId: string
+    status: ShareStatus
+    preview: SharePreview
+  }
+  return { kind: "ok", userId, status, preview }
 }
 
 export async function getWebAgentKeys(): Promise<WebAgentKeysPayload | null> {

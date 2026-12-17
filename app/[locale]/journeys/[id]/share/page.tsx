@@ -1,6 +1,6 @@
 import { pageLocale, pagePath } from "@/lib/i18n/server"
 import { translations } from "@/lib/i18n/translate"
-import { getWebAccount, getWebShareManagement } from "@/lib/web/core-api"
+import { getWebShareManagement } from "@/lib/web/core-api"
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 import ShareManager from "@/modules/travelogue/react/ShareController"
@@ -21,8 +21,6 @@ export default async function SharePage({
   params: Promise<{ id: string }>
   searchParams: Promise<{ event?: string }>
 }) {
-  const user = await getWebAccount()
-  if (!user) redirect(await pagePath("/"))
   const { id } = await params
   const initial = await getWebShareManagement(id)
   if (initial.kind === "unauthorized") redirect(await pagePath("/"))
@@ -33,7 +31,7 @@ export default async function SharePage({
   )
   return (
     <ShareManager
-      key={`${user.userId}:${id}`}
+      key={`${initial.userId}:${id}`}
       journeyId={id}
       initialStatus={initial.status}
       initialPreview={initial.preview}

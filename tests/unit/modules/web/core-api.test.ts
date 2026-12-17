@@ -124,13 +124,54 @@ describe("Web Core API SSR readers", () => {
     expect(init?.headers).toBeUndefined()
   })
 
-  it("maps 403/404 on share management reads to not_found", async () => {
+  it("reads share management in a single request and maps 200, 401, and 403/404", async () => {
     incomingHeaders.value = new Headers({
       cookie: "better-auth.session_token=tok",
+      authorization: "Bearer should-not-forward",
     })
-    vi.spyOn(globalThis, "fetch")
+    const payload = {
+      userId: "u-1",
+      status: {
+        version: 1,
+        sourceRevision: 2,
+        currentRevision: 2,
+        includeCosts: true,
+        url: null,
+        publishedAt: null,
+        revokedAt: null,
+        lastMutationId: null,
+      },
+      preview: {
+        document: {
+          title: "West Lake",
+          description: "",
+          authors: [],
+          cities: [],
+          events: [],
+        },
+        photoUrls: {},
+      },
+    }
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json(payload))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }))
-      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+
+    expect(await getWebShareManagement("j-1")).toEqual({
+      kind: "ok",
+      ...payload,
+    })
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(String(url)).toBe(
+      "http://127.0.0.1:4444/api/journeys/j-1/share/management"
+    )
+    expect(init?.cache).toBe("no-store")
+    expect(init?.headers).toEqual({ cookie: "better-auth.session_token=tok" })
+    expect(await getWebShareManagement("j-1")).toEqual({ kind: "unauthorized" })
     expect(await getWebShareManagement("j-1")).toEqual({ kind: "not_found" })
+    expect(await getWebShareManagement("j-1")).toEqual({ kind: "not_found" })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 })
