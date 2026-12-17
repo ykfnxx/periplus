@@ -10,6 +10,8 @@ const coverDataUri =
 const mealDataUri =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='400' height='300' fill='%23efe3d1'/%3E%3Ccircle cx='200' cy='150' r='74' fill='%23d9b589'/%3E%3Ccircle cx='200' cy='150' r='54' fill='%23fbf7ef'/%3E%3C/svg%3E"
 
+const timestamp = "2026-10-12T01:30:00.000Z"
+
 export const previewEvents: JourneyEvent[] = [
   {
     id: "preview-stop-1",
@@ -19,7 +21,6 @@ export const previewEvents: JourneyEvent[] = [
     time: "09:30",
     timeZone: "Asia/Shanghai",
     startAt: "2026-10-12T01:30:00.000Z",
-    endAt: null,
     title: "西湖苏堤",
     body: "清晨沿苏堤慢行，湖面起雾，游船刚离岸。",
     location: {
@@ -34,11 +35,14 @@ export const previewEvents: JourneyEvent[] = [
         url: coverDataUri,
         caption: "晨雾中的苏堤",
         isCover: true,
+        location: null,
+        canEdit: true,
         source: { userId: "u1", name: "林岚", image: null },
       },
     ],
     receipts: [
       {
+        id: "preview-receipt-row-1",
         assetId: "preview-receipt-1",
         url: coverDataUri,
         merchant: "湖畔茶社",
@@ -46,12 +50,15 @@ export const previewEvents: JourneyEvent[] = [
         currency: "CNY",
         total: "68.00",
         items: [{ name: "龙井茶", quantity: "2", amount: "68.00" }],
+        canEdit: true,
         source: { userId: "u1", name: "林岚", image: null },
       },
     ],
-    transit: null,
     source: { userId: "u1", name: "林岚", image: null },
     canEdit: true,
+    canRemove: true,
+    createdAt: timestamp,
+    updatedAt: timestamp,
   },
   {
     id: "preview-stop-2",
@@ -61,7 +68,6 @@ export const previewEvents: JourneyEvent[] = [
     time: "12:15",
     timeZone: "Asia/Shanghai",
     startAt: "2026-10-12T04:15:00.000Z",
-    endAt: null,
     title: "知味观午饭",
     body: "点了一笼小笼和片儿川，靠窗看街景。",
     location: {
@@ -76,13 +82,17 @@ export const previewEvents: JourneyEvent[] = [
         url: mealDataUri,
         caption: "小笼与面",
         isCover: true,
+        location: null,
+        canEdit: true,
         source: { userId: "u1", name: "林岚", image: null },
       },
     ],
     receipts: [],
-    transit: null,
     source: { userId: "u1", name: "林岚", image: null },
     canEdit: true,
+    canRemove: true,
+    createdAt: timestamp,
+    updatedAt: timestamp,
   },
   {
     id: "preview-stop-3",
@@ -108,19 +118,25 @@ export const previewEvents: JourneyEvent[] = [
     },
     source: { userId: "u1", name: "林岚", image: null },
     canEdit: true,
+    canRemove: true,
+    createdAt: timestamp,
+    updatedAt: timestamp,
   },
 ]
 
 export const previewWeather: Record<string, EventWeather> = {
   "preview-stop-1": {
+    provider: "open-meteo",
     precision: "HOURLY",
     weatherCode: 1,
     temperatureC: 19,
+    matchedAt: "2026-10-12T09:00",
+    fetchedAt: timestamp,
   },
 }
 
 export const previewOptionGroup: PlanningOptionGroup = {
-  id: "preview-options-1",
+  groupId: "preview-options-1",
   kind: "route_bundle",
   options: [
     {
@@ -131,6 +147,7 @@ export const previewOptionGroup: PlanningOptionGroup = {
       durationText: "3.5 小时",
       walkingText: "步行 4.2 km",
       tag: "人少安静",
+      adoptPrompt: "采用西湖西线慢游方案",
     },
     {
       id: "plan-canal-north",
@@ -140,6 +157,7 @@ export const previewOptionGroup: PlanningOptionGroup = {
       durationText: "3 小时",
       walkingText: "步行 3.1 km",
       tag: "街区漫步",
+      adoptPrompt: "采用运河老街半日方案",
     },
   ],
 }

@@ -1,8 +1,8 @@
-import { periplusServerConfig } from "@/config/periplus.server"
+import { periplusWebConfig } from "@/config/periplus.web"
 import { renderLlmsTxt } from "@/modules/docs/server/loader"
 
 export async function GET() {
-  const body = renderLlmsTxt(periplusServerConfig.app.baseUrl)
+  const body = renderLlmsTxt(periplusWebConfig.app.baseUrl)
   return new Response(body, {
     status: 200,
     headers: {

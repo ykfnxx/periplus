@@ -36,6 +36,14 @@ export function checkFrontendBoundaries(root = process.cwd()) {
     /^(components\/|packages\/ui\/|modules\/[^/]+\/(ui|react|application|adapters|model)\/)/.test(
       relative(file)
     )
+  const webEntry = (file) =>
+    /^(app\/(?!api\/(?!docs\/raw\/|livez\/))|proxy\.ts$|lib\/web\/|config\/periplus\.web\.ts$)/.test(
+      relative(file)
+    )
+  const coreApiServer = (file) =>
+    /^(app\/api\/(?!docs\/raw\/|livez\/)|modules\/data\/|modules\/server\/|modules\/(?!docs\/)[^/]+\/server\/|modules\/providers\/|config\/.*server)/.test(
+      relative(file)
+    )
   const production = (file) => !relative(file).startsWith("tests/")
   const program = ts.createProgram(files, parsed.options)
   const checker = program.getTypeChecker()
@@ -93,6 +101,11 @@ export function checkFrontendBoundaries(root = process.cwd()) {
           )
         )
           errors.push(`${relative(file)} imports host runtime ${name}`)
+        if (
+          webEntry(file) &&
+          /^(@prisma\/|pg$|opendal$|better-auth(?!\/react))/.test(name)
+        )
+          errors.push(`${relative(file)} imports core server runtime ${name}`)
         if (target && !target.isExternalLibraryImport) {
           imports.push(target.resolvedFileName)
           if (
@@ -151,7 +164,7 @@ export function checkFrontendBoundaries(root = process.cwd()) {
   }
   // Resolve the complete local graph so a barrel or dynamic import cannot hide an adapter.
   for (const entry of files.filter(
-    (file) => frontend(file) || server(file) || domain(file)
+    (file) => frontend(file) || server(file) || domain(file) || webEntry(file)
   )) {
     const seen = new Set([entry])
     function walk(file) {
@@ -163,14 +176,16 @@ export function checkFrontendBoundaries(root = process.cwd()) {
             forbiddenUI(target)
           : domain(entry)
             ? !domain(target)
-            : server(entry)
-              ? client(target)
-              : ui(entry)
-                ? forbiddenUI(target)
-                : ui(target) ||
-                  /^(app\/|modules\/data\/|modules\/server\/|modules\/providers\/|config\/.*server)|modules\/[^/]+\/(adapters|react|server)\//.test(
-                    relative(target)
-                  )
+            : webEntry(entry) && !ui(entry)
+              ? coreApiServer(target)
+              : server(entry)
+                ? client(target)
+                : ui(entry)
+                  ? forbiddenUI(target)
+                  : ui(target) ||
+                    /^(app\/|modules\/data\/|modules\/server\/|modules\/providers\/|config\/.*server)|modules\/[^/]+\/(adapters|react|server)\//.test(
+                      relative(target)
+                    )
         if (invalid)
           errors.push(
             `${relative(entry)} reaches ${relative(target)} through ${relative(file)}`

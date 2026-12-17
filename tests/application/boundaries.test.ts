@@ -181,3 +181,21 @@ it("rejects host runtimes, reverse edges, and preview imports in packages/ui", (
     expect.stringContaining("app/page.ts imports a development-only preview")
   )
 })
+
+it("rejects Web pages and proxy importing Core API server or database modules", () => {
+  const root = fixture({
+    "app/[locale]/page.ts": 'import "@/modules/auth/server/context"',
+    "proxy.ts": 'import "@/config/periplus.server"',
+    "modules/auth/server/context.ts": "export const getCurrentUser = () => null",
+    "config/periplus.server.ts": "export const periplusServerConfig = {}",
+  })
+  const errors = checkFrontendBoundaries(root)
+  expect(errors).toContainEqual(
+    expect.stringContaining(
+      "app/[locale]/page.ts reaches modules/auth/server/context.ts"
+    )
+  )
+  expect(errors).toContainEqual(
+    expect.stringContaining("proxy.ts reaches config/periplus.server.ts")
+  )
+})

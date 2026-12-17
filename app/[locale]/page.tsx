@@ -1,12 +1,12 @@
 import type { Metadata } from "next"
-import { periplusServerConfig } from "@/config/periplus.server"
+import { periplusWebConfig } from "@/config/periplus.web"
 import { pagePath } from "@/lib/i18n/server"
+import { getWebAccount } from "@/lib/web/core-api"
 import { redirect } from "next/navigation"
 import InkLanding from "@/modules/auth/ui/InkLanding"
-import { getCurrentUser } from "@/modules/auth/server/context"
 
 export function generateMetadata(): Metadata {
-  const origin = periplusServerConfig.app.baseUrl
+  const origin = periplusWebConfig.app.baseUrl
   return {
     alternates: {
       languages: {
@@ -18,7 +18,7 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function HomePage() {
-  const currentUser = await getCurrentUser()
+  const currentUser = await getWebAccount()
   if (currentUser) redirect(await pagePath("/journeys"))
 
   return <InkLanding />

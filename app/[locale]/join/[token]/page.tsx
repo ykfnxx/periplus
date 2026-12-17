@@ -1,5 +1,5 @@
 import "@/styles/app.css"
-import { getCurrentUser } from "@/modules/auth/server/context"
+import { getWebAccount } from "@/lib/web/core-api"
 import JoinJourney from "@/modules/travelogue/react/JoinJourneyController"
 
 export default async function JoinPage({
@@ -7,6 +7,6 @@ export default async function JoinPage({
 }: {
   params: Promise<{ token: string }>
 }) {
-  const [{ token }, user] = await Promise.all([params, getCurrentUser()])
+  const [{ token }, user] = await Promise.all([params, getWebAccount()])
   return <JoinJourney key={token} token={token} authenticated={!!user} />
 }
