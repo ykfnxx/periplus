@@ -22,7 +22,7 @@ export async function buildUiPreview(targetDir = outDir) {
   await esbuild.build({
     entryPoints: [path.join(previewDir, "main.tsx")],
     bundle: true,
-    format: "esm",
+    format: "iife",
     jsx: "automatic",
     target: ["es2022"],
     outfile: path.join(targetDir, "preview.js"),
@@ -61,7 +61,7 @@ export async function buildUiPreview(targetDir = outDir) {
 </head>
 <body>
   <div id="root"></div>
-  <script type="module" src="./preview.js"></script>
+  <script src="./preview.js"></script>
 </body>
 </html>
 `
