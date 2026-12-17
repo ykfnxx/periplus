@@ -61,13 +61,16 @@ jobs:
             --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=https://beta.periplus.cc \
             --build-arg "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
             -t "periplus:$CI_IMAGE_SHA" .
-      - name: Build core API image
+      - name: Build Web and core API images
         run: |
-          docker build --platform linux/amd64 --target core \
-            --build-arg "PERIPLUS_RELEASE_SHA=$CI_IMAGE_SHA" \
-            --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=http://127.0.0.1:3001 \
-            -t "periplus-core:$CI_IMAGE_SHA" .
-          docker run --rm --entrypoint sh "periplus-core:$CI_IMAGE_SHA" -ec 'test ! -e /app/.env.local'
+          for target in web core; do
+            docker build --platform linux/amd64 --target "$target" \
+              --build-arg "PERIPLUS_RELEASE_SHA=$CI_IMAGE_SHA" \
+              --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=https://beta.periplus.cc \
+              --build-arg "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
+              -t "periplus-$target:$CI_IMAGE_SHA" .
+            docker run --rm --entrypoint sh "periplus-$target:$CI_IMAGE_SHA" -ec 'test ! -e /app/.env.local'
+          done
       - name: Reject missing production authentication configuration
         run: |
           set +e
@@ -77,9 +80,28 @@ jobs:
           test "$status" -ne 0
           test "$status" -ne 124
           grep -q "BETTER_AUTH_SECRET is required in production" missing-auth.log
-      - name: Start image for browser tests
+      - name: Start Web and core API behind one origin
         run: |
-          docker run -d --name periplus-ci --network host --env-file .env.local -v /app/uploads "periplus:$CI_IMAGE_SHA"
+          gateway=http://127.0.0.1:3001
+          internal_core=http://127.0.0.1:3002
+          mkdir -p /tmp/periplus-ci-gateway
+          cp deploy/lightsail/split/{Caddyfile,routes.caddy} /tmp/periplus-ci-gateway/
+          printf 'reverse_proxy 127.0.0.1:3003\n' > /tmp/periplus-ci-gateway/web.caddy
+          printf 'reverse_proxy 127.0.0.1:3004\n' > /tmp/periplus-ci-gateway/core.caddy
+          docker run -d --name periplus-ci-web --network host \
+            -e HOSTNAME=127.0.0.1 -e PORT=3003 -e "PERIPLUS_APP_URL=$gateway" \
+            -e "PERIPLUS_CORE_API_URL=$internal_core" "periplus-web:$CI_IMAGE_SHA"
+          docker run -d --name periplus-ci-core --network host --env-file .env.local \
+            -e HOSTNAME=127.0.0.1 -e PORT=3004 -v /app/uploads "periplus-core:$CI_IMAGE_SHA"
+          docker run -d --name periplus-ci-gateway --network host \
+            -e "PERIPLUS_GATEWAY_URL=$gateway" -e "PERIPLUS_INTERNAL_CORE_URL=$internal_core" \
+            -v /tmp/periplus-ci-gateway:/etc/caddy:ro caddy:2.10.2-alpine
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 60 --max-time 3 "$gateway/api/web/livez" \
+            | jq -e --arg sha "$CI_IMAGE_SHA" '.status == "alive" and .version == $sha'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3003/api/journeys)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3004/api/docs/raw/agent/planning)" = 404
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' -H 'Accept-Language: en' "$gateway/")" = "$gateway/en"
+          curl --fail --silent --show-error "$gateway/docs/agent/planning.md" > /dev/null
       - name: Verify headless MCP over HTTP
         run: |
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 60 --max-time 3 http://127.0.0.1:3001/api/health
@@ -163,6 +185,6 @@ jobs:
             test-results/
             missing-auth.log
           retention-days: 3
-      - name: Stop isolated image
+      - name: Stop isolated services
         if: always()
-        run: docker rm -fv periplus-ci periplus-ci-missing-auth 2>/dev/null || true
+        run: docker rm -fv periplus-ci-gateway periplus-ci-web periplus-ci-core periplus-ci-missing-auth 2>/dev/null || true
