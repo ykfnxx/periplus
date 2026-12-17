@@ -61,6 +61,20 @@ jobs:
             --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=https://beta.periplus.cc \
             --build-arg "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
             -t "periplus:$CI_IMAGE_SHA" .
+      - name: Verify the existing single-image deployment
+        env:
+          PLAYWRIGHT_EXTERNAL_SERVER: "true"
+        run: |
+          docker run -d --name periplus-ci-monolith --network host --env-file .env.local -v /app/uploads "periplus:$CI_IMAGE_SHA"
+          trap 'docker rm -fv periplus-ci-monolith >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 60 --max-time 3 http://127.0.0.1:3001/api/health
+          playwright_version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          docker run --rm --init --network host --ipc=host \
+            -e PLAYWRIGHT_EXTERNAL_SERVER -e CI=true -e CI_IMAGE_SHA \
+            -e "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
+            -v "$GITHUB_WORKSPACE:/work" -w /work \
+            "mcr.microsoft.com/playwright:v$playwright_version-noble" \
+            npm run test:e2e -- --project=desktop tests/e2e/journal.spec.ts
       - name: Build Web and core API images
         run: |
           for target in web core; do
@@ -187,4 +201,4 @@ jobs:
           retention-days: 3
       - name: Stop isolated services
         if: always()
-        run: docker rm -fv periplus-ci-gateway periplus-ci-web periplus-ci-core periplus-ci-missing-auth 2>/dev/null || true
+        run: docker rm -fv periplus-ci-gateway periplus-ci-web periplus-ci-core periplus-ci-monolith periplus-ci-missing-auth 2>/dev/null || true
