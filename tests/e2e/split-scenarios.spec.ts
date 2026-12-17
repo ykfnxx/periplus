@@ -397,3 +397,34 @@ test("Scenario B: two-tab conflict returns REVISION_CONFLICT, idempotency confli
     await ctxB.close()
   }
 })
+
+test("Scenario D (SSR auth boundary): agent settings page allows cookie-only session and redirects when Authorization is also sent", async ({
+  context,
+  baseURL,
+}) => {
+  await signUpUser(
+    context.request,
+    baseURL!,
+    "Scenario D Agent Owner",
+    "scenario-d-auth"
+  )
+  const cookieOnly = await context.request.get("/zh/settings/agents", {
+    maxRedirects: 0,
+  })
+  expect(cookieOnly.status()).toBe(200)
+
+  const mixedHeaders = { Authorization: "Bearer sk_periplus_invalid" }
+  const mixedApi = await context.request.get("/api/agent/keys", {
+    headers: mixedHeaders,
+  })
+  expect(mixedApi.status()).toBe(401)
+
+  const mixedPage = await context.request.get("/zh/settings/agents", {
+    maxRedirects: 0,
+    headers: mixedHeaders,
+  })
+  expect(mixedPage.status()).toBe(307)
+  expect(new URL(mixedPage.headers()["location"]!, baseURL!).pathname).toBe(
+    "/zh"
+  )
+})
