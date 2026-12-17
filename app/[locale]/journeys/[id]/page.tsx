@@ -20,7 +20,7 @@ export default async function JourneyPage({
       userId={user.userId}
       key={`${user.userId}:${id}`}
       journeyId={id}
-      developerMode={Boolean(user.developerMode)}
+      developerMode={user.developerMode}
     />
   )
 }

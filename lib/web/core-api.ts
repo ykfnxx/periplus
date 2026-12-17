@@ -13,7 +13,7 @@ export interface WebAccount {
   role: "user" | "admin"
   name?: string | null
   email?: string | null
-  developerMode?: boolean
+  developerMode: boolean
 }
 
 export interface WebPublicShare {
