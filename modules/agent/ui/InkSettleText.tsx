@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { motion } from "motion/react"
 import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
-import { INK_EASE, INK_SEGMENT_DURATION_SEC } from "./motion"
+import { INK_EASE, INK_SEGMENT_DURATION_SEC } from "@periplus/ui/components"
 
 import { useI18n } from "@/lib/i18n/react"
 import type { Locale } from "@/lib/i18n/locale"

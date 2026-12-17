@@ -1,6 +1,6 @@
 import { useI18n } from "@/lib/i18n/react"
 import type { EncounterPanel } from "../../contracts"
-import UserSource from "../workbench/UserSource"
+import { UserSource } from "@periplus/ui/components"
 import { dateRange } from "./EncounterReader"
 
 export default function SavedJourneys({ panel }: { panel: EncounterPanel }) {

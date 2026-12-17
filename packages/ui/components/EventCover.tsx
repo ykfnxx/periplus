@@ -1,8 +1,6 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
-
-import type { JourneyEvent } from "@/modules/domain/contracts"
-import { Button } from "@/components/kumo/components/button/button"
+import { useI18n, type JourneyEvent } from "@periplus/ui/shared"
+import { Button } from "@periplus/ui/primitives"
 
 export default function EventCover({
   event,

@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState, type ReactNode } from "react"
 import { Clock3, MapPin, Tickets } from "lucide-react"
-import { InputArea } from "@/components/kumo/components/input/input-area"
+import { InputArea } from "@periplus/ui/primitives"
 import { eventLocalDateTime, type EventDraft } from "../../model/event-draft"
 import { dateLabel } from "@/modules/domain/formatting"
 import EventPhotoGrid, { type EventPhotoGridProps } from "./EventPhotoGrid"

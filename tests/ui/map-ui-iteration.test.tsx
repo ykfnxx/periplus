@@ -29,7 +29,7 @@ vi.mock("@/modules/travelogue/ui/map/RecordMap", () => ({
 
 import RecordingWorkbench from "@/modules/travelogue/ui/workbench/RecordingWorkbench"
 import JourneyLibrary from "@/modules/travelogue/ui/library/JourneyLibrary"
-import EventTimeline from "@/modules/travelogue/ui/events/EventTimeline"
+import { EventTimeline } from "@periplus/ui/components"
 
 const now = "2026-10-28T08:00:00Z"
 

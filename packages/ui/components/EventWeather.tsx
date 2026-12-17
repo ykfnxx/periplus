@@ -1,6 +1,9 @@
-import { useI18n } from "@/lib/i18n/react"
-import type { MessageKey } from "@/lib/i18n/messages/zh-CN"
-import ContextInfo from "../workbench/ContextInfo"
+import {
+  useI18n,
+  type EventWeather as Weather,
+  type MessageKey,
+} from "@periplus/ui/shared"
+import { ContextInfo } from "@periplus/ui/primitives"
 
 import {
   Cloud,
@@ -15,7 +18,7 @@ import {
   Thermometer,
   type LucideIcon,
 } from "lucide-react"
-import type { EventWeather as Weather } from "@/modules/domain/contracts"
+
 
 // WMO interpretation: https://open-meteo.com/en/docs/historical-weather-api
 const conditions: Record<number, [MessageKey, LucideIcon]> = {

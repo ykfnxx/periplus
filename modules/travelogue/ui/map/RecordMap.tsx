@@ -11,7 +11,7 @@ import type {
   PlanningMapPulse,
 } from "@/modules/agent/planning-contracts"
 import { recordingCoordinateToMap } from "@/modules/domain/coordinates"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import { MapPin, Plus } from "lucide-react"
 import {
   Map as LibreMap,

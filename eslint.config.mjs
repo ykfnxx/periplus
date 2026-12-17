@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
     files: [
       "modules/{travelogue,auth,agent}/ui/**/*.{ts,tsx}",
       "components/{ui,kumo}/**/*.{ts,tsx}",
+      "packages/ui/**/*.{ts,tsx}",
       "app/ui-preview/**/*.{ts,tsx}",
     ],
     rules: {
@@ -104,6 +105,7 @@ const eslintConfig = defineConfig([
                 "../**/adapters/**",
                 "@/modules/*/adapters/**",
                 "@/components/**",
+                "@periplus/ui/**",
               ],
               message:
                 "Server code must not depend on the frontend implementation.",
@@ -114,11 +116,42 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["components/{ui,kumo}/**/*.{ts,tsx}"],
+    files: [
+      "components/{ui,kumo}/**/*.{ts,tsx}",
+      "packages/ui/primitives/**/*.{ts,tsx}",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: ["@/modules/**", "../**/modules/**"] },
+        {
+          patterns: [
+            "@/modules/**",
+            "../**/modules/**",
+            "@periplus/ui/components",
+            "@periplus/ui/components/**",
+            "next",
+            "next/*",
+            "maplibre-gl",
+            "maplibre-gl/*",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["packages/ui/{components,shared}/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            "next",
+            "next/*",
+            "maplibre-gl",
+            "maplibre-gl/*",
+            "supercluster",
+          ],
+        },
       ],
     },
   },
@@ -127,6 +160,7 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     ".worktrees/**",
+    ".ui-preview-dist/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

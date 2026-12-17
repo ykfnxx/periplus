@@ -145,3 +145,39 @@ it("rejects circular dependencies in production source files", () => {
     expect.stringContaining("Circular dependency detected:")
   )
 })
+
+it("rejects host runtimes, reverse edges, and preview imports in packages/ui", () => {
+  const root = fixture({
+    "packages/ui/primitives/btn.ts":
+      'import "next/link"\nimport "@/packages/ui/components/card"',
+    "packages/ui/components/card.ts":
+      'import "maplibre-gl"\nimport "@/modules/travelogue/adapters/http"',
+    "modules/travelogue/adapters/http.ts": "export const api = 1",
+    "packages/ui/preview/demo.ts": "export const demo = 1",
+    "app/page.ts": 'import "@/packages/ui/preview/demo"',
+  })
+  const errors = checkFrontendBoundaries(root)
+  expect(errors).toContainEqual(
+    expect.stringContaining(
+      "packages/ui/primitives/btn.ts imports host runtime next/link"
+    )
+  )
+  expect(errors).toContainEqual(
+    expect.stringContaining(
+      "packages/ui/primitives/btn.ts reaches packages/ui/components/card.ts"
+    )
+  )
+  expect(errors).toContainEqual(
+    expect.stringContaining(
+      "packages/ui/components/card.ts imports host runtime maplibre-gl"
+    )
+  )
+  expect(errors).toContainEqual(
+    expect.stringContaining(
+      "packages/ui/components/card.ts reaches modules/travelogue/adapters/http.ts"
+    )
+  )
+  expect(errors).toContainEqual(
+    expect.stringContaining("app/page.ts imports a development-only preview")
+  )
+})

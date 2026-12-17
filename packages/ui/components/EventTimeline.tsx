@@ -1,5 +1,12 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
+import {
+  useI18n,
+  dateLabel,
+  eventTitle,
+  eventCardTimes,
+  categoryLabels,
+  type JourneyEvent,
+} from "@periplus/ui/shared"
 
 import { useEffect, useRef, useState } from "react"
 import { ContextMenu } from "@base-ui/react/context-menu"
@@ -12,9 +19,7 @@ import {
   Trash2,
   Utensils,
 } from "lucide-react"
-import type { JourneyEvent } from "@/modules/domain/contracts"
-import { dateLabel, eventTitle } from "@/modules/domain/formatting"
-import { eventCardTimes, categoryLabels } from "@/modules/domain/formatting"
+
 
 const categoryIcons = {
   VISIT: MapPin,

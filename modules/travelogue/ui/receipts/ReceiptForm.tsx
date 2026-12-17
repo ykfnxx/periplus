@@ -2,9 +2,9 @@
 import { useI18n } from "@/lib/i18n/react"
 
 import { ChevronDown, Plus, X } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
-import { Input } from "@/components/kumo/components/input/input"
-import { Collapsible } from "@/components/kumo/components/collapsible/collapsible"
+import { Button } from "@periplus/ui/primitives"
+import { Input } from "@periplus/ui/primitives"
+import { Collapsible } from "@periplus/ui/primitives"
 
 import type { ReceiptFormValues } from "../../model/receipt-draft"
 export type { ReceiptFormValues } from "../../model/receipt-draft"

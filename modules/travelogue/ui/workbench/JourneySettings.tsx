@@ -3,12 +3,12 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useState, type ReactNode } from "react"
 import { ArrowLeft } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
-import { Input } from "@/components/kumo/components/input/input"
-import { InputArea } from "@/components/kumo/components/input/input-area"
-import { Select } from "@/components/kumo/components/select/select"
+import { Button } from "@periplus/ui/primitives"
+import { Input } from "@periplus/ui/primitives"
+import { InputArea } from "@periplus/ui/primitives"
+import { Select } from "@periplus/ui/primitives"
 import type { JourneySnapshot } from "@/modules/domain/contracts"
-import { Modal, useConfirmation } from "../../../../components/ui/Modal"
+import { Modal, useConfirmation } from "@periplus/ui/primitives"
 
 export default function JourneySettings({
   journey,

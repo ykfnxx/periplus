@@ -13,7 +13,7 @@ import {
 } from "react"
 import { useStore } from "zustand"
 import { DragDropProvider } from "@dnd-kit/react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type {
   EventContent,
   EventWeather,
@@ -22,7 +22,7 @@ import type {
 } from "@/modules/domain/contracts"
 import { dateLabel } from "@/modules/domain/formatting"
 import type { RecordingActions, RecordUpload } from "../../contracts"
-import EventCard from "../events/EventCard"
+import { EventCard } from "@periplus/ui/components"
 import type { WorkbenchStore } from "../state/workbench-store"
 import DateNavBar from "./DateNavBar"
 import type { RecordingPanels } from "./types"

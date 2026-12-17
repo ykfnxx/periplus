@@ -3,15 +3,15 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState } from "react"
 import { ArrowLeft, Copy, Link } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
-import { Input } from "@/components/kumo/components/input/input"
+import { Button } from "@periplus/ui/primitives"
+import { Input } from "@periplus/ui/primitives"
 import type {
   JourneyInvitation,
   JourneyInvitationCreated,
   JourneyMember,
 } from "@/modules/domain/contracts/collaboration"
-import { useConfirmation } from "@/components/ui/Modal"
-import UserSource from "../workbench/UserSource"
+import { useConfirmation } from "@periplus/ui/primitives"
+import { UserSource } from "@periplus/ui/components"
 
 export default function JourneyMembers({
   title,

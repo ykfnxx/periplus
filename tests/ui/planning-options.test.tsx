@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { expect, it, vi } from "vitest"
 import { useState } from "react"
-import PlanningOptionDeck from "@/modules/agent/ui/PlanningOptionDeck"
+import { PlanningOptionDeck } from "@periplus/ui/components"
 import PlanningTrace from "@/modules/agent/ui/PlanningTrace"
 import type { PlanningOptionGroup } from "@/modules/agent/planning-contracts"
 

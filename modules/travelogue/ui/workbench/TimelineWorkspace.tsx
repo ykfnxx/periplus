@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type {
   EventWeather,
   JourneyEvent,
@@ -11,9 +11,12 @@ import type {
 } from "@/modules/domain/contracts"
 import EventDetailsView from "./EventDetailsView"
 
-const EventTimeline = dynamic(() => import("../events/EventTimeline"), {
-  ssr: false,
-})
+const EventTimeline = dynamic(
+  () => import("@periplus/ui/components/EventTimeline"),
+  {
+    ssr: false,
+  }
+)
 const MobileTimelineCurtain = dynamic(() => import("./MobileTimelineCurtain"), {
   ssr: false,
 })

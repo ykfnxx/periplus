@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown, Trash2, Undo2 } from "lucide-react"
-import { useConfirmation } from "@/components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 import {
   optionGroupKey,
   type PlanningMapPreview,
@@ -13,7 +13,7 @@ import {
 } from "../planning-contracts"
 import InkSettleText from "./InkSettleText"
 import PlanningDockBar from "./PlanningDockBar"
-import PlanningOptionDeck, { type OptionSelection } from "./PlanningOptionDeck"
+import { PlanningOptionDeck, type OptionSelection } from "@periplus/ui/components"
 import PlanningTrace from "./PlanningTrace"
 
 export default function PlanningDrawer({

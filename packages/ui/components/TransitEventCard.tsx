@@ -1,10 +1,10 @@
-import { useI18n } from "@/lib/i18n/react"
-import { ArrowRight } from "lucide-react"
-import type { JourneyEvent } from "@/modules/domain/contracts"
 import {
+  useI18n,
   eventCardTimes,
   eventTransitDisplay,
-} from "@/modules/domain/formatting"
+  type JourneyEvent,
+} from "@periplus/ui/shared"
+import { ArrowRight } from "lucide-react"
 
 export default function TransitEventCard({ event }: { event: JourneyEvent }) {
   const { t, locale } = useI18n()

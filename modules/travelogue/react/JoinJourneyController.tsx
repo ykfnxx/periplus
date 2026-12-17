@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { JourneyInvitationPreview } from "@/modules/domain/contracts/collaboration"
 import LoginForm from "@/modules/auth/react/LoginFormController"
 import RegisterForm from "@/modules/auth/react/RegisterFormController"

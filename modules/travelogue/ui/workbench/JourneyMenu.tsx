@@ -8,7 +8,7 @@ import {
   MoreHorizontal,
   Plus,
 } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { JourneySummary } from "@/modules/domain/contracts"
 import { journeyDateLabel } from "@/modules/domain/formatting"
 

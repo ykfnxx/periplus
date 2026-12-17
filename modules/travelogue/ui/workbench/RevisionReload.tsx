@@ -1,7 +1,7 @@
 "use client"
 import { useI18n } from "@/lib/i18n/react"
 
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 export default function RevisionReload({
   conflict,
   loading,
