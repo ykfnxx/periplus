@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { createStore, useStore } from "zustand"
 import type { EncounterPanel } from "../contracts"
 import type {
@@ -38,7 +38,6 @@ function createSession(userId: string) {
             bookmarks: next.viewerBookmarked
               ? [next, ...state.bookmarks.filter((item) => item.id !== next.id)]
               : state.bookmarks.filter((item) => item.id !== next.id),
-            revision: state.revision + 1,
           }),
         }))
         return true
@@ -111,31 +110,53 @@ function createSession(userId: string) {
   return { api, store }
 }
 
+function viewportKey(bounds: EncounterViewport) {
+  return [
+    bounds.west.toFixed(4),
+    bounds.south.toFixed(4),
+    bounds.east.toFixed(4),
+    bounds.north.toFixed(4),
+    bounds.zoom.toFixed(2),
+  ].join(",")
+}
+
 export function useEncounters(userId: string, library = false): EncounterPanel {
   const { api, store } = useMemo(() => createSession(userId), [userId])
   const state = useStore(store)
   const { bounds, selected, enabled, revision } = state
+  const lastMapQuery = useRef<string | null>(null)
+  useEffect(() => {
+    lastMapQuery.current = null
+  }, [api])
   useEffect(() => {
     store.setState({ enabled: localStorage.getItem(preference) !== "false" })
   }, [store])
   useEffect(() => {
-    if (!bounds || !enabled) return
+    if (!enabled) {
+      lastMapQuery.current = null
+      return
+    }
+    if (!bounds || selected) return
+    const queryKey = `${revision}:${viewportKey(bounds)}`
+    if (lastMapQuery.current === queryKey) return
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
         const markers = await api.map(bounds, controller.signal)
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          lastMapQuery.current = queryKey
           store.setState({ markers, mapFailed: false, zoom: bounds.zoom })
+        }
       } catch {
         if (!controller.signal.aborted)
           store.setState({ markers: [], mapFailed: true })
       }
-    }, 180)
+    }, 350)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [api, store, bounds, enabled, revision])
+  }, [api, store, bounds, enabled, selected, revision])
   useEffect(() => {
     if (!library) return
     const controller = new AbortController()

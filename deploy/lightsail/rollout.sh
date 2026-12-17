@@ -6,6 +6,7 @@ upstream_file="$(dirname "$caddyfile")/periplus-beta-upstream.caddy"
 registry=ghcr.io/ykfnxx/periplus-beta
 release_tag="$registry:beta-ready"
 public_health=https://beta.periplus.cc/api/health
+public_livez=https://beta.periplus.cc/api/livez
 failed_release=.failed-beta-release
 
 exec 9> .beta-rollout.lock
@@ -27,6 +28,10 @@ case "$directive $upstream" in
     ;;
   *) printf 'Unrecognized upstream in %s\n' "$upstream_file" >&2; exit 1 ;;
 esac
+
+live_version() {
+  curl --fail --silent --max-time 5 "$1" | jq -er 'select(.status == "alive") | .version | strings'
+}
 
 ready_version() {
   curl --fail --silent --max-time 5 "$1" | jq -er 'select(.status == "ready") | .version | strings'
@@ -61,8 +66,8 @@ compose() {
     docker compose --project-name "$project" --file rollout-compose.yaml "$@"
 }
 
-active_version=$(ready_version "http://127.0.0.1:$active_port/api/health")
-if [[ $(ready_version "$public_health") != "$active_version" ]]; then
+active_version=$(live_version "http://127.0.0.1:$active_port/api/livez")
+if [[ $(live_version "$public_livez") != "$active_version" ]]; then
   printf 'Public beta does not match the configured upstream on port %s\n' "$active_port" >&2
   exit 1
 fi

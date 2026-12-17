@@ -99,8 +99,8 @@ jobs:
         run: |
           : "${GHCR_PUBLISH_TOKEN:?Set the GHCR_PUBLISH_TOKEN Actions secret}"
           if [ "$GITHUB_EVENT_NAME" = schedule ] && \
-            curl --fail --silent --max-time 5 https://beta.periplus.cc/api/health \
-            | jq -e --arg sha "$CI_IMAGE_SHA" '.status == "ready" and .version == $sha' >/dev/null; then
+            curl --fail --silent --max-time 5 https://beta.periplus.cc/api/livez \
+            | jq -e --arg sha "$CI_IMAGE_SHA" '.status == "alive" and .version == $sha' >/dev/null; then
             exit 0
           fi
           package_name="${GHCR_IMAGE##*/}"
