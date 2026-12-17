@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useState, type ReactNode } from "react"
 import { ArrowLeft, PanelLeftClose, Plus, Waypoints } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type {
   JourneySnapshot,
   JourneySummary,

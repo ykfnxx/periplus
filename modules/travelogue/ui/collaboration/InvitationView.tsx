@@ -3,9 +3,9 @@ import { useI18n } from "@/lib/i18n/react"
 
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { JourneyInvitationPreview } from "@/modules/domain/contracts/collaboration"
-import UserSource from "../workbench/UserSource"
+import { UserSource } from "@periplus/ui/components"
 import type { RecordMapPoint } from "../map/types"
 const RecordMap = dynamic(() => import("../map/RecordMap"), { ssr: false })
 const emptyPoints: RecordMapPoint[] = []

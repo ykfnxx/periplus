@@ -1,9 +1,10 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
-
-import type { JourneyEvent } from "@/modules/domain/contracts"
-import { dateLabel } from "@/modules/domain/formatting"
-import { receiptTotal } from "../../model/receipt-draft"
+import {
+  useI18n,
+  dateLabel,
+  receiptTotal,
+  type JourneyEvent,
+} from "@periplus/ui/shared"
 
 type ReceiptItem = JourneyEvent["receipts"][number]
 

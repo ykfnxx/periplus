@@ -12,8 +12,14 @@ export function checkFrontendBoundaries(root = process.cwd()) {
     (file) => !file.includes("/.next/") && !file.endsWith(".d.ts")
   )
   const relative = (file) => path.relative(root, file).split(path.sep).join("/")
+  const uiPackage = (file) =>
+    /^packages\/ui\/(primitives|components|shared)\//.test(relative(file))
+  const uiPrimitives = (file) =>
+    /^(components\/(ui|kumo)\/|packages\/ui\/primitives\/)/.test(relative(file))
+  const uiPreviewPackage = (file) =>
+    /^packages\/ui\/preview\//.test(relative(file))
   const ui = (file) =>
-    /^(modules\/(travelogue|auth|agent)\/ui\/|components\/(ui|kumo)\/|app\/ui-preview\/)/.test(
+    /^(modules\/(travelogue|auth|agent)\/ui\/|components\/(ui|kumo)\/|packages\/ui\/|app\/ui-preview\/)/.test(
       relative(file)
     )
   const business = (file) =>
@@ -27,7 +33,7 @@ export function checkFrontendBoundaries(root = process.cwd()) {
       relative(file)
     )
   const client = (file) =>
-    /^(components\/|modules\/[^/]+\/(ui|react|application|adapters|model)\/)/.test(
+    /^(components\/|packages\/ui\/|modules\/[^/]+\/(ui|react|application|adapters|model)\/)/.test(
       relative(file)
     )
   const production = (file) => !relative(file).startsWith("tests/")
@@ -80,12 +86,21 @@ export function checkFrontendBoundaries(root = process.cwd()) {
           )
         )
           errors.push(`${relative(file)} imports runtime dependency ${name}`)
+        if (
+          uiPackage(file) &&
+          /^(next($|\/)|maplibre-gl($|\/)|supercluster$|@prisma\/|node:|pg$|opendal$|better-auth)/.test(
+            name
+          )
+        )
+          errors.push(`${relative(file)} imports host runtime ${name}`)
         if (target && !target.isExternalLibraryImport) {
           imports.push(target.resolvedFileName)
           if (
-            target.resolvedFileName.includes(".preview.") &&
+            (target.resolvedFileName.includes(".preview.") ||
+              uiPreviewPackage(target.resolvedFileName)) &&
             !file.includes(".preview.") &&
-            !relative(file).startsWith("app/ui-preview/")
+            !relative(file).startsWith("app/ui-preview/") &&
+            !uiPreviewPackage(file)
           )
             errors.push(`${relative(file)} imports a development-only preview`)
         }
@@ -143,20 +158,19 @@ export function checkFrontendBoundaries(root = process.cwd()) {
       for (const target of edges.get(file) || []) {
         if (seen.has(target)) continue
         seen.add(target)
-        const invalid =
-          /^(components\/(ui|kumo)\/)/.test(relative(entry)) &&
-          relative(target).startsWith("modules/")
-            ? true
-            : domain(entry)
-              ? !domain(target)
-              : server(entry)
-                ? client(target)
-                : ui(entry)
-                  ? forbiddenUI(target)
-                  : ui(target) ||
-                    /^(app\/|modules\/data\/|modules\/server\/|modules\/providers\/|config\/.*server)|modules\/[^/]+\/(adapters|react|server)\//.test(
-                      relative(target)
-                    )
+        const invalid = uiPrimitives(entry)
+          ? /^(modules\/|packages\/ui\/components\/)/.test(relative(target)) ||
+            forbiddenUI(target)
+          : domain(entry)
+            ? !domain(target)
+            : server(entry)
+              ? client(target)
+              : ui(entry)
+                ? forbiddenUI(target)
+                : ui(target) ||
+                  /^(app\/|modules\/data\/|modules\/server\/|modules\/providers\/|config\/.*server)|modules\/[^/]+\/(adapters|react|server)\//.test(
+                    relative(target)
+                  )
         if (invalid)
           errors.push(
             `${relative(entry)} reaches ${relative(target)} through ${relative(file)}`

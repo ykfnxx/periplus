@@ -10,7 +10,7 @@ import {
   Share2,
 } from "lucide-react"
 import { useState } from "react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 
 export default function RecordingMenu({
   onReceipt,

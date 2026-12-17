@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react"
 import { eventCalendarDate } from "@/modules/domain/calendar"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type {
   JourneyEvent,
   EventWeather as Weather,
@@ -28,10 +28,10 @@ import {
   eventTransitDisplay,
 } from "@/modules/domain/formatting"
 import { photoItems } from "../photos/photo-items"
-import EventWeather from "./EventWeather"
-import { ExpensePills, InlineReceiptBreakdown } from "../receipts/ReceiptCard"
-import TransitEventCard from "./TransitEventCard"
-import UserSource from "../workbench/UserSource"
+import { EventWeather } from "@periplus/ui/components"
+import { ExpensePills, InlineReceiptBreakdown } from "@periplus/ui/components"
+import { TransitEventCard } from "@periplus/ui/components"
+import { UserSource } from "@periplus/ui/components"
 
 const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
   ssr: false,

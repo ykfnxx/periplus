@@ -8,7 +8,7 @@ import type {
   ShareStatus,
   SharePreview,
 } from "@/modules/domain/contracts/sharing"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import SharedJourneyDocument from "./SharedJourneyDocument"
 import "./share-manager.css"
 export default function ShareManager({

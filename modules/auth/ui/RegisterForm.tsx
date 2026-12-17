@@ -3,8 +3,8 @@ import { useI18n } from "@/lib/i18n/react"
 
 import PasswordField from "./PasswordField"
 import type { FormEvent } from "react"
-import { Button } from "@/components/kumo/components/button/button"
-import { Input } from "@/components/kumo/components/input/input"
+import { Button } from "@periplus/ui/primitives"
+import { Input } from "@periplus/ui/primitives"
 export default function RegisterForm({
   inviteCode,
   setInviteCode,

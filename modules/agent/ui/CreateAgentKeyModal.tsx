@@ -4,9 +4,9 @@ import { useI18n } from "@/lib/i18n/react"
 import { useState } from "react"
 import type { MessageKey } from "@/lib/i18n/messages/zh-CN"
 import { LockKeyhole } from "lucide-react"
-import { Modal } from "@/components/ui/Modal"
-import { Button } from "@/components/kumo/components/button/button"
-import { Input } from "@/components/kumo/components/input/input"
+import { Modal } from "@periplus/ui/primitives"
+import { Button } from "@periplus/ui/primitives"
+import { Input } from "@periplus/ui/primitives"
 import { AGENT_SCOPES, type AgentScope, type AgentKeyInput } from "../contracts"
 
 export const modalLayout =

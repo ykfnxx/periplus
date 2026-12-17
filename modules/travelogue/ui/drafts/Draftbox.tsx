@@ -3,8 +3,8 @@ import { useI18n } from "@/lib/i18n/react"
 
 import type { ReactNode } from "react"
 import { ArrowLeft, Plus, Trash2 } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
-import { useConfirmation } from "@/components/ui/Modal"
+import { Button } from "@periplus/ui/primitives"
+import { useConfirmation } from "@periplus/ui/primitives"
 import type { DraftContext, LocalDraft } from "../../model/local-draft"
 export default function Draftbox({
   context,

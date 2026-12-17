@@ -3,9 +3,9 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useState } from "react"
 import { MapPin } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { JourneyEvent } from "@/modules/domain/contracts"
-import { useConfirmation } from "@/components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 import LocationPanel from "../map/LocationPanel"
 
 export default function PhotoLocationEditor({

@@ -20,8 +20,8 @@ import {
   Plus,
   Settings,
 } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
-import { Input } from "@/components/kumo/components/input/input"
+import { Button } from "@periplus/ui/primitives"
+import { Input } from "@periplus/ui/primitives"
 import type {
   JourneySummary,
   MapPhoto as AtlasPhoto,
@@ -34,7 +34,7 @@ import type { RecordMapPoint, RecordMapRequest } from "../map/RecordMap"
 import type { MapPhoto } from "../map/usePhotoMapLayer"
 import useRecordingViewport from "../workbench/useRecordingViewport"
 import MapControls from "../map/MapControls"
-import { useConfirmation } from "../../../../components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 import ResizableMapPanel, {
   MOBILE_PARTIAL_SHEET_RATIO,
   mobileSheetHeight,

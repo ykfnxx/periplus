@@ -11,8 +11,8 @@ import {
 } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import MediaGallery from "../photos/MediaGallery"
-import { Modal } from "../../../../components/ui/Modal"
-import { Button } from "@/components/kumo/components/button/button"
+import { Modal } from "@periplus/ui/primitives"
+import { Button } from "@periplus/ui/primitives"
 
 export type ShareGalleryPhoto = {
   id: string

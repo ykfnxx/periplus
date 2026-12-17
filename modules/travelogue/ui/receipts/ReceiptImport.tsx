@@ -3,12 +3,12 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useRef, useState, type ReactNode } from "react"
 import { Camera, ImagePlus } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
-import { Select } from "@/components/kumo/components/select/select"
+import { Button } from "@periplus/ui/primitives"
+import { Select } from "@periplus/ui/primitives"
 import type { ReceiptReview } from "../../model/receipt-draft"
 import { emptyReceiptValues } from "../../model/receipt-draft"
 import FilePreview from "../photos/FilePreview"
-import { useConfirmation } from "@/components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 import ReceiptForm, { type ReceiptFormValues } from "./ReceiptForm"
 
 export default function ReceiptImport({

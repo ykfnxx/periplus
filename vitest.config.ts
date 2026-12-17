@@ -45,8 +45,27 @@ export default defineConfig({
     ],
   },
   resolve: {
-    alias: {
-      "@": path.resolve(dirname, "./"),
-    },
+    alias: [
+      {
+        find: /^@periplus\/ui\/primitives$/,
+        replacement: path.resolve(dirname, "./packages/ui/primitives/index.ts"),
+      },
+      {
+        find: /^@periplus\/ui\/components$/,
+        replacement: path.resolve(dirname, "./packages/ui/components/index.ts"),
+      },
+      {
+        find: /^@periplus\/ui\/shared$/,
+        replacement: path.resolve(dirname, "./packages/ui/shared/index.ts"),
+      },
+      {
+        find: "@periplus/ui",
+        replacement: path.resolve(dirname, "./packages/ui"),
+      },
+      {
+        find: "@",
+        replacement: path.resolve(dirname, "./"),
+      },
+    ],
   },
 })

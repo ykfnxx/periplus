@@ -1,13 +1,13 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
+import {
+  useI18n,
+  type PlaceChoiceOption,
+  type RouteBundleOption,
+  type TransitOption,
+  type PlanningOptionGroup,
+} from "@periplus/ui/shared"
 
 import { ArrowRight, MapPin, Route, TrainFront, Plane } from "lucide-react"
-import type {
-  PlaceChoiceOption,
-  RouteBundleOption,
-  TransitOption,
-  PlanningOptionGroup,
-} from "../planning-contracts"
 
 export default function PlanningOptionCard({
   option,

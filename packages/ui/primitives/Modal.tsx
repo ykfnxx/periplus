@@ -1,9 +1,9 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
+import { useI18n } from "../shared/runtime"
 
 import { useRef, useState, type ReactNode } from "react"
-import { Dialog } from "@/components/kumo/components/dialog/dialog"
-import { Button } from "@/components/kumo/components/button/button"
+import { Dialog } from "./kumo/components/dialog/dialog"
+import { Button } from "./kumo/components/button/button"
 import { X } from "lucide-react"
 
 /** Application composition only: Kumo/Base UI own modality, focus and dismissal. */

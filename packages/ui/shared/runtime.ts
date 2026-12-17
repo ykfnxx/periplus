@@ -1,0 +1,5 @@
+export { LocaleProvider, useI18n } from "@/lib/i18n/react"
+export type { Locale } from "@/lib/i18n/locale"
+export type { MessageKey } from "@/lib/i18n/messages/zh-CN"
+export { translations } from "@/lib/i18n/translate"
+export { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"

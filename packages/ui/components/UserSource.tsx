@@ -1,5 +1,5 @@
-import { useI18n } from "@/lib/i18n/react"
-import ContextInfo from "./ContextInfo"
+import { useI18n } from "@periplus/ui/shared"
+import { ContextInfo } from "@periplus/ui/primitives"
 
 export default function UserSource({
   user,
