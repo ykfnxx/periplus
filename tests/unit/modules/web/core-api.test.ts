@@ -22,6 +22,10 @@ import {
   getWebShareManagement,
 } from "@/lib/web/core-api"
 import { periplusWebConfig } from "@/config/periplus.web"
+import type {
+  SharePreview,
+  ShareStatus,
+} from "@/modules/domain/contracts/sharing"
 
 const savedEnv = { ...process.env }
 
@@ -129,7 +133,11 @@ describe("Web Core API SSR readers", () => {
       cookie: "better-auth.session_token=tok",
       authorization: "Bearer should-not-forward",
     })
-    const payload = {
+    const payload: {
+      userId: string
+      status: ShareStatus
+      preview: SharePreview
+    } = {
       userId: "u-1",
       status: {
         version: 1,
@@ -142,6 +150,8 @@ describe("Web Core API SSR readers", () => {
         lastMutationId: null,
       },
       preview: {
+        includeCosts: true,
+        revision: 2,
         document: {
           title: "West Lake",
           description: "",
