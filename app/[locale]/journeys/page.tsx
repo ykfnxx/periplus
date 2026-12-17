@@ -12,7 +12,7 @@ export default async function JourneysPage() {
     <JourneyLibraryPage
       key={user.userId}
       userId={user.userId}
-      developerMode={Boolean(user.developerMode)}
+      developerMode={user.developerMode}
       initialAccount={
         user.name || user.email
           ? { name: user.name ?? undefined, email: user.email ?? undefined }
