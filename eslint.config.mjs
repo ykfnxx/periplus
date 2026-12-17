@@ -155,6 +155,42 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: [
+      "app/\\[locale\\]/**/*.{ts,tsx}",
+      "app/llms.txt/**/*.ts",
+      "app/api/docs/raw/**/*.ts",
+      "app/api/livez/**/*.ts",
+      "proxy.ts",
+      "lib/web/**/*.ts",
+      "config/periplus.web.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@/config/*server*",
+                "@/modules/data/**",
+                "@/modules/server/**",
+                "@/modules/auth/server/**",
+                "@/modules/agent/server/**",
+                "@/modules/travelogue/server/**",
+                "@/modules/providers/**",
+                "@prisma/*",
+                "opendal",
+                "pg",
+              ],
+              message:
+                "Web pages and routes must read Core API over HTTP instead of importing server/database modules.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

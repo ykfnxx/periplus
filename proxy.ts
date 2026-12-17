@@ -1,4 +1,4 @@
-import { periplusServerConfig } from "@/config/periplus.server"
+import { periplusWebConfig } from "@/config/periplus.web"
 import { NextResponse, type NextRequest } from "next/server"
 import {
   localeCookie,
@@ -64,7 +64,7 @@ export function proxy(request: NextRequest) {
   return NextResponse.redirect(
     new URL(
       localePath(preferred, pathname) + search,
-      periplusServerConfig.app.baseUrl
+      periplusWebConfig.app.baseUrl
     ),
     {
       status: 307,
