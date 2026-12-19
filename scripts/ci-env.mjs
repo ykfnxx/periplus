@@ -9,7 +9,7 @@ writeFileSync(
       "postgresql://periplus:periplus@127.0.0.1:5432/periplus?schema=public&connection_limit=5",
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
     BETTER_AUTH_URL: "http://127.0.0.1:3001",
-    NEXT_PUBLIC_PERIPLUS_APP_URL: "http://localhost:3001",
+    NEXT_PUBLIC_PERIPLUS_APP_URL: "http://127.0.0.1:3001",
     NEXT_PUBLIC_PERIPLUS_SHOW_MOCK_ACCOUNTS: "false",
     PERIPLUS_DEVELOPER_MODE: "false",
     PERIPLUS_STORAGE_SCHEME: "fs",

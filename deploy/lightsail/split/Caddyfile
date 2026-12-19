@@ -1,0 +1,12 @@
+{
+	admin {$PERIPLUS_CADDY_ADMIN:localhost:2019}
+}
+
+{$PERIPLUS_GATEWAY_URL} {
+	import routes.caddy
+}
+
+{$PERIPLUS_INTERNAL_CORE_URL} {
+	bind 127.0.0.1
+	import core.caddy
+}
