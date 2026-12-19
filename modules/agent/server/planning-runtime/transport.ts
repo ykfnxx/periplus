@@ -6,6 +6,7 @@ import { z } from "zod"
 import type { AuthContext } from "@/modules/auth/server/types"
 import { createPlanningTools, toolError } from "../mcp"
 import type { PlanningOptionAdoption } from "../../planning-contracts"
+import type { PlanningToolSession } from "./runner"
 
 export type PlanningTransport =
   | { mode: "in_process" }
@@ -21,7 +22,7 @@ export async function planningTransport(
     priorAppliedRevision?: number
     expectedSelectionVersion?: number
   }
-) {
+): Promise<PlanningToolSession> {
   const shared = createPlanningTools(
     context,
     journeyId,
@@ -64,6 +65,7 @@ export async function planningTransport(
     const names = new Set(shared.map((tool) => tool.name))
     const tools = listed.tools.filter((tool) => names.has(tool.name))
     return {
+      mode: transport.mode,
       tools: tools.map((tool) => ({
         name: tool.name,
         description: tool.description ?? tool.name,
@@ -85,6 +87,7 @@ export async function planningTransport(
     }
   }
   return {
+    mode: transport.mode,
     tools: shared.map((tool) => ({
       name: tool.name,
       description: tool.description,

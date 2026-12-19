@@ -1,0 +1,16 @@
+handle /api/web/livez {
+	rewrite * /api/livez
+	import web.caddy
+}
+
+@business {
+	path /api/*
+	not path /api/docs/raw /api/docs/raw/*
+}
+handle @business {
+	import core.caddy
+}
+
+handle {
+	import web.caddy
+}

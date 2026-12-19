@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, feat/agent-built]
   schedule:
-    - cron: '17 20 * * *' # 04:17 Singapore time
+    - cron: "17 20 * * *" # 04:17 Singapore time
   workflow_dispatch:
     inputs:
       publish_image:
@@ -61,10 +61,17 @@ jobs:
             --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=https://beta.periplus.cc \
             --build-arg "NEXT_PUBLIC_PERIPLUS_MANUAL_RECEIPTS=$RELEASE_MANUAL_RECEIPTS" \
             -t "periplus:$CI_IMAGE_SHA" .
+      - name: Build core API image
+        run: |
+          docker build --platform linux/amd64 --target core \
+            --build-arg "PERIPLUS_RELEASE_SHA=$CI_IMAGE_SHA" \
+            --build-arg NEXT_PUBLIC_PERIPLUS_APP_URL=http://127.0.0.1:3001 \
+            -t "periplus-core:$CI_IMAGE_SHA" .
+          docker run --rm --entrypoint sh "periplus-core:$CI_IMAGE_SHA" -ec 'test ! -e /app/.env.local'
       - name: Reject missing production authentication configuration
         run: |
           set +e
-          timeout 20s docker run --rm --name periplus-ci-missing-auth --network none --env DATABASE_URL=postgresql://periplus:periplus@127.0.0.1:5432/periplus --env BETTER_AUTH_SECRET= "periplus:$CI_IMAGE_SHA" > missing-auth.log 2>&1
+          timeout 20s docker run --rm --name periplus-ci-missing-auth --network none --env DATABASE_URL=postgresql://periplus:periplus@127.0.0.1:5432/periplus "periplus-core:$CI_IMAGE_SHA" > missing-auth.log 2>&1
           status=$?
           set -e
           test "$status" -ne 0
