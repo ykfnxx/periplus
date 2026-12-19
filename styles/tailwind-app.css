@@ -1,10 +1,12 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
-@import "../components/kumo/styles/kumo.css";
-@import "./theme.css" reference;
+@import "../packages/ui/styles/kumo.css";
+@import "../packages/ui/styles/theme.css" reference;
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 @source "../app";
-@source "../components";
 @source "../modules";
+@source "../packages/ui/primitives";
+@source "../packages/ui/components";
 @source not "../app/api";
+@source not "../packages/ui/preview";

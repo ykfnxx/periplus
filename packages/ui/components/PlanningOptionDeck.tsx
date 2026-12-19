@@ -1,14 +1,14 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
+import {
+  useI18n,
+  usePrefersReducedMotion,
+  type PlanningMapPreview,
+  type PlanningOptionGroup,
+} from "@periplus/ui/shared"
 
 import { useLayoutEffect, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { motion } from "motion/react"
-import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
-import type {
-  PlanningMapPreview,
-  PlanningOptionGroup,
-} from "../planning-contracts"
 import { cardLayoutTransition, cardEntranceTransition } from "./motion"
 import PlanningOptionCard, { ConstraintChips } from "./PlanningOptionCards"
 

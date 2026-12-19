@@ -2,7 +2,7 @@
 import { useI18n } from "@/lib/i18n/react"
 
 import dynamic from "next/dynamic"
-import { Dialog } from "@/components/kumo/components/dialog/dialog"
+import { Dialog } from "@periplus/ui/primitives"
 import MapPickBar from "./MapPickBar"
 import type useMapPicker from "./useMapPicker"
 

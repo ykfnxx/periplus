@@ -1,4 +1,4 @@
-// 与 styles/theme.css @theme 中的 --color-* token 一一对应，改色需双改
+// 与 packages/ui/styles/theme.css @theme 中的 --color-* token 一一对应，改色需双改
 export const periplusColors = {
   cream: "#f5e6d3",
   softWhite: "#fffaf3",

@@ -1,5 +1,14 @@
 "use client"
-import { useI18n } from "@/lib/i18n/react"
+import {
+  useI18n,
+  usePrefersReducedMotion,
+  eventCardTimes,
+  eventCardTitle,
+  categoryLabels,
+  eventTransitDisplay,
+  type JourneyEvent,
+  type EventWeather as Weather,
+} from "@periplus/ui/shared"
 
 import { memo, useEffect, useRef, useState } from "react"
 import { ContextMenu } from "@base-ui/react/context-menu"
@@ -12,22 +21,11 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react"
-import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
-import type {
-  JourneyEvent,
-  EventWeather as Weather,
-} from "@/modules/domain/contracts"
-import {
-  eventCardTimes,
-  eventCardTitle,
-  categoryLabels,
-  eventTransitDisplay,
-} from "@/modules/domain/formatting"
 import EventCover from "./EventCover"
 import EventWeather from "./EventWeather"
-import { ExpensePills, InlineReceiptBreakdown } from "../receipts/ReceiptCard"
+import { ExpensePills, InlineReceiptBreakdown } from "./ReceiptCard"
 import TransitEventCard from "./TransitEventCard"
-import UserSource from "../workbench/UserSource"
+import UserSource from "./UserSource"
 
 function EventCard({
   entry,

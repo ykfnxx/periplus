@@ -3,11 +3,11 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useState } from "react"
 import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { PhotoItem } from "./photo-items"
 import MediaGallery from "./MediaGallery"
-import { Modal } from "../../../../components/ui/Modal"
-import UserSource from "../workbench/UserSource"
+import { Modal } from "@periplus/ui/primitives"
+import { UserSource } from "@periplus/ui/components"
 
 type ViewerPhoto = Pick<PhotoItem, "id" | "url" | "caption"> &
   Partial<

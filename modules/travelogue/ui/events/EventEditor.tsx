@@ -3,12 +3,12 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useEffect, useState, type ReactNode } from "react"
 import { ChevronLeft } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { JourneyEvent } from "@/modules/domain/contracts"
 import type { EventDraft } from "../../model/event-draft"
 import EventComposer from "./EventComposer"
 import EditorShell from "./EditorShell"
-import { useConfirmation } from "@/components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 
 import type { RecordUpload } from "../../contracts"
 

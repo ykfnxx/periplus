@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { periplusServerConfig } from "@/config/periplus.server"
+import { periplusWebConfig } from "@/config/periplus.web"
 import { pathLocale } from "@/lib/i18n/locale"
 import {
   getDocAlternateMarkdownPath,
@@ -25,7 +25,7 @@ export async function generateMetadata({
   const doc = loadDocPage(docLocale, slug)
   if (!doc) return {}
 
-  const origin = periplusServerConfig.app.baseUrl
+  const origin = periplusWebConfig.app.baseUrl
   const altMdPath = getDocAlternateMarkdownPath(docLocale, doc.meta.slug)
   const suffix = docLocale === "en" ? "Periplus Docs" : "Periplus 文档"
 

@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useState } from "react"
 import { Eye, EyeOff } from "lucide-react"
-import { Input } from "@/components/kumo/components/input/input"
+import { Input } from "@periplus/ui/primitives"
 
 export default function PasswordField({
   value,

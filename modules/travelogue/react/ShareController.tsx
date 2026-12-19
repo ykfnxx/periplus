@@ -7,7 +7,7 @@ import type {
   ShareStatus,
 } from "@/modules/domain/contracts/sharing"
 import { recordingApi } from "../adapters/recording-api-client"
-import { useConfirmation } from "../../../components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 
 import { createSharingSession } from "../application/sharing"
 import ShareManagerView from "../ui/sharing/ShareManager"

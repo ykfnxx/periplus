@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useCallback } from "react"
 import type { JourneyEvent } from "@/modules/domain/contracts"
-import { useConfirmation } from "@/components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 import type { RecordingActions, RecordUpload } from "../../contracts"
 import type { WorkbenchStore } from "../state/workbench-store"
 

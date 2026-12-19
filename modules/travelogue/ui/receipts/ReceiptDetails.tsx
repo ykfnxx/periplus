@@ -3,14 +3,14 @@ import { useI18n } from "@/lib/i18n/react"
 
 import { useState, type ReactNode } from "react"
 import { ArrowLeft, Pencil } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { Receipt } from "@/modules/domain/contracts/receipts"
 import type { ReceiptFormValues } from "../../model/receipt-draft"
 import { dateLabel } from "@/modules/domain/formatting"
 import { receiptFormValues, receiptTotal } from "../../model/receipt-draft"
-import { useConfirmation } from "@/components/ui/Modal"
+import { useConfirmation } from "@periplus/ui/primitives"
 import ReceiptForm from "./ReceiptForm"
-import UserSource from "../workbench/UserSource"
+import { UserSource } from "@periplus/ui/components"
 
 export default function ReceiptDetails({
   receipt,

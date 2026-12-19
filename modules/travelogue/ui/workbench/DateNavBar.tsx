@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 
 import type { MutableRefObject } from "react"
 import { useStore } from "zustand"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import { dateLabel } from "@/modules/domain/formatting"
 import type { WorkbenchStore } from "../state/workbench-store"
 

@@ -17,9 +17,7 @@ import {
   type RecordingApi,
 } from "@/modules/travelogue/adapters/recording-api-client"
 import { createRecordingStore } from "@/modules/travelogue/application/recording-session"
-import WeatherStamp, {
-  WeatherAttribution,
-} from "@/modules/travelogue/ui/events/EventWeather"
+import { EventWeather as WeatherStamp, WeatherAttribution } from "@periplus/ui/components"
 
 const now = "2026-11-02T07:00:00Z"
 const hourly: EventWeather = {

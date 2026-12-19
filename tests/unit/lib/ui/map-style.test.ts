@@ -47,8 +47,11 @@ function contrastRatio(foreground: string, background: string, alpha = 1) {
 }
 
 describe("journal workbench and map palette", () => {
-  it("keeps periplusColors in sync with styles/theme.css @theme tokens", () => {
-    const css = readFileSync(resolve(process.cwd(), "styles/theme.css"), "utf8")
+  it("keeps periplusColors in sync with packages/ui/styles/theme.css @theme tokens", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "packages/ui/styles/theme.css"),
+      "utf8"
+    )
     for (const [key, expected] of Object.entries(periplusColors)) {
       const token = `--color-${toKebabCase(key)}`
       const match = css.match(new RegExp(`${token}:\\s*([^;]+);`))

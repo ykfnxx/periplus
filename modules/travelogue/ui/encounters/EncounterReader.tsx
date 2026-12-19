@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react"
 import { useI18n } from "@/lib/i18n/react"
 import type { EncounterPanel } from "../../contracts"
 import type { MapPreview } from "@/modules/domain/encounters"
-import UserSource from "../workbench/UserSource"
+import { UserSource } from "@periplus/ui/components"
 
 const PhotoViewer = dynamic(() => import("../photos/PhotoViewer"), {
   ssr: false,

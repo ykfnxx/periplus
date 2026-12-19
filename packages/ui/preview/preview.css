@@ -1,0 +1,91 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/theme.css" layer(theme);
+@import "../styles/theme.css";
+@import "../styles/kumo.css";
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "../styles/components.css";
+
+@source "../primitives";
+@source "../components";
+@source "./main.tsx";
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--color-journal-canvas);
+  color: var(--color-journal-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ui-preview-shell {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  display: grid;
+  gap: 20px;
+}
+
+.ui-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ui-preview-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ui-preview-dial-box {
+  position: relative;
+  height: 210px;
+  border: 1px solid var(--color-journal-line);
+  border-radius: 20px;
+  background: var(--color-journal-paper);
+  overflow: hidden;
+}
+
+.ui-preview-dial-box .journal-timeline {
+  width: 100%;
+}
+
+.ui-preview-panel {
+  border: 1px solid var(--color-journal-line);
+  border-radius: 20px;
+  background: var(--color-journal-paper);
+  padding: 14px;
+  min-width: 0;
+}
+
+.ui-preview-cards {
+  display: grid;
+  gap: 10px;
+  max-width: 428px;
+}
+
+.ui-preview-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-journal-line);
+  border-radius: 14px;
+  background: var(--color-journal-card);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width < 768px) {
+  .ui-preview-stage {
+    grid-template-columns: 1fr;
+  }
+  .ui-preview-dial-box {
+    height: 172px;
+  }
+}

@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n/react"
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
 import { ChartNoAxesColumn, List } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { EventLocation, JourneySnapshot } from "@/modules/domain/contracts"
 import type {
   PlanningMapPreview,

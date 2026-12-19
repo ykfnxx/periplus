@@ -14,6 +14,7 @@
     "test:unit": "vitest --project=unit --project=ui --project=application",
     "test:e2e": "playwright test",
     "test:schema": "vitest --project=unit --run tests/unit/modules/data/schema-baseline.test.ts",
+    "preview:ui": "node scripts/build-ui-preview.mjs",
     "db:seed": "tsx prisma/seed.ts",
     "eval:agent": "tsx evals/agent/cli.ts",
     "invite:create": "tsx scripts/create-invite.ts"

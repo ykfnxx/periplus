@@ -13,7 +13,7 @@ import {
 } from "react"
 import { Dialog as DialogBase } from "@base-ui/react/dialog"
 import { AlertDialog as AlertDialogBase } from "@base-ui/react/alert-dialog"
-import { usePrefersReducedMotion } from "@/lib/ui/use-reduced-motion"
+import { usePrefersReducedMotion } from "../../../../shared/runtime"
 import { LayerCard } from "../layer-card"
 import { cn } from "../../utils/cn"
 import { resolveVariant } from "../../utils/resolve-variant"

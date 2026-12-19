@@ -1,7 +1,7 @@
 import type { EncounterPanel } from "../../contracts"
 import { useI18n } from "@/lib/i18n/react"
 import { LocateFixed, Minus, Plus, Radio, RadioOff } from "lucide-react"
-import { Button } from "@/components/kumo/components/button/button"
+import { Button } from "@periplus/ui/primitives"
 import type { RecordMapRequest } from "./RecordMap"
 export default function MapControls({
   encounters,

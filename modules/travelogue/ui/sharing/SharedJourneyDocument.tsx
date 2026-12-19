@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/react"
 import LanguageSwitch from "@/lib/i18n/LanguageSwitch"
 
 import { Fragment } from "react"
-import { cn } from "@/components/kumo/utils/cn"
+import { cn } from "@periplus/ui/primitives"
 import {
   ArrowRight,
   CalendarDays,
@@ -17,7 +17,7 @@ import type { SharedJourney } from "@/modules/domain/contracts/sharing"
 import { sharedTransit, sharedTime } from "@/modules/domain/shared-formatting"
 import { categoryLabels } from "@/modules/domain/formatting"
 import { dateLabel } from "@/modules/domain/formatting"
-import EventWeather from "../events/EventWeather"
+import { EventWeather } from "@periplus/ui/components"
 import ShareGallery, {
   SharePhoto,
   type ShareGalleryPhoto,

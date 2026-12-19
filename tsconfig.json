@@ -19,6 +19,10 @@
       }
     ],
     "paths": {
+      "@periplus/ui/primitives": ["./packages/ui/primitives/index.ts"],
+      "@periplus/ui/components": ["./packages/ui/components/index.ts"],
+      "@periplus/ui/shared": ["./packages/ui/shared/index.ts"],
+      "@periplus/ui/*": ["./packages/ui/*"],
       "@/*": ["./*"]
     }
   },

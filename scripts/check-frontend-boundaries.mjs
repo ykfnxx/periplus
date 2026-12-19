@@ -12,8 +12,14 @@ export function checkFrontendBoundaries(root = process.cwd()) {
     (file) => !file.includes("/.next/") && !file.endsWith(".d.ts")
   )
   const relative = (file) => path.relative(root, file).split(path.sep).join("/")
+  const uiPackage = (file) =>
+    /^packages\/ui\/(primitives|components|shared)\//.test(relative(file))
+  const uiPrimitives = (file) =>
+    /^(components\/(ui|kumo)\/|packages\/ui\/primitives\/)/.test(relative(file))
+  const uiPreviewPackage = (file) =>
+    /^packages\/ui\/preview\//.test(relative(file))
   const ui = (file) =>
-    /^(modules\/(travelogue|auth|agent)\/ui\/|components\/(ui|kumo)\/|app\/ui-preview\/)/.test(
+    /^(modules\/(travelogue|auth|agent)\/ui\/|components\/(ui|kumo)\/|packages\/ui\/|app\/ui-preview\/)/.test(
       relative(file)
     )
   const business = (file) =>
@@ -27,7 +33,15 @@ export function checkFrontendBoundaries(root = process.cwd()) {
       relative(file)
     )
   const client = (file) =>
-    /^(components\/|modules\/[^/]+\/(ui|react|application|adapters|model)\/)/.test(
+    /^(components\/|packages\/ui\/|modules\/[^/]+\/(ui|react|application|adapters|model)\/)/.test(
+      relative(file)
+    )
+  const webEntry = (file) =>
+    /^(app\/(?!api\/(?!docs\/raw\/|livez\/))|proxy\.ts$|lib\/web\/|config\/periplus\.web\.ts$)/.test(
+      relative(file)
+    )
+  const coreApiServer = (file) =>
+    /^(app\/api\/(?!docs\/raw\/|livez\/)|modules\/data\/|modules\/server\/|modules\/(?!docs\/)[^/]+\/server\/|modules\/providers\/|config\/.*server)/.test(
       relative(file)
     )
   const production = (file) => !relative(file).startsWith("tests/")
@@ -80,12 +94,26 @@ export function checkFrontendBoundaries(root = process.cwd()) {
           )
         )
           errors.push(`${relative(file)} imports runtime dependency ${name}`)
+        if (
+          uiPackage(file) &&
+          /^(next($|\/)|maplibre-gl($|\/)|supercluster$|@prisma\/|node:|pg$|opendal$|better-auth)/.test(
+            name
+          )
+        )
+          errors.push(`${relative(file)} imports host runtime ${name}`)
+        if (
+          webEntry(file) &&
+          /^(@prisma\/|pg$|opendal$|better-auth(?!\/react))/.test(name)
+        )
+          errors.push(`${relative(file)} imports core server runtime ${name}`)
         if (target && !target.isExternalLibraryImport) {
           imports.push(target.resolvedFileName)
           if (
-            target.resolvedFileName.includes(".preview.") &&
+            (target.resolvedFileName.includes(".preview.") ||
+              uiPreviewPackage(target.resolvedFileName)) &&
             !file.includes(".preview.") &&
-            !relative(file).startsWith("app/ui-preview/")
+            !relative(file).startsWith("app/ui-preview/") &&
+            !uiPreviewPackage(file)
           )
             errors.push(`${relative(file)} imports a development-only preview`)
         }
@@ -136,19 +164,20 @@ export function checkFrontendBoundaries(root = process.cwd()) {
   }
   // Resolve the complete local graph so a barrel or dynamic import cannot hide an adapter.
   for (const entry of files.filter(
-    (file) => frontend(file) || server(file) || domain(file)
+    (file) => frontend(file) || server(file) || domain(file) || webEntry(file)
   )) {
     const seen = new Set([entry])
     function walk(file) {
       for (const target of edges.get(file) || []) {
         if (seen.has(target)) continue
         seen.add(target)
-        const invalid =
-          /^(components\/(ui|kumo)\/)/.test(relative(entry)) &&
-          relative(target).startsWith("modules/")
-            ? true
-            : domain(entry)
-              ? !domain(target)
+        const invalid = uiPrimitives(entry)
+          ? /^(modules\/|packages\/ui\/components\/)/.test(relative(target)) ||
+            forbiddenUI(target)
+          : domain(entry)
+            ? !domain(target)
+            : webEntry(entry) && !ui(entry)
+              ? coreApiServer(target)
               : server(entry)
                 ? client(target)
                 : ui(entry)
